@@ -294,6 +294,8 @@ internal class CostBalanceConfiguration : IEntityTypeConfiguration<CostBalance>
         b.HasKey(x => new { x.RunId, x.ItemId, x.WarehouseId });
         b.Property(x => x.Quantity).HasPrecision(24, 6);
         b.Property(x => x.Amount).HasPrecision(24, 4);
+        b.Property(x => x.LaborAmount).HasPrecision(24, 4);
+        b.Property(x => x.OverheadAmount).HasPrecision(24, 4);
     }
 }
 

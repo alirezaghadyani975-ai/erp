@@ -29,6 +29,8 @@ public class ProductionAnalysisService(IProductionDbContext db, IAccessControl a
         ("efficiency", "عملکرد محصولات", "راندمان زمان (استاندارد ÷ واقعی) و ردیف‌های مصرف بیش از استاندارد هر محصول؛ سطح دوم هر گزارش."),
         ("substitutes", "مصرف جایگزین‌ها", "مواد جایگزینی که به‌جای ماده اصلی فرمول مصرف شده؛ سطح دوم به تفکیک محصول."),
         ("off-bom", "مواد خارج از فرمول", "موادی که در فرمول نبوده و در گزارش تولید اضافه شده؛ سطح دوم هر گزارش."),
+        ("cost", "بهای واقعی تولید", "بهای هر محصول به تفکیک مواد، دستمزد و سربار (بعد از محاسبه بهای تمام‌شده) و بهای واحد؛ سطح دوم هر گزارش. " +
+            "دستمزد و سربار نیم‌ساخته مصرفی در دستمزد و سربار محصول آمده است."),
     ];
 
     public async Task<ReportTable> RunAsync(string type, ProductionAnalysisFilter f, CancellationToken ct)
@@ -48,6 +50,7 @@ public class ProductionAnalysisService(IProductionDbContext db, IAccessControl a
             "efficiency" => Efficiency(data),
             "substitutes" => Substitutes(data),
             "off-bom" => OffBom(data),
+            "cost" => Cost(data),
             _ => throw new DomainException("نوع گزارش تولید نامعتبر است.")
         };
     }
@@ -76,6 +79,22 @@ public class ProductionAnalysisService(IProductionDbContext db, IAccessControl a
         public required Dictionary<int, string> Centers { get; init; }
         public required Dictionary<int, string> Employees { get; init; }
         public required Dictionary<int, int> BomMainItem { get; init; }
+        public required List<ProductionCostLineRef> CostLines { get; init; }
+        public required List<LaborRateRef> LaborRates { get; init; }
+        public required List<OverheadRateRef> OverheadRates { get; init; }
+
+        /// <summary>بهای واحد ماده در حواله‌های مصرف همان گزارش (null = بهای تمام‌شده محاسبه نشده).</summary>
+        public decimal? UnitCost(long reportId, int itemId)
+        {
+            var lines = CostLines.Where(l => l.ReportId == reportId && l.ItemId == itemId && l.DocType == Erp.Inventory.Contracts.StockDocType.ProductionIssue).ToList();
+            var qty = lines.Sum(l => l.Quantity);
+            return lines.Count == 0 || lines.Any(l => l.Amount is null) || qty == 0 ? null : lines.Sum(l => l.Amount!.Value) / qty;
+        }
+
+        public decimal? LaborRate(DateOnly date) => LaborRates.FirstOrDefault(r => r.StartDate <= date && r.EndDate >= date)?.Rate;
+
+        public OverheadRateRef? OverheadRate(DateOnly date, int centerId) =>
+            OverheadRates.FirstOrDefault(r => r.CenterId == centerId && r.StartDate <= date && r.EndDate >= date);
 
         public Item ItemOf(int id) => Items.GetValueOrDefault(id) ?? new Item("?", "?", "");
         public Rep Of(long reportId) => Reports[reportId];
@@ -116,8 +135,16 @@ public class ProductionAnalysisService(IProductionDbContext db, IAccessControl a
         var employees = await db.Employees.Where(e => employeeIds.Contains(e.Id))
             .ToDictionaryAsync(e => e.Id, e => e.PersonnelNo + " — " + e.DisplayName, ct);
 
+        var reportIds = reports.Keys.ToList();
+        var costLines = await db.CostLines.Where(l => reportIds.Contains(l.ReportId)).ToListAsync(ct);
+        var dates = reports.Values.Select(r => r.Date).DefaultIfEmpty().ToList();
+        var (minDate, maxDate) = (dates.Min(), dates.Max());
+        var laborRates = await db.LaborRates.Where(r => r.EndDate >= minDate && r.StartDate <= maxDate).ToListAsync(ct);
+        var overheadRates = await db.OverheadRates.Where(r => r.EndDate >= minDate && r.StartDate <= maxDate).ToListAsync(ct);
+
         return new Data
         {
+            CostLines = costLines, LaborRates = laborRates, OverheadRates = overheadRates,
             Subtitle = subtitle, Reports = reports, Materials = materials, Scraps = scraps, Operations = operations, Operators = operators,
             Items = items, Centers = centers, Employees = employees, BomMainItem = bomMain
         };
@@ -132,8 +159,13 @@ public class ProductionAnalysisService(IProductionDbContext db, IAccessControl a
 
     private static decimal? Pct(decimal part, decimal whole) => whole == 0 ? null : Math.Round(part / whole * 100, 1);
 
-    private static ReportTable Table(string title, Data d, List<ReportColumn> columns, IEnumerable<ReportRow> rows, string? childTitle, bool landscape = false) =>
-        new(title, d.Subtitle, columns, rows.ToList(), landscape, childTitle);
+    private static ReportTable Table(string title, Data d, List<ReportColumn> columns, IEnumerable<ReportRow> rows, string? childTitle, bool landscape = false,
+        string? note = null) =>
+        new(title, note is null ? d.Subtitle : [.. d.Subtitle, note], columns, rows.ToList(), landscape, childTitle);
+
+    private static ReportColumn Amt(string key, string title, string? group = null) => new(key, title, ReportColumnKind.Amount, group);
+
+    private static decimal Rial(decimal v) => Math.Round(v, 0, MidpointRounding.AwayFromZero);
 
     private static ReportColumn Text(string key, string title) => new(key, title);
     private static ReportColumn Num(string key, string title, string? group = null, bool sum = true) => new(key, title, ReportColumnKind.Number, group, sum);
@@ -205,9 +237,14 @@ public class ProductionAnalysisService(IProductionDbContext db, IAccessControl a
     {
         (string, object?)[] Cells(string title, string unit, IEnumerable<ProductionMaterial> ms)
         {
-            var std = ms.Sum(m => m.StandardQty);
-            var act = ms.Sum(m => m.ActualQty);
-            return [("title", title), ("unit", unit), ("std", std), ("actual", act), ("variance", act - std), ("pct", Pct(act - std, std))];
+            var list = ms.ToList();
+            var std = list.Sum(m => m.StandardQty);
+            var act = list.Sum(m => m.ActualQty);
+            var units = list.Select(m => (m, Unit: d.UnitCost(m.ReportId, m.ItemId))).ToList();
+            var priced = units.All(x => x.Unit is not null);
+            return [("title", title), ("unit", unit), ("std", std), ("actual", act), ("variance", act - std), ("pct", Pct(act - std, std)),
+                    ("amount", priced ? Rial(units.Sum(x => x.m.ActualQty * x.Unit!.Value)) : null),
+                    ("rialVar", priced ? Rial(units.Sum(x => (x.m.ActualQty - x.m.StandardQty) * x.Unit!.Value)) : null)];
         }
         var rows = d.Materials.GroupBy(m => m.ItemId).OrderBy(g => d.ItemOf(g.Key).Code).Select(g =>
         {
@@ -218,8 +255,8 @@ public class ProductionAnalysisService(IProductionDbContext db, IAccessControl a
         });
         return Table("انحراف مصرف مواد", d,
             [Text("title", "ماده / محصول"), Text("unit", "واحد"), Num("std", "استاندارد", sum: false), Num("actual", "واقعی", sum: false),
-             Num("variance", "انحراف", sum: false), Pc("pct", "درصد انحراف")],
-            rows, "به تفکیک محصول");
+             Num("variance", "انحراف", sum: false), Pc("pct", "درصد انحراف"), Amt("amount", "مبلغ مصرف واقعی"), Amt("rialVar", "انحراف ریالی")],
+            rows, "به تفکیک محصول", landscape: true, note: "مبلغ با بهای حواله‌های مصرف همان گزارش (بعد از محاسبه بهای تمام‌شده)؛ خالی = ماه محاسبه نشده.");
     }
 
     private static ReportTable TimeVariance(Data d)
@@ -228,8 +265,16 @@ public class ProductionAnalysisService(IProductionDbContext db, IAccessControl a
         {
             var (sm, am) = (H(os.Sum(o => o.StdManSeconds)), H(os.Sum(o => o.ActualManSeconds)));
             var (sc, ac) = (H(os.Sum(o => o.StdMachineSeconds)), H(os.Sum(o => o.ActualMachineSeconds)));
+            var list = os.ToList();
+            decimal? labor = list.All(o => d.LaborRate(d.Of(o.ReportId).Date) is not null)
+                ? Rial(list.Sum(o => (o.ActualManSeconds - o.StdManSeconds) / 3600m * d.LaborRate(d.Of(o.ReportId).Date)!.Value)) : null;
+            decimal? overhead = list.All(o => d.OverheadRate(d.Of(o.ReportId).Date, o.CostCenterId) is not null)
+                ? Rial(list.Sum(o => d.OverheadRate(d.Of(o.ReportId).Date, o.CostCenterId) is { } r
+                    ? r.Rate * (r.Basis switch { 1 => o.ActualManSeconds - o.StdManSeconds, 2 => o.ActualMachineSeconds - o.StdMachineSeconds, _ => 0 }) / 3600m
+                    : 0)) : null;
             return [("title", title), ("stdMan", sm), ("actMan", am), ("varMan", am - sm), ("pctMan", Pct(am - sm, sm)),
-                    ("stdMach", sc), ("actMach", ac), ("varMach", ac - sc), ("pctMach", Pct(ac - sc, sc))];
+                    ("stdMach", sc), ("actMach", ac), ("varMach", ac - sc), ("pctMach", Pct(ac - sc, sc)),
+                    ("rialLabor", labor), ("rialOverhead", overhead)];
         }
         var rows = d.Operations.GroupBy(o => o.CostCenterId).OrderBy(g => d.Center(g.Key)).Select(g => Row(
             g.GroupBy(o => d.Of(o.ReportId).ProductId).OrderBy(p => d.ItemOf(p.Key).Code).Select(p => Row(null, Cells(d.ItemOf(p.Key).Text, p))).ToList(),
@@ -237,8 +282,10 @@ public class ProductionAnalysisService(IProductionDbContext db, IAccessControl a
         return Table("انحراف زمان تولید (ساعت)", d,
             [Text("title", "مرکز / محصول"),
              Num("stdMan", "استاندارد", "نفر-ساعت"), Num("actMan", "واقعی", "نفر-ساعت"), Num("varMan", "انحراف", "نفر-ساعت"), Pc("pctMan", "درصد", "نفر-ساعت"),
-             Num("stdMach", "استاندارد", "ماشین-ساعت"), Num("actMach", "واقعی", "ماشین-ساعت"), Num("varMach", "انحراف", "ماشین-ساعت"), Pc("pctMach", "درصد", "ماشین-ساعت")],
-            rows, "به تفکیک محصول", landscape: true);
+             Num("stdMach", "استاندارد", "ماشین-ساعت"), Num("actMach", "واقعی", "ماشین-ساعت"), Num("varMach", "انحراف", "ماشین-ساعت"), Pc("pctMach", "درصد", "ماشین-ساعت"),
+             Amt("rialLabor", "دستمزد", "انحراف ریالی"), Amt("rialOverhead", "سربار", "انحراف ریالی")],
+            rows, "به تفکیک محصول", landscape: true,
+            note: "انحراف ریالی دستمزد = انحراف نفر-ساعت × میانگین نرخ دستمزد انتخابی ماه؛ سربار = انحراف مبنای جذب مرکز × نرخ سربار ماه (مبنای «مقدار تولید» انحراف زمانی ندارد). خالی = نرخ ماه ثبت نشده.");
     }
 
     private static ReportTable Scrap(Data d)
@@ -371,5 +418,36 @@ public class ProductionAnalysisService(IProductionDbContext db, IAccessControl a
         return Table("مواد خارج از فرمول", d,
             [Text("title", "ماده / گزارش تولید"), Text("product", "محصول"), Text("unit", "واحد"), Num("qty", "مقدار مصرف", sum: false), Num("reports", "تعداد گزارش")],
             rows, "گزارش‌های تولید");
+    }
+
+    private static ReportTable Cost(Data d)
+    {
+        var receipts = d.CostLines.Where(l => l.DocType == Erp.Inventory.Contracts.StockDocType.ProductionReceipt).ToLookup(l => l.ReportId);
+        (string, object?)[] Cells(string title, string unit, IEnumerable<Rep> reps)
+        {
+            var list = reps.ToList();
+            var lines = list.SelectMany(r => receipts[r.Id].Select(l => (Rep: r, Line: l))).ToList();
+            var qty = list.Sum(r => r.Quantity);
+            if (lines.Count == 0 || lines.Any(x => x.Line.Amount is null))
+                return [("title", title), ("unit", unit), ("qty", qty), ("material", null), ("labor", null), ("overhead", null), ("scrap", null),
+                        ("total", null), ("unitCost", null)];
+            var product = lines.Where(x => x.Line.ItemId == x.Rep.ProductId).Select(x => x.Line).ToList();
+            var amount = product.Sum(l => l.Amount!.Value);
+            var (labor, overhead) = (Rial(product.Sum(l => l.Labor)), Rial(product.Sum(l => l.Overhead)));
+            return [("title", title), ("unit", unit), ("qty", qty), ("material", amount - labor - overhead), ("labor", labor), ("overhead", overhead),
+                    ("scrap", lines.Where(x => x.Line.ItemId != x.Rep.ProductId).Sum(x => x.Line.Amount!.Value)), ("total", amount),
+                    ("unitCost", qty == 0 ? null : Math.Round(amount / qty, 2))];
+        }
+        var rows = d.Reports.Values.GroupBy(r => r.ProductId).OrderBy(g => d.ItemOf(g.Key).Code).Select(g =>
+        {
+            var item = d.ItemOf(g.Key);
+            return Row(g.OrderBy(r => r.Date).ThenBy(r => r.DocNo).Select(r => Row(null, Cells(r.Label, item.Unit, [r]))).ToList(),
+                Cells(item.Text, item.Unit, g));
+        });
+        return Table("بهای واقعی تولید", d,
+            [Text("title", "محصول / گزارش تولید"), Text("unit", "واحد"), Num("qty", "مقدار تولید", sum: false), Amt("material", "مواد"), Amt("labor", "دستمزد"),
+             Amt("overhead", "سربار"), Amt("scrap", "ارزش ضایعات"), Amt("total", "بهای محصول"), new("unitCost", "بهای واحد", ReportColumnKind.Amount, null, false)],
+            rows, "گزارش‌های تولید", landscape: true,
+            note: "از محاسبه بهای تمام‌شده ماه؛ خالی = ماه محاسبه نشده. بهای محصول = مواد + دستمزد + سربار − ارزش ضایعات.");
     }
 }

@@ -18,6 +18,7 @@ public static class DependencyInjection
         services.AddScoped<LaborRateService>();
         services.AddScoped<ServiceBaseService>();
         services.AddScoped<AllocationService>();
+        services.AddScoped<AbsorptionReportService>();
         services.AddScoped<IProductionAbsorption, ProductionAbsorption>();
         return services;
     }

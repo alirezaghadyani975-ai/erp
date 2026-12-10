@@ -175,13 +175,15 @@ public class CostBalance
 {
     private CostBalance() { } // EF
 
-    public CostBalance(int runId, int itemId, int warehouseId, decimal quantity, decimal amount)
+    public CostBalance(int runId, int itemId, int warehouseId, decimal quantity, decimal amount, decimal laborAmount = 0, decimal overheadAmount = 0)
     {
         RunId = runId;
         ItemId = itemId;
         WarehouseId = warehouseId;
         Quantity = quantity;
         Amount = amount;
+        LaborAmount = laborAmount;
+        OverheadAmount = overheadAmount;
     }
 
     public int RunId { get; private set; }
@@ -189,6 +191,9 @@ public class CostBalance
     public int WarehouseId { get; private set; }
     public decimal Quantity { get; private set; }
     public decimal Amount { get; private set; }
+    /// <summary>سهم دستمزد و سربار در مبلغ (محصول و نیم‌ساخته)؛ مواد = مبلغ − دستمزد − سربار.</summary>
+    public decimal LaborAmount { get; private set; }
+    public decimal OverheadAmount { get; private set; }
 }
 
 /// <summary>عنصر بها (inv.StockLineCosts.Element).</summary>

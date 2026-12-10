@@ -165,5 +165,46 @@ public class AbsorptionTests(SqlFixture db)
         lines = (await db.Run<StockDocService, StockDocDto>(x => x.GetAsync(receipt, default))).Lines;
         var presenceLabor = Math.Round(8 * row.PresenceRate!.Value, 0, MidpointRounding.AwayFromZero);
         Assert.Equal(20_000m + presenceLabor + 1_500m - 2_000m, lines.Single(l => l.ItemId == product).Amount);
+
+        // گزارش جذب کمتر/بیشتر: سربار واقعی خط تولید (۵۰۰ + ۱٬۰۰۰ از تعمیرات) = جذب‌شده (۱۰ ساعت × ۱۵۰)
+        var report = await db.Run<AbsorptionReportService, Erp.SharedKernel.Reports.ReportTable>(x => x.RunAsync("1405/09/01", "1405/09/30", default));
+        var line = report.Rows.Single(r => (string?)r["title"] == $"تولید جذب {tag}");
+        Assert.Equal(1_500m, line["actOverhead"]);
+        Assert.Equal(1_500m, line["absOverhead"]);
+        Assert.Equal(0m, line["diffOverhead"]);
+        Assert.Equal(presenceLabor, line["absLabor"]);
+        Assert.Equal(0m, line["actLabor"]);                       // حقوق قطعی نشده و سند ندارد
+
+        // گزارش‌های تحلیلی تولید با مبلغ: انحراف مواد و بهای واقعی به تفکیک عنصر
+        var filter = new ProductionAnalysisFilter("1405/09/01", "1405/09/30", product);
+        var matVar = Assert.Single((await db.Run<ProductionAnalysisService, Erp.SharedKernel.Reports.ReportTable>(x => x.RunAsync("material-variance", filter, default))).Rows);
+        Assert.Equal(20_000m, matVar["amount"]);
+        Assert.Equal(0m, matVar["rialVar"]);
+        var cost = Assert.Single((await db.Run<ProductionAnalysisService, Erp.SharedKernel.Reports.ReportTable>(x => x.RunAsync("cost", filter, default))).Rows);
+        Assert.Equal(presenceLabor, cost["labor"]);
+        Assert.Equal(1_500m, cost["overhead"]);
+        Assert.Equal(18_000m, cost["material"]);                  // ۲۰٬۰۰۰ − ضایعات ۲٬۰۰۰ (فقط مواد)
+        Assert.Equal(2_000m, cost["scrap"]);
+
+        // نیم‌ساخته: دستمزد و سربار گزارش اول همراه نیم‌ساخته به محصول گزارش دوم می‌رود (سند فقط جذب خود هر گزارش)
+        var semi = await Item("نیم‌ساخته جذب", ItemCategory.SemiFinished);
+        var product2 = await Item("محصول نهایی جذب", ItemCategory.Product);
+        var bomSemi = await db.Run<BomService, int>(x => x.CreateAsync(new SaveBomRequest($"S{tag}", "فرمول نیم‌ساخته", semi, 100, wh, wh, null, null, true, true, null,
+            [new BomMaterialInput(material, 100, null, 0, null, [])], [], [new BomOperationInput(production, 18000, 0, null)]), default));
+        await db.Run<ProductionReportService, long>(x => x.CreateAsync(new SaveProductionReportRequest("1405/09/12", bomSemi, 100, wh, null,
+            [new ProductionMaterialInput(material, wh, 100, 100, null, null)], [], [new ProductionOperationInput(production, 18000, 0, 18000, 0)],
+            [new ProductionOperatorInput(employee, production, 5)]), default));
+        var bomFinal = await db.Run<BomService, int>(x => x.CreateAsync(new SaveBomRequest($"F{tag}", "فرمول نهایی", product2, 50, wh, wh, null, null, true, true, null,
+            [new BomMaterialInput(semi, 100, null, 0, null, [])], [], []), default));
+        await db.Run<ProductionReportService, long>(x => x.CreateAsync(new SaveProductionReportRequest("1405/09/13", bomFinal, 50, wh, null,
+            [new ProductionMaterialInput(semi, wh, 100, 100, null, null)], [], [], []), default));
+        await db.Run<StockCostingService, List<CostRunResultDto>>(x => x.RunUpToAsync(month.PeriodId, default));
+        var semiLabor = Math.Round(5 * row.PresenceRate!.Value, 0, MidpointRounding.AwayFromZero);
+        var final = Assert.Single((await db.Run<ProductionAnalysisService, Erp.SharedKernel.Reports.ReportTable>(x => x.RunAsync("cost",
+            new ProductionAnalysisFilter("1405/09/01", "1405/09/30", product2), default))).Rows);
+        Assert.Equal(semiLabor, final["labor"]);
+        Assert.Equal(750m, final["overhead"]);                    // ۵ ساعت × ۱۵۰
+        Assert.Equal(10_000m, final["material"]);
+        Assert.Equal(10_000m + semiLabor + 750m, final["total"]);
     }
 }

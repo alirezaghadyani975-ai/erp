@@ -126,6 +126,20 @@ public class AllocationService(ICostingDbContext db, IAccessControl access, ICur
         access.Demand(CostingPermissions.AllocationCompute);
         var start = PersianDate.TryParse(r.FromDate, out var f) ? f : throw new DomainException("تاریخ شروع بازه معتبر نیست.");
         var end = PersianDate.TryParse(r.ToDate, out var t) ? t : throw new DomainException("تاریخ پایان بازه معتبر نیست.");
+        var (rows, flows, warnings) = await BuildAsync(db, start, end, ct);
+
+        var defaultTitle = $"جدول تسهیم {PersianDate.ToPersian(start)} تا {PersianDate.ToPersian(end)}";
+        var sheet = new AllocationSheet(r.Title, start, end, defaultTitle, user.UserId, clock.GetUtcNow().UtcDateTime);
+        sheet.SetResult(rows, flows.Select(x => new AllocationSheetFlow(x.From, x.To, x.Percent, x.Amount)));
+        db.Add(sheet);
+        await db.SaveChangesAsync(ct);
+        return await ToDtoAsync(sheet, warnings, ct);
+    }
+
+    /// <summary>تسهیم یک‌طرفه بازه بدون ذخیره (برای جدول تسهیم و گزارش جذب کمتر/بیشتر).</summary>
+    internal static async Task<(List<AllocationSheetCenter> Rows, List<(int From, int To, decimal Percent, decimal Amount)> Flows, List<string> Warnings)>
+        BuildAsync(ICostingDbContext db, DateOnly start, DateOnly end, CancellationToken ct)
+    {
         var warnings = new List<string>();
 
         var bases = await db.LookupItems.Where(i => i.CategoryCode == CostLookupCodes.CostBase).ToDictionaryAsync(i => i.Id, i => i.Code, ct);
@@ -193,13 +207,7 @@ public class AllocationService(ICostingDbContext db, IAccessControl access, ICur
             rows.Add(new AllocationSheetCenter(c.Id, c.Function, center.AllocationOrder, c.Direct, result.Received[c.Id], result.Allocated[c.Id],
                 basis, qty, rate));
         }
-
-        var defaultTitle = $"جدول تسهیم {PersianDate.ToPersian(start)} تا {PersianDate.ToPersian(end)}";
-        var sheet = new AllocationSheet(r.Title, start, end, defaultTitle, user.UserId, clock.GetUtcNow().UtcDateTime);
-        sheet.SetResult(rows, result.Flows.Select(x => new AllocationSheetFlow(x.From, x.To, x.Percent, x.Amount)));
-        db.Add(sheet);
-        await db.SaveChangesAsync(ct);
-        return await ToDtoAsync(sheet, warnings, ct);
+        return (rows, result.Flows, warnings);
     }
 
     public async Task DeleteAsync(int id, CancellationToken ct)

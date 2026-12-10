@@ -20,6 +20,9 @@ public class ProductionDbContext : DbContext, IProductionDbContext
     public IQueryable<CenterRef> Centers => Set<CenterRef>().AsNoTracking();
     public IQueryable<EmployeeRef> Employees => Set<EmployeeRef>().AsNoTracking();
     public IQueryable<StockDocRef> StockDocs => Set<StockDocRef>().AsNoTracking();
+    public IQueryable<ProductionCostLineRef> CostLines => Set<ProductionCostLineRef>().AsNoTracking();
+    public IQueryable<LaborRateRef> LaborRates => Set<LaborRateRef>();
+    public IQueryable<OverheadRateRef> OverheadRates => Set<OverheadRateRef>();
 
     void IProductionDbContext.Add<T>(T entity) => Set<T>().Add(entity);
     void IProductionDbContext.Remove<T>(T entity) => Set<T>().Remove(entity);
@@ -167,6 +170,39 @@ public class ProductionDbContext : DbContext, IProductionDbContext
         {
             e.HasKey(x => x.Id);
             e.ToSqlQuery("SELECT Id, DocType, DocNo, WarehouseId FROM inv.StockDocs");
+        });
+        b.Entity<ProductionCostLineRef>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.ToSqlQuery("""
+                SELECT l.Id, d.SourceId AS ReportId, d.DocType, l.ItemId, l.Quantity, l.Amount,
+                       ISNULL((SELECT SUM(c.Amount) FROM inv.StockLineCosts c WHERE c.LineId = l.Id AND c.Element = 2), 0) AS Labor,
+                       ISNULL((SELECT SUM(c.Amount) FROM inv.StockLineCosts c WHERE c.LineId = l.Id AND c.Element = 3), 0) AS Overhead
+                FROM inv.StockDocs d JOIN inv.StockDocLines l ON l.DocId = d.Id
+                WHERE d.SourceModule = 'production'
+                """);
+        });
+        b.Entity<LaborRateRef>(e =>
+        {
+            e.HasNoKey();
+            // میانگین نرخ مبنای انتخابی ماه = جمع هزینه ÷ جمع ساعت کارکنانی که آن ساعت را دارند (همان LaborRateRun.AverageRate)
+            e.ToSqlQuery("""
+                SELECT p.StartDate, p.EndDate, CAST(CASE r.Basis
+                    WHEN 1 THEN SUM(CASE WHEN l.PayrollHours > 0 THEN l.Cost END) / NULLIF(SUM(CASE WHEN l.PayrollHours > 0 THEN l.PayrollHours END), 0)
+                    WHEN 2 THEN SUM(CASE WHEN l.PresenceHours > 0 THEN l.Cost END) / NULLIF(SUM(CASE WHEN l.PresenceHours > 0 THEN l.PresenceHours END), 0)
+                    ELSE SUM(CASE WHEN l.ProductionHours > 0 THEN l.Cost END) / NULLIF(SUM(CASE WHEN l.ProductionHours > 0 THEN l.ProductionHours END), 0)
+                    END AS DECIMAL(18, 2)) AS Rate
+                FROM cost.LaborRateRuns r JOIN fin.FiscalPeriods p ON p.Id = r.FiscalPeriodId JOIN cost.LaborRates l ON l.RunId = r.Id
+                GROUP BY p.StartDate, p.EndDate, r.Basis
+                """);
+        });
+        b.Entity<OverheadRateRef>(e =>
+        {
+            e.HasNoKey();
+            e.ToSqlQuery("""
+                SELECT p.StartDate, p.EndDate, r.CenterId, r.Basis, r.Rate
+                FROM cost.OverheadRates r JOIN fin.FiscalPeriods p ON p.Id = r.FiscalPeriodId
+                """);
         });
     }
 }

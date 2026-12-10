@@ -29,7 +29,7 @@ public class DatabaseScriptTests
              "Erp.Database.Migrations.27_production.sql", "Erp.Database.Migrations.28_stock_transfer.sql",
              "Erp.Database.Migrations.29_payroll_templates.sql", "Erp.Database.Migrations.30_absorption.sql",
              "Erp.Database.Migrations.31_production_voucher.sql", "Erp.Database.Migrations.32_trigger_order.sql",
-             "Erp.Database.Migrations.33_bom_edit.sql"],
+             "Erp.Database.Migrations.33_bom_edit.sql", "Erp.Database.Migrations.34_cost_elements.sql"],
             names);
     }
 

@@ -97,6 +97,7 @@ public static class AppForms
         new("انواع مرکز هزینه", "بهای تمام‌شده", "/costing/center-types", Icons.Material.Outlined.Lan, "نوع مرکز"),
         new("نرخ ساعتی دستمزد مستقیم", "بهای تمام‌شده", "/costing/labor-rates", Icons.Material.Outlined.Engineering, "نرخ دستمزد جذب حضور کارکرد"),
         new("جدول تسهیم و نرخ سربار", "بهای تمام‌شده", "/costing/allocation", Icons.Material.Outlined.TableChart, "تسهیم سربار جذب نرخ"),
+        new("جذب کمتر/بیشتر", "بهای تمام‌شده", "/costing/absorption-report", Icons.Material.Outlined.Balance, "جذب کمتر بیشتر انحراف سربار دستمزد"),
         new("مبنای تسهیم مراکز خدماتی", "بهای تمام‌شده", "/costing/service-bases", Icons.Material.Outlined.CallSplit, "مبنا تسهیم خدماتی"),
         new("نقش‌های اشخاص", "اطلاعات پایه", "/base/roles", Icons.Material.Outlined.Label, "نقش"),
         new("جدول‌های پایه", "اطلاعات پایه", "/base/lookups", Icons.Material.Outlined.ListAlt, "شهر استان"),

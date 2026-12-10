@@ -85,7 +85,7 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
         if (existing is not null) await posting.EnsureChangeableAsync(CostRun.Module, CostRun.DocType, existing.Id, ct);
 
         // مانده اول ماه از اجرای ماه قبل
-        var opening = new Dictionary<(int ItemId, int WarehouseId), (decimal Qty, decimal Amount)>();
+        var opening = new Dictionary<(int ItemId, int WarehouseId), Balance>();
         if (await db.StockDocs.AnyAsync(d => d.DocDate < period.StartDate, ct))
         {
             var previous = await db.FiscalPeriods.Where(p => p.EndDate < period.StartDate).OrderByDescending(p => p.EndDate).FirstOrDefaultAsync(ct)
@@ -95,7 +95,7 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
                 throw new DomainException($"اول بهای تمام‌شده دوره «{previous.Title}» ({PersianDate.ToPersian(previous.StartDate)} تا " +
                                           $"{PersianDate.ToPersian(previous.EndDate)}) را محاسبه کنید.");
             opening = await db.CostBalances.AsNoTracking().Where(b => b.RunId == prevRun.Id)
-                .ToDictionaryAsync(b => (b.ItemId, b.WarehouseId), b => (b.Quantity, b.Amount), ct);
+                .ToDictionaryAsync(b => (b.ItemId, b.WarehouseId), b => new Balance(b.Quantity, b.Amount, b.LaborAmount, b.OverheadAmount), ct);
         }
 
         var lines = (await db.StockDocs.AsNoTracking().Where(d => d.DocDate >= period.StartDate && d.DocDate <= period.EndDate)
@@ -127,8 +127,11 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
 
         // رسید انتقال = بهای ردیف هم‌شماره حواله انتقال (شناسه حواله = SourceId هر دو سند)
         var transferIssues = lines.Where(l => l.Type == StockDocType.TransferIssue).ToDictionary(l => (l.DocId, l.RowNo), l => l.Id);
-        var state = new Dictionary<(int, int), (decimal Qty, decimal Amount)>(opening);
+        var state = new Dictionary<(int, int), Balance>(opening);
         var costs = new Dictionary<long, (decimal Unit, decimal Amount)>();
+        // سهم دستمزد و سربار هر ردیف (همراه میانگین متحرک؛ نیم‌ساخته مصرفی آن را به محصول می‌برد)
+        var elements = new Dictionary<long, (decimal Labor, decimal Overhead)>();
+        var consumed = new Dictionary<long, (decimal Labor, decimal Overhead)>();
         var warnings = new List<CostWarningDto>();
 
         // تولید: بهای رسید هر گزارش = مواد حواله‌های همان گزارش + دستمزد و سربار جذب‌شده − ارزش تقریبی ضایعات
@@ -145,8 +148,9 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
         foreach (var l in lines)
         {
             var key = (l.ItemId, l.WarehouseId);
-            var (qty, amount) = state.GetValueOrDefault(key);
+            var b = state.GetValueOrDefault(key) ?? Balance.Empty;
             decimal value;
+            (decimal Labor, decimal Overhead) el = (0, 0);
             if (l.Type.IsReceipt())
             {
                 value = l.Type switch
@@ -158,22 +162,37 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
                     StockDocType.ProductionReceipt => ProductionValue(l),
                     _ => TradeMath.Rial(SourceUnit(l) * l.Quantity) // برگشت از فروش
                 };
+                el = l.Type switch
+                {
+                    StockDocType.ProductionReceipt => (productionValues[l.Id].Labor, productionValues[l.Id].Overhead),
+                    StockDocType.TransferReceipt => SourceElements(TransferIssueLine(l), value),
+                    StockDocType.SalesReturnReceipt => SourceElements(l.SourceLineId, value),
+                    _ => (0, 0)
+                };
                 if (l.Type == StockDocType.Opening && value == 0) Warn(l, "فی موجودی اول دوره صفر است.");
-                state[key] = (qty + l.Quantity, amount + value);
+                state[key] = new Balance(b.Qty + l.Quantity, b.Amount + value, b.Labor + el.Labor, b.Overhead + el.Overhead);
             }
             else
             {
-                if (l.Quantity > qty)
+                if (l.Quantity > b.Qty)
                     throw new DomainException($"موجودی کالای ردیف {l.RowNo} سند {l.Type.Title()} در {PersianDate.ToPersian(l.Date)} کافی نیست " +
                                               "(داده ناسازگار؛ سندهای این کالا را بررسی کنید).");
-                value = l.Quantity == qty ? amount
+                value = l.Quantity == b.Qty ? b.Amount
                     : l.Type == StockDocType.PurchaseReturnIssue ? TradeMath.Rial(SourceUnit(l) * l.Quantity)
-                    : TradeMath.Rial(amount * l.Quantity / qty);
-                state[key] = (qty - l.Quantity, amount - value);
+                    : TradeMath.Rial(b.Amount * l.Quantity / b.Qty);
+                // عنصرها به نسبت مقدار خارج‌شده (آخرین خروج باقی را می‌برد)
+                el = l.Quantity == b.Qty ? (b.Labor, b.Overhead)
+                    : (Math.Round(b.Labor * l.Quantity / b.Qty, 4), Math.Round(b.Overhead * l.Quantity / b.Qty, 4));
+                state[key] = new Balance(b.Qty - l.Quantity, b.Amount - value, b.Labor - el.Labor, b.Overhead - el.Overhead);
                 if (l.Type == StockDocType.ProductionIssue && l.SourceId is long report)
+                {
                     materials[report] = materials.GetValueOrDefault(report) + value;
+                    var c = consumed.GetValueOrDefault(report);
+                    consumed[report] = (c.Labor + el.Labor, c.Overhead + el.Overhead);
+                }
             }
             costs[l.Id] = (Math.Round(value / l.Quantity, 4), value);
+            elements[l.Id] = el;
         }
 
         await using var tx = await uow.BeginAsync(ct);
@@ -183,12 +202,11 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
         await db.SaveChangesAsync(ct);
 
         await db.CostBalances.Where(b => b.RunId == run.Id).ExecuteDeleteAsync(ct);
-        foreach (var ((itemId, warehouseId), (qty, amount)) in state.Where(s => s.Value.Qty != 0 || s.Value.Amount != 0))
-            db.Add(new CostBalance(run.Id, itemId, warehouseId, qty, amount));
+        foreach (var ((itemId, warehouseId), s) in state.Where(s => s.Value.Qty != 0 || s.Value.Amount != 0))
+            db.Add(new CostBalance(run.Id, itemId, warehouseId, s.Qty, s.Amount, s.Labor, s.Overhead));
         await db.SaveChangesAsync(ct);
-        await db.WriteCostsAsync(costs.Select(c => productionValues.TryGetValue(c.Key, out var p)
-            ? (c.Key, c.Value.Unit, c.Value.Amount, p.Labor, p.Overhead)
-            : (c.Key, c.Value.Unit, c.Value.Amount, 0m, 0m)).ToList(), ct);
+        await db.WriteCostsAsync(costs.Select(c =>
+            (c.Key, c.Value.Unit, c.Value.Amount, elements.GetValueOrDefault(c.Key).Labor, elements.GetValueOrDefault(c.Key).Overhead)).ToList(), ct);
         await db.MarkStaleAfterAsync(period.EndDate, ct);
 
         var request = await PostingRequestAsync(run, period, lines, costs, laborTotal, overheadTotal, ct);
@@ -224,6 +242,9 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
             var total = material + a.Labor + a.Overhead;
             laborTotal += a.Labor;
             overheadTotal += a.Overhead;
+            // عنصرهای بها: دستمزد و سربار همین گزارش + آنچه نیم‌ساخته‌های مصرفی با خود آورده‌اند (سند فقط جذب همین گزارش را می‌گیرد)
+            var carried = consumed.GetValueOrDefault(report);
+            var (eLabor, eOverhead) = (a.Labor + carried.Labor, a.Overhead + carried.Overhead);
             var product = docLines.FirstOrDefault(x => x.ItemId == a.ProductId) ?? docLines[0];
             var fullByItem = a.Scraps.GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => g.First().FullCost);
             var scraps = docLines.Where(x => x != product).Select(x =>
@@ -238,11 +259,11 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
                 scraps = scraps.Select(s => s with { Value = TradeMath.Rial(s.Value * total / scrapSum) }).ToList();
                 notes.Add($"ارزش تقریبی ضایعات رسید تولید {first.DocNo} از بهای کل گزارش بیشتر بود و به نسبت کم شد.");
             }
-            decimal restLabor = a.Labor, restOverhead = a.Overhead;
+            decimal restLabor = eLabor, restOverhead = eOverhead;
             foreach (var s in scraps)
             {
-                var labor = s.Full && total > 0 ? Math.Min(TradeMath.Rial(s.Value * a.Labor / total), restLabor) : 0;
-                var overhead = s.Full && total > 0 ? Math.Min(TradeMath.Rial(s.Value * a.Overhead / total), restOverhead) : 0;
+                var labor = s.Full && total > 0 ? Math.Min(TradeMath.Rial(s.Value * eLabor / total), restLabor) : 0;
+                var overhead = s.Full && total > 0 ? Math.Min(TradeMath.Rial(s.Value * eOverhead / total), restOverhead) : 0;
                 (restLabor, restOverhead) = (restLabor - labor, restOverhead - overhead);
                 productionValues[s.Line.Id] = (s.Value, labor, overhead);
             }
@@ -257,9 +278,20 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
         }
 
         decimal TransferValue(Line l) =>
-            l.SourceId is long issue && transferIssues.TryGetValue((issue, l.RowNo), out var issueLine) && costs.TryGetValue(issueLine, out var c)
+            TransferIssueLine(l) is long issueLine && costs.TryGetValue(issueLine, out var c)
                 ? c.Amount
                 : Missing(l, "حواله انتقال این ردیف پیدا نشد؛ بها صفر حساب شد.");
+
+        long? TransferIssueLine(Line l) =>
+            l.SourceId is long issue && transferIssues.TryGetValue((issue, l.RowNo), out var issueLine) ? issueLine : null;
+
+        // عنصرهای ردیف مبدأ (حواله انتقال یا فروش همین اجرا) به نسبت مبلغ؛ مبدأ ماه قبل = همه مواد
+        (decimal, decimal) SourceElements(long? sourceLine, decimal value)
+        {
+            if (sourceLine is not long s || !elements.TryGetValue(s, out var e) || !costs.TryGetValue(s, out var c) || c.Amount == 0) return (0, 0);
+            var ratio = Math.Min(1, value / c.Amount);
+            return (Math.Round(e.Labor * ratio, 4), Math.Round(e.Overhead * ratio, 4));
+        }
 
         decimal SourceUnit(Line l)
         {
@@ -371,4 +403,10 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
             $"بهای تمام‌شده انبار {period.Title} ({PersianDate.ToPersian(period.StartDate)} تا {PersianDate.ToPersian(period.EndDate)})",
             postingLines);
     }
+}
+
+/// <summary>مانده لحظه‌ای کالا × انبار در محاسبه بها: مقدار، مبلغ و سهم دستمزد و سربار در مبلغ.</summary>
+internal sealed record Balance(decimal Qty, decimal Amount, decimal Labor, decimal Overhead)
+{
+    public static readonly Balance Empty = new(0, 0, 0, 0);
 }

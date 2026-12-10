@@ -18,6 +18,13 @@ public interface IProductionDbContext
     IQueryable<EmployeeRef> Employees { get; }
     IQueryable<StockDocRef> StockDocs { get; }
 
+    /// <summary>فقط‌خواندنی: بها و عنصرهای ردیف‌های سندهای انبار تولید (بعد از محاسبه بهای تمام‌شده).</summary>
+    IQueryable<ProductionCostLineRef> CostLines { get; }
+
+    /// <summary>فقط‌خواندنی: نرخ میانگین دستمزد انتخابی و نرخ سربار مراکز در هر ماه (بهای تمام‌شده).</summary>
+    IQueryable<LaborRateRef> LaborRates { get; }
+    IQueryable<OverheadRateRef> OverheadRates { get; }
+
     void Add<T>(T entity) where T : class;
     void Remove<T>(T entity) where T : class;
     Task<int> SaveChangesAsync(CancellationToken ct);
@@ -129,4 +136,35 @@ public static class DependencyInjection
         services.AddScoped<ProductionAnalysisService>();
         return services;
     }
+}
+
+/// <summary>ردیف سند انبار تولید با بها (null = محاسبه نشده) و سهم دستمزد و سربار.</summary>
+public sealed class ProductionCostLineRef
+{
+    public long Id { get; init; }
+    public long ReportId { get; init; }
+    public StockDocType DocType { get; init; }
+    public int ItemId { get; init; }
+    public decimal Quantity { get; init; }
+    public decimal? Amount { get; init; }
+    public decimal Labor { get; init; }
+    public decimal Overhead { get; init; }
+}
+
+/// <summary>میانگین نرخ ساعتی دستمزد انتخابی یک ماه.</summary>
+public sealed class LaborRateRef
+{
+    public DateOnly StartDate { get; init; }
+    public DateOnly EndDate { get; init; }
+    public decimal? Rate { get; init; }
+}
+
+/// <summary>نرخ جذب سربار یک مرکز در یک ماه؛ Basis: ۱ نفر-ساعت، ۲ ماشین-ساعت، ۳ مقدار تولید.</summary>
+public sealed class OverheadRateRef
+{
+    public DateOnly StartDate { get; init; }
+    public DateOnly EndDate { get; init; }
+    public int CenterId { get; init; }
+    public byte Basis { get; init; }
+    public decimal Rate { get; init; }
 }

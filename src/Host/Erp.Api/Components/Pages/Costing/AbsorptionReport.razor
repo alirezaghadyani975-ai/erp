@@ -1,0 +1,46 @@
+@page "/costing/absorption-report"
+@using Erp.Costing.Application.Absorption
+@inject Backend Backend
+@inject ISnackbar Snackbar
+
+<TabTitle Text="جذب کمتر/بیشتر" />
+
+<div class="no-print">
+    <MudText Typo="Typo.h5" Class="mb-2">جذب کمتر/بیشتر دستمزد و سربار</MudText>
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+            <div style="width:200px"><PersianDateField @bind-Value="_from" Label="از تاریخ" /></div>
+            <div style="width:200px"><PersianDateField @bind-Value="_to" Label="تا تاریخ" /></div>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RunAsync" Disabled="_busy">نمایش</MudButton>
+        </MudStack>
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">
+            برای هر مرکز تولیدی در هر ماه: دستمزد واقعی (هزینه حقوق سندشده با تفصیلی مرکز) در برابر دستمزد جذب‌شده (ساعت اپراتورها × نرخ انتخابی ماه)،
+            و سربار واقعی (سربار نهایی مرکز در تسهیم واقعی همان ماه) در برابر سربار جذب‌شده (مبنا × نرخ سربار ماه). اختلاف مثبت یعنی بخشی از هزینه
+            به محصول نرسیده (جذب کمتر)؛ منفی یعنی بیش از هزینه واقعی جذب شده. حقوق تا قطعی نشود سند ندارد و دستمزد واقعی‌اش صفر دیده می‌شود.
+        </MudText>
+    </MudPaper>
+</div>
+
+@if (_busy) { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="no-print" /> }
+<ReportTableView Report="_report" />
+
+@code {
+    private string? _from, _to;
+    private bool _busy;
+    private ReportTable? _report;
+
+    protected override void OnInitialized()
+    {
+        var today = Format.Today();
+        (_from, _to) = (today[..8] + "01", today);
+    }
+
+    private async Task RunAsync()
+    {
+        _busy = true;
+        var (from, to) = (_from, _to);
+        var r = await Backend.Run<AbsorptionReportService, ReportTable>(s => s.RunAsync(from, to, default));
+        _busy = false;
+        if (r.Success) _report = r.Value; else Snackbar.Add(r.Error!, Severity.Error);
+    }
+}
