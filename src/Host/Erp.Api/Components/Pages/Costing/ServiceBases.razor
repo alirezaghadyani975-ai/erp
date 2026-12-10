@@ -47,7 +47,7 @@
             <MudPaper Class="pa-3" Elevation="1">
                 <MudText Typo="Typo.h6" Class="mb-2">@(_id is null ? "مبنای تازه" : "اصلاح مبنا")</MudText>
                 <MudGrid Spacing="2">
-                    <MudItem xs="12" sm="6">
+                    <MudItem xs="12" sm="12" md="5">
                         <MudSelect T="int?" @bind-Value="_model.CenterId" Label="مرکز خدماتی یا اداری" Required="true" Disabled="_id is not null"
                                    Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                             @foreach (var c in _centers.Where(c => c.Function is CostFunction.Service or CostFunction.Admin && (c.IsActive || c.Id == _model.CenterId)))
@@ -56,10 +56,10 @@
                             }
                         </MudSelect>
                     </MudItem>
-                    <MudItem xs="12" sm="3">
+                    <MudItem xs="12" sm="6" md="4">
                         <PersianDateField @bind-Value="_model.EffectiveDate" Label="از تاریخ" Required="true" />
                     </MudItem>
-                    <MudItem xs="12" sm="3">
+                    <MudItem xs="12" sm="6" md="3">
                         <MudSelect T="int?" @bind-Value="_model.BaseId" Label="مبنا" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                             @foreach (var b in _bases.Where(b => b.IsActive || b.Id == _model.BaseId))
                             {
@@ -86,7 +86,7 @@
                                         }
                                     </MudSelect>
                                 </td>
-                                <td><MudNumericField T="decimal" @bind-Value="line.Quantity" Min="0" HideSpinButtons="true" Class="num"
+                                <td><MudNumericField T="decimal" @bind-Value="line.Quantity" Min="0" HideSpinButtons="true" Class="num" Format="#,0.####"
                                                      Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="مقدار مبنا" /></td>
                                 <td class="num">@Share(line)</td>
                                 <td><MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" aria-label="حذف ردیف"

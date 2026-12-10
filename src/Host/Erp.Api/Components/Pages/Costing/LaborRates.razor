@@ -23,7 +23,7 @@
     <MudChipSet T="int" SelectedValue="_periodId ?? 0" SelectedValueChanged="PeriodChanged" SelectionMode="SelectionMode.SingleSelection" CheckMark="false">
         @foreach (var p in _periods)
         {
-            <MudChip T="int" Value="p.PeriodId" Color="@(p.Computed ? Color.Success : Color.Default)" Variant="Variant.Outlined"
+            <MudChip T="int" Value="p.PeriodId" Color="@(p.Computed ? Color.Success : Color.Default)" Variant="@(p.PeriodId == _periodId ? Variant.Filled : Variant.Outlined)"
                      Icon="@(p.Computed ? Icons.Material.Outlined.CheckCircle : null)">@p.Title</MudChip>
         }
     </MudChipSet>

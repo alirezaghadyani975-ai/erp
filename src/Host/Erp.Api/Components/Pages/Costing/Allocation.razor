@@ -22,8 +22,8 @@
 <IfAllowed Permission="@CostingPermissions.AllocationCompute">
     <MudPaper Class="pa-3 mb-3" Elevation="1">
         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
-            <div style="width:140px"><PersianDateField @bind-Value="_from" Label="از تاریخ" /></div>
-            <div style="width:140px"><PersianDateField @bind-Value="_to" Label="تا تاریخ" /></div>
+            <div style="width:200px"><PersianDateField @bind-Value="_from" Label="از تاریخ" /></div>
+            <div style="width:200px"><PersianDateField @bind-Value="_to" Label="تا تاریخ" /></div>
             <MudTextField @bind-Value="_title" Label="عنوان (اختیاری)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px" />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Calculate" OnClick="ComputeAsync"
                        Disabled="_busy">محاسبه و ذخیره جدول</MudButton>
@@ -46,7 +46,7 @@
                     <MudListItem T="int" Value="s.Id">
                         <div>@s.Title</div>
                         <div class="select-hint">
-                            <span class="code">@s.FromDate</span> تا <span class="code">@s.ToDate</span>
+                            محاسبه: @s.ComputedAt
                             @if (s.AppliedMonths.Count > 0) { <span> — نرخ: @string.Join("، ", s.AppliedMonths)</span> }
                         </div>
                     </MudListItem>
