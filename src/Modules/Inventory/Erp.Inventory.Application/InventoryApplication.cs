@@ -39,7 +39,8 @@ public interface IInventoryDbContext
     Task<Dictionary<long, decimal>> ReceiptInvoiceAmountsAsync(IReadOnlyCollection<long> receiptLineIds, CancellationToken ct);
 
     /// <summary>نوشتن بهای محاسبه‌شده ردیف‌ها (UnitCost، Amount و عنصر مواد در inv.StockLineCosts).</summary>
-    Task WriteCostsAsync(IReadOnlyCollection<(long LineId, decimal UnitCost, decimal Amount)> rows, CancellationToken ct);
+    /// <summary>بها و عنصرهای هر ردیف؛ مواد = مبلغ − دستمزد − سربار.</summary>
+    Task WriteCostsAsync(IReadOnlyCollection<(long LineId, decimal UnitCost, decimal Amount, decimal Labor, decimal Overhead)> rows, CancellationToken ct);
 
     /// <summary>اجراهای بعد از تاریخ «نیازمند محاسبه دوباره» می‌شوند.</summary>
     Task MarkStaleAfterAsync(DateOnly date, CancellationToken ct);
@@ -120,7 +121,7 @@ public sealed record CostPeriodDto(int PeriodId, byte PeriodNo, string Title, st
 /// <summary>نتیجه اجرای محاسبه یک ماه.</summary>
 /// <param name="Warnings">اطلاعات ناقص که بهایش صفر حساب شد (مثلاً رسید خرید بدون فاکتور).</param>
 public sealed record CostRunResultDto(int RunId, int LineCount, decimal IssuedAmount, decimal ReceivedAmount, long? VoucherId, int? VoucherTempNo,
-    List<CostWarningDto> Warnings, string PeriodTitle);
+    List<CostWarningDto> Warnings, string PeriodTitle, List<string>? Notes = null);
 
 /// <summary>ردیفی که اطلاعاتش برای محاسبه بها ناقص بود و بهایش صفر لحاظ شد.</summary>
 public sealed record CostWarningDto(string Date, StockDocType Type, long DocId, int DocNo, short RowNo, string Item, decimal Quantity, string Problem);

@@ -122,13 +122,26 @@ public class PayRunService(IPayrollDbContext db, IAccessControl access, ICurrent
                 return new AttendanceRowDto(a.Id, a.EmployeeId, e.PersonnelNo, e.DisplayName, e.NationalId, a.WorkDays, a.InsuranceDays,
                     a.OtHours, a.NightHours, a.HolidayHours, a.AbsentDays,
                     a.Centers.Select(c => new CenterShareDto(c.CostCenterId, centers.GetValueOrDefault(c.CostCenterId, "?"), c.Percent)).ToList(),
-                    a.Inputs.ToDictionary(i => i.PayItemId, i => i.Amount), a.LeaveDays, a.IsSettlement);
+                    a.Inputs.ToDictionary(i => i.PayItemId, i => i.Amount), a.LeaveDays, a.IsSettlement, a.PresenceHours);
             })
             .OrderBy(r => r.PersonnelNo).ToList();
         var workshop = employees.Values.FirstOrDefault(e => e.WorkshopId == run.WorkshopId)?.WorkshopTitle ?? "?";
         return new PayRunDto(run.Id, run.Year, run.Month, run.Title, run.WorkshopId, workshop, run.Status, run.MonthDays,
             PersianDate.DaysInMonth(run.Year, run.Month), run.Description,
             run.CalculatedAt is { } at ? PersianDate.ToPersianDateTime(at) : null, columns, rows);
+    }
+
+    /// <summary>
+    /// فقط ساعت حضور فیزیکی (حتی در حقوق قطعی)؛ در محاسبه حقوق اثر ندارد و حقوق را «نیازمند محاسبه» نمی‌کند.
+    /// نرخ حضور دستمزد در بهای تمام‌شده از آن ساخته می‌شود.
+    /// </summary>
+    public async Task SavePresenceAsync(int runId, IReadOnlyDictionary<int, decimal?> hours, CancellationToken ct)
+    {
+        access.Demand(PayrollPermissions.RunEdit);
+        var run = await LoadAsync(runId, ct);
+        foreach (var (attendanceId, value) in hours)
+            (run.Attendances.FirstOrDefault(a => a.Id == attendanceId) ?? throw new NotFoundException("کارکرد پیدا نشد.")).SetPresence(value);
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>ذخیره کارکرد چند کارمند؛ اجرای محاسبه‌شده «نیازمند محاسبه» می‌شود.</summary>
@@ -151,6 +164,7 @@ public class PayRunService(IPayrollDbContext db, IAccessControl access, ICurrent
             {
                 a.Update(r.WorkDays, r.InsuranceDays, r.OtHours, r.NightHours, r.HolidayHours, r.AbsentDays, run.MonthDays, calendarDays, r.LeaveDays);
                 if (r.IsSettlement is bool settle) a.SetSettlement(settle);
+                a.SetPresence(r.PresenceHours);
                 foreach (var c in r.Centers)
                 {
                     var center = centers.GetValueOrDefault(c.CostCenterId) ?? throw new DomainException("مرکز هزینه پیدا نشد.");

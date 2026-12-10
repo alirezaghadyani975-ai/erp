@@ -1,0 +1,226 @@
+@page "/costing/labor-rates"
+@using Erp.Costing.Application.Absorption
+@using Erp.Api.Components.Pages.Reports
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject Erp.Api.Infrastructure.AppSession Session
+
+<TabTitle Text="نرخ ساعتی دستمزد مستقیم" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">نرخ ساعتی دستمزد مستقیم</MudText>
+    <MudSpacer />
+    <div style="width:160px"><YearSelect Years="_years" Value="_yearId" ValueChanged="YearChanged" /></div>
+</MudStack>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+    برای هر کارمندی که کارکردش در حقوق ماه به مرکز تولیدی تقسیم شده، هزینه حقوق سهم تولیدی (مزایا، سهم کارفرما و ذخیره‌ها) بر سه مبنا
+    تقسیم می‌شود: ساعت کارکرد حقوقی (روز کارکرد × ساعت روز + اضافه‌کار)، ساعت حضور فیزیکی (ستون «ساعت حضور» در کارکرد حقوق) و
+    ساعت ثبت‌شده در گزارش‌های تولید. «محاسبه بهای تمام‌شده» ساعت هر اپراتور در گزارش تولید را با نرخ انتخابی ماه جذب می‌کند.
+</MudText>
+
+<MudPaper Class="pa-2 mb-3" Elevation="1">
+    <MudChipSet T="int" SelectedValue="_periodId ?? 0" SelectedValueChanged="PeriodChanged" SelectionMode="SelectionMode.SingleSelection" CheckMark="false">
+        @foreach (var p in _periods)
+        {
+            <MudChip T="int" Value="p.PeriodId" Color="@(p.Computed ? Color.Success : Color.Default)" Variant="Variant.Outlined"
+                     Icon="@(p.Computed ? Icons.Material.Outlined.CheckCircle : null)">@p.Title</MudChip>
+        }
+    </MudChipSet>
+</MudPaper>
+
+@if (_period is { } period)
+{
+    <MudPaper Class="pa-3" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
+            <MudText Typo="Typo.h6">@period.Title</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary"><span class="code">@period.StartDate</span> تا <span class="code">@period.EndDate</span></MudText>
+            @if (_sheet is not null)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">محاسبه: @_sheet.ComputedAt</MudText>
+            }
+            <MudSpacer />
+            <IfAllowed Permission="@CostingPermissions.LaborRateCompute">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Calculate" Disabled="_busy"
+                           OnClick="ComputeAsync">@(_sheet is null ? "محاسبه نرخ‌ها" : "محاسبه دوباره")</MudButton>
+                @if (_sheet is not null)
+                {
+                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Color="Color.Error" aria-label="حذف نرخ‌های این ماه" OnClick="DeleteAsync" Disabled="_busy" />
+                }
+            </IfAllowed>
+            <ExcelButton Build="BuildExcel" Disabled="_sheet is null" />
+        </MudStack>
+
+        @if (_busy)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mb-2" />
+        }
+        @if (_warnings is { Count: > 0 })
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-2" Dense="true">
+                <ul class="mb-0">@foreach (var w in _warnings) { <li>@w</li> }</ul>
+            </MudAlert>
+        }
+
+        @if (_sheet is null)
+        {
+            <MudText Class="pa-4" Color="Color.Secondary">نرخ این ماه هنوز محاسبه نشده است. بعد از محاسبه حقوق ماه، «محاسبه نرخ‌ها» را بزنید.</MudText>
+        }
+        else
+        {
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap" Class="mb-3">
+                <MudText Typo="Typo.subtitle2">نرخ جذب این ماه:</MudText>
+                <MudRadioGroup T="LaborRateBasis" Value="_basis" ValueChanged="BasisChanged" Disabled="@(!Session.Has(CostingPermissions.LaborRateCompute))">
+                    @foreach (var b in Enum.GetValues<LaborRateBasis>())
+                    {
+                        <MudRadio T="LaborRateBasis" Value="b" Color="Color.Primary">@b.Title() <span class="select-hint">(میانگین @Avg(b))</span></MudRadio>
+                    }
+                </MudRadioGroup>
+            </MudStack>
+
+            <MudTable T="LaborRateRowDto" Items="_sheet.Rows" Dense="true" Hover="true" Elevation="0" FixedHeader="true">
+                <HeaderContent>
+                    <MudTh>پرسنلی</MudTh>
+                    <MudTh>نام</MudTh>
+                    <MudTh Style="text-align:left">سهم تولیدی</MudTh>
+                    <MudTh Style="text-align:left">هزینه حقوق</MudTh>
+                    <MudTh Style="text-align:left">ساعت حقوقی</MudTh>
+                    <MudTh Style="text-align:left">ساعت حضور</MudTh>
+                    <MudTh Style="text-align:left">ساعت تولید</MudTh>
+                    <MudTh Style="@RateHead(LaborRateBasis.Payroll)">نرخ حقوقی</MudTh>
+                    <MudTh Style="@RateHead(LaborRateBasis.Presence)">نرخ حضور</MudTh>
+                    <MudTh Style="@RateHead(LaborRateBasis.Production)">نرخ زمان تولید</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd><span class="code">@context.PersonnelNo</span></MudTd>
+                    <MudTd>@context.Name</MudTd>
+                    <MudTd Class="num">@context.ProductionShare.ToString("0.##")٪</MudTd>
+                    <MudTd Class="num">@Format.Amount(context.Cost)</MudTd>
+                    <MudTd Class="num">@context.PayrollHours.ToString("#,0.##")</MudTd>
+                    <MudTd Class="num">@(context.PresenceHours?.ToString("#,0.##") ?? "—")</MudTd>
+                    <MudTd Class="num">@context.ProductionHours.ToString("#,0.##")</MudTd>
+                    <MudTd Class="num" Style="@RateCell(LaborRateBasis.Payroll)">@Rate(context.PayrollRate)</MudTd>
+                    <MudTd Class="num" Style="@RateCell(LaborRateBasis.Presence)">@Rate(context.PresenceRate)</MudTd>
+                    <MudTd Class="num" Style="@RateCell(LaborRateBasis.Production)">@Rate(context.ProductionRate)</MudTd>
+                </RowTemplate>
+                <FooterContent>
+                    <MudTd colspan="3"><b>جمع / میانگین</b></MudTd>
+                    <MudTd Class="num"><b>@Format.Amount(_sheet.Rows.Sum(r => r.Cost))</b></MudTd>
+                    <MudTd Class="num"><b>@_sheet.Rows.Sum(r => r.PayrollHours).ToString("#,0.##")</b></MudTd>
+                    <MudTd Class="num"><b>@_sheet.Rows.Sum(r => r.PresenceHours ?? 0).ToString("#,0.##")</b></MudTd>
+                    <MudTd Class="num"><b>@_sheet.Rows.Sum(r => r.ProductionHours).ToString("#,0.##")</b></MudTd>
+                    <MudTd Class="num" Style="@RateCell(LaborRateBasis.Payroll)"><b>@Rate(_sheet.AvgPayroll)</b></MudTd>
+                    <MudTd Class="num" Style="@RateCell(LaborRateBasis.Presence)"><b>@Rate(_sheet.AvgPresence)</b></MudTd>
+                    <MudTd Class="num" Style="@RateCell(LaborRateBasis.Production)"><b>@Rate(_sheet.AvgProduction)</b></MudTd>
+                </FooterContent>
+            </MudTable>
+        }
+    </MudPaper>
+}
+
+@code {
+    private List<FiscalYearDto> _years = [];
+    private short? _yearId;
+    private List<LaborPeriodDto> _periods = [];
+    private int? _periodId;
+    private LaborPeriodDto? _period => _periods.FirstOrDefault(p => p.PeriodId == _periodId);
+    private LaborRateSheetDto? _sheet;
+    private LaborRateBasis _basis = LaborRateBasis.Production;
+    private List<string>? _warnings;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _years = (await Backend.Run<FiscalYearService, List<FiscalYearDto>>(s => s.GetAllAsync(default))).Value ?? [];
+        var today = Format.Today();
+        _yearId = _years.FirstOrDefault(y => string.CompareOrdinal(y.StartDate, today) <= 0 && string.CompareOrdinal(y.EndDate, today) >= 0)?.Id
+                  ?? _years.LastOrDefault()?.Id;
+        await LoadPeriodsAsync();
+        var today2 = Format.Today();
+        var current = _periods.FirstOrDefault(p => string.CompareOrdinal(p.StartDate, today2) <= 0 && string.CompareOrdinal(p.EndDate, today2) >= 0)
+                      ?? _periods.LastOrDefault(p => p.Computed);
+        if (current is not null) await PeriodChanged(current.PeriodId);
+    }
+
+    private async Task YearChanged(short? year)
+    {
+        _yearId = year;
+        (_periodId, _sheet, _warnings) = (null, null, null);
+        await LoadPeriodsAsync();
+    }
+
+    private async Task LoadPeriodsAsync()
+    {
+        if (_yearId is not short year) return;
+        var r = await Backend.Run<LaborRateService, List<LaborPeriodDto>>(s => s.PeriodsAsync(year, default));
+        if (r.Success) _periods = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+    }
+
+    private async Task PeriodChanged(int periodId)
+    {
+        if (periodId == 0) return;
+        (_periodId, _warnings) = (periodId, null);
+        var r = await Backend.Run<LaborRateService, LaborRateSheetDto?>(s => s.GetAsync(periodId, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _sheet = r.Value;
+        _basis = _sheet?.Basis ?? LaborRateBasis.Production;
+    }
+
+    private async Task ComputeAsync()
+    {
+        if (_periodId is not int id) return;
+        _busy = true;
+        var r = await Backend.Run<LaborRateService, LaborRateSheetDto>(s => s.ComputeAsync(id, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        (_sheet, _warnings, _basis) = (r.Value, r.Value!.Warnings, r.Value!.Basis);
+        Snackbar.Add($"نرخ {_sheet!.Rows.Count} نفر محاسبه شد؛ بهای تمام‌شده این ماه «نیازمند محاسبه دوباره» شد.", Severity.Success);
+        await LoadPeriodsAsync();
+    }
+
+    private async Task BasisChanged(LaborRateBasis basis)
+    {
+        if (_periodId is not int id) return;
+        var r = await Backend.Run<LaborRateService>(s => s.SetBasisAsync(id, basis, _sheet?.Notes, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _basis = basis;
+        Snackbar.Add($"«{basis.Title()}» نرخ جذب این ماه شد.", Severity.Success);
+        await LoadPeriodsAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_periodId is not int id) return;
+        if (await Dialogs.ShowMessageBoxAsync("حذف نرخ دستمزد", $"نرخ‌های {_period?.Title} حذف شود؟ دستمزد گزارش‌های تولید این ماه دیگر جذب نمی‌شود.",
+                yesText: "حذف", cancelText: "انصراف") != true) return;
+        var r = await Backend.Run<LaborRateService>(s => s.DeleteAsync(id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        (_sheet, _warnings) = (null, null);
+        await LoadPeriodsAsync();
+    }
+
+    private string Avg(LaborRateBasis b) => Rate(b switch
+    {
+        LaborRateBasis.Payroll => _sheet?.AvgPayroll,
+        LaborRateBasis.Presence => _sheet?.AvgPresence,
+        _ => _sheet?.AvgProduction
+    });
+
+    private static string Rate(decimal? r) => r is decimal v ? Format.Amount(Math.Round(v, 0)) : "—";
+    private string RateHead(LaborRateBasis b) => "text-align:left" + (b == _basis ? ";color:var(--mud-palette-primary);font-weight:700" : "");
+    private string RateCell(LaborRateBasis b) => b == _basis ? "background:var(--mud-palette-primary-hover);font-weight:600" : "";
+
+    private ExcelFile BuildExcel() => ExcelExport.Build($"نرخ ساعتی دستمزد {_sheet!.PeriodTitle}", [$"نرخ جذب: {_basis.Title()}"],
+    [
+        new ExcelColumn<LaborRateRowDto>("پرسنلی", r => r.PersonnelNo, ExcelKind.Code),
+        new("نام", r => r.Name),
+        new("سهم تولیدی (درصد)", r => r.ProductionShare, ExcelKind.Number),
+        new("هزینه حقوق", r => r.Cost, ExcelKind.Amount),
+        new("ساعت حقوقی", r => r.PayrollHours, ExcelKind.Number),
+        new("ساعت حضور", r => r.PresenceHours, ExcelKind.Number),
+        new("ساعت تولید", r => r.ProductionHours, ExcelKind.Number),
+        new("نرخ حقوقی", r => r.PayrollRate, ExcelKind.Amount),
+        new("نرخ حضور", r => r.PresenceRate, ExcelKind.Amount),
+        new("نرخ زمان تولید", r => r.ProductionRate, ExcelKind.Amount),
+    ], _sheet.Rows);
+}

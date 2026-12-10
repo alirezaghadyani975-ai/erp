@@ -163,7 +163,7 @@ public sealed record CenterShareDto(int CostCenterId, string Title, decimal Perc
 
 public sealed record AttendanceRowDto(int Id, int EmployeeId, string PersonnelNo, string Name, string? NationalId, decimal WorkDays,
     int InsuranceDays, decimal OtHours, decimal NightHours, decimal HolidayHours, decimal AbsentDays, List<CenterShareDto> Centers,
-    Dictionary<int, decimal> Inputs, decimal LeaveDays = 0, bool IsSettlement = false);
+    Dictionary<int, decimal> Inputs, decimal LeaveDays = 0, bool IsSettlement = false, decimal? PresenceHours = null);
 
 public sealed record PayRunDto(int Id, short Year, byte Month, string Title, int WorkshopId, string Workshop, PayRunStatus Status,
     int MonthDays, int CalendarDays, string? Description, string? CalculatedAt, List<InputColumnDto> InputColumns, List<AttendanceRowDto> Rows);
@@ -171,7 +171,8 @@ public sealed record PayRunDto(int Id, short Year, byte Month, string Title, int
 public sealed record CenterShareInput(int CostCenterId, decimal Percent);
 
 public sealed record SaveAttendanceRequest(int AttendanceId, decimal WorkDays, int InsuranceDays, decimal OtHours, decimal NightHours,
-    decimal HolidayHours, decimal AbsentDays, List<CenterShareInput> Centers, Dictionary<int, decimal> Inputs, decimal LeaveDays = 0, bool? IsSettlement = null);
+    decimal HolidayHours, decimal AbsentDays, List<CenterShareInput> Centers, Dictionary<int, decimal> Inputs, decimal LeaveDays = 0, bool? IsSettlement = null,
+    decimal? PresenceHours = null);
 
 public sealed record CalcWarningDto(string PersonnelNo, string Employee, string Message);
 

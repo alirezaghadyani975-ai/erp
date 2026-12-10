@@ -124,6 +124,9 @@ public class CostCenterService(ICostingDbContext db, IUnitOfWork uow, ICostDetai
             throw new NotFoundException("مسئول مرکز پیدا نشد.");
         await CheckBaseAsync(r.AllocationBaseId, "مبنای تسهیم", ct);
         await CheckBaseAsync(r.AbsorptionBaseId, "مبنای جذب", ct);
+        if (r.AbsorptionBaseId is int absorbId
+            && AbsorptionBases.FromCode(await db.LookupItems.Where(i => i.Id == absorbId).Select(i => i.Code).FirstOrDefaultAsync(ct)) is null)
+            throw new DomainException("مبنای جذب سربار فقط «ساعت کار مستقیم»، «ساعت کار ماشین» یا «مقدار تولید» است.");
 
         var rows = r.Allocations.Where(a => a.CenterId is not null || a.Percent != 0).ToList();
         if (rows.Any(a => a.CenterId is null))

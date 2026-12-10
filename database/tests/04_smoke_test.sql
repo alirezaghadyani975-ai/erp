@@ -403,6 +403,19 @@ BEGIN TRY
 END TRY BEGIN CATCH SET @err = ERROR_NUMBER(); END CATCH;
 INSERT @R VALUES (N'رد نرخ بیمه بیش از ۱۰۰ در گروه استخدامی', N'547', CAST(@err AS NVARCHAR(50)));
 DELETE pay.EmploymentGroups WHERE Code = N'SMOKE-G';
+
+-- ۳۰: نرخ جذب سربار منفی رد؛ الگوی سند بهای تمام‌شده ردیف‌های تولید و جذب دارد
+DECLARE @SmokePeriod INT = (SELECT TOP 1 Id FROM fin.FiscalPeriods WHERE FiscalYearId = @YearId ORDER BY StartDate);
+DECLARE @SmokeCenter INT = (SELECT TOP 1 Id FROM cost.CostCenters);
+BEGIN TRY
+    INSERT cost.OverheadRates (FiscalPeriodId, CenterId, Basis, Rate, SetBy, SetAt) VALUES (@SmokePeriod, @SmokeCenter, 1, -5, 1, SYSUTCDATETIME());
+    SET @err = 0;
+END TRY BEGIN CATCH SET @err = ERROR_NUMBER(); END CATCH;
+INSERT @R VALUES (N'رد نرخ سربار منفی', N'547', CAST(@err AS NVARCHAR(50)));
+INSERT @R VALUES (N'ردیف‌های تولید و جذب در الگوی inv_cost', N'6',
+    CAST((SELECT COUNT(*) FROM fin.PostingTemplateLines l JOIN fin.PostingTemplates t ON t.Id = l.TemplateId
+          WHERE t.SourceDocType = 'inv_cost' AND l.LineKey IN ('production_in', 'labor_absorbed', 'overhead_absorbed',
+                                                                   'production_material', 'material_absorbed', 'production_out')) AS NVARCHAR(50)));
 DELETE prd.Boms WHERE Id = @Bom;
 DELETE inv.Items WHERE Id IN (@Prod, @Mat);
 

@@ -19,7 +19,7 @@
     <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
 </MudStack>
 <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
-    بهای هر حواله با میانگین موزون متحرک همان کالا در همان انبار حساب می‌شود و سند ماه (بهای تمام‌شده فروش، هزینه مصرف و برگشت‌ها)
+    بهای هر حواله با میانگین موزون متحرک همان کالا در همان انبار حساب می‌شود و سند ماه (بهای تمام‌شده فروش، هزینه مصرف، برگشت‌ها و تولید)
     صادر یا بازنویسی می‌شود. «محاسبه تا این ماه» ماه‌های قبلیِ محاسبه‌نشده یا تغییرکرده را هم به ترتیب حساب می‌کند.
     هیچ بهایی از فی قبلی یا تقریبی حساب نمی‌شود: اطلاعات ناقص (مثل رسید خرید بدون فاکتور) صفر لحاظ و بعد از محاسبه گزارش می‌شود؛
     با کامل شدن اطلاعات، ماه «نیازمند محاسبه دوباره» می‌شود.
@@ -28,6 +28,19 @@
 @if (_error is not null)
 {
     <MudAlert Severity="Severity.Error" Class="mb-3" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+
+@if (_notes is { Count: > 0 })
+{
+    <MudAlert Severity="Severity.Info" Class="mb-3" ShowCloseIcon="true" CloseIconClicked="() => _notes = null">
+        <b>جذب دستمزد و سربار تولید</b>
+        <ul class="mb-0">
+            @foreach (var n in _notes)
+            {
+                <li>@n</li>
+            }
+        </ul>
+    </MudAlert>
 }
 
 @if (_warnings is { Count: > 0 })
@@ -160,12 +173,14 @@
         _running = false;
         if (!r.Success) { _error = r.Error; await LoadAsync(); return; }
         _warnings = r.Value!.SelectMany(x => x.Warnings.Select(w => (x.PeriodTitle, w))).ToList();
+        _notes = r.Value!.SelectMany(x => (x.Notes ?? []).Select(n => $"{x.PeriodTitle}: {n}")).ToList();
         Snackbar.Add($"{r.Value!.Count} ماه محاسبه شد" + (_warnings.Count > 0 ? $"؛ {_warnings.Count} ردیف اطلاعات ناقص دارد و صفر لحاظ شد (گزارش بالای جدول)." : "."),
             _warnings.Count > 0 ? Severity.Warning : Severity.Success);
         await LoadAsync();
     }
 
     private List<(string Period, CostWarningDto W)>? _warnings;
+    private List<string>? _notes;
 
     private void Open(CostWarningDto w) =>
         Tabs.Go(w.Type.IsReceipt() ? $"/inventory/receipts/{w.DocId}" : $"/inventory/issues/{w.DocId}");

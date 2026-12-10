@@ -5,6 +5,7 @@
 @inject TabService Tabs
 @inject IJSRuntime JS
 @inject NavigationManager Nav
+@inject Erp.Api.Infrastructure.AppSession Session
 
 <TabTitle Text="@(_run is null ? "محاسبه حقوق" : $"حقوق {_run.Title}")" />
 
@@ -39,6 +40,11 @@ else
                     </IfAllowed>
                 </MudMenu>
             </IfAllowed>
+        }
+        @if (!editable && _dirty.Count > 0)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Save" OnClick="SavePresenceAsync"
+                       Disabled="_busy">ذخیره ساعت حضور</MudButton>
         }
         @if (_run.Status == PayRunStatus.Calculated)
         {
@@ -124,6 +130,7 @@ else
                             <th>تعطیل‌کاری</th>
                             <th>غیبت (روز)</th>
                             <th>مرخصی (روز)</th>
+                            <th title="ساعت حضور فیزیکی ماه؛ در حقوق اثر ندارد و برای نرخ حضور دستمزد در بهای تمام‌شده است">ساعت حضور</th>
                             @foreach (var col in _run.InputColumns)
                             {
                                 <th title="@col.Code">@col.Title</th>
@@ -145,6 +152,7 @@ else
                                 <td><NumCell @bind-Value="row.HolidayHours" Disabled="!editable" OnChange="() => Dirty(row)" Label="تعطیل‌کاری" /></td>
                                 <td><NumCell @bind-Value="row.AbsentDays" Disabled="!editable" OnChange="() => Dirty(row)" Label="غیبت" /></td>
                                 <td><NumCell @bind-Value="row.LeaveDays" Disabled="!editable" OnChange="() => Dirty(row)" Label="مرخصی" /></td>
+                                <td><NumCell @bind-Value="row.PresenceHours" Disabled="@(!Session.Has(PayrollPermissions.RunEdit))" OnChange="() => Dirty(row)" Label="ساعت حضور" /></td>
                                 @foreach (var col in _run.InputColumns)
                                 {
                                     var itemId = col.PayItemId;
@@ -422,6 +430,7 @@ else
         public decimal HolidayHours { get; set; }
         public decimal AbsentDays { get; set; }
         public decimal LeaveDays { get; set; }
+        public decimal PresenceHours { get; set; }
         public bool IsSettlement { get; init; }
         public Dictionary<int, decimal> Inputs { get; init; } = [];
         public List<CenterShareDto> Centers { get; set; } = [];
@@ -484,6 +493,7 @@ else
         {
             Id = x.Id, EmployeeId = x.EmployeeId, PersonnelNo = x.PersonnelNo, Name = x.Name, WorkDays = x.WorkDays, InsuranceDays = x.InsuranceDays,
             OtHours = x.OtHours, NightHours = x.NightHours, HolidayHours = x.HolidayHours, AbsentDays = x.AbsentDays, LeaveDays = x.LeaveDays, IsSettlement = x.IsSettlement,
+            PresenceHours = x.PresenceHours ?? 0,
             Inputs = new Dictionary<int, decimal>(x.Inputs), Centers = x.Centers
         }).ToList();
         _dirty.Clear();
@@ -497,7 +507,23 @@ else
     private List<SaveAttendanceRequest> DirtyRequests() => _edit.Where(r => _dirty.Contains(r.Id)).Select(r => new SaveAttendanceRequest(
         r.Id, r.WorkDays, (int)r.InsuranceDays, r.OtHours, r.NightHours, r.HolidayHours, r.AbsentDays,
         r.Centers.Select(c => new CenterShareInput(c.CostCenterId, c.Percent)).ToList(),
-        _run!.InputColumns.ToDictionary(c => c.PayItemId, c => r.Inputs.GetValueOrDefault(c.PayItemId)), r.LeaveDays)).ToList();
+        _run!.InputColumns.ToDictionary(c => c.PayItemId, c => r.Inputs.GetValueOrDefault(c.PayItemId)), r.LeaveDays,
+        PresenceHours: r.PresenceHours > 0 ? r.PresenceHours : null)).ToList();
+
+    /// <summary>ساعت حضور در حقوق قطعی (فقط همین ستون؛ حقوق را تغییر نمی‌دهد).</summary>
+    private async Task SavePresenceAsync()
+    {
+        _busy = true;
+        var hours = _edit.Where(r => _dirty.Contains(r.Id)).ToDictionary(r => r.Id, r => r.PresenceHours > 0 ? (decimal?)r.PresenceHours : null);
+        var r = await Backend.Run<PayRunService>(s => s.SavePresenceAsync(Id, hours, default));
+        if (r.Success)
+        {
+            Snackbar.Add("ساعت حضور ذخیره شد.", Severity.Success);
+            await LoadAsync();
+        }
+        else Snackbar.Add(r.Error!, Severity.Error);
+        _busy = false;
+    }
 
     private async Task<bool> SaveCoreAsync()
     {

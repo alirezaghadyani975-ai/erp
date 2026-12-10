@@ -53,3 +53,63 @@ public interface ICostDetailLinks
     /// <summary>کد تفصیلی عامل‌ها یا مراکز (شناسه ← کد)؛ ids خالی یعنی همه.</summary>
     Task<IReadOnlyDictionary<int, string>> GetCodesAsync(CostDetailKind kind, IReadOnlyCollection<int>? ids, CancellationToken ct);
 }
+
+/// <summary>مبنای جذب سربار مرکز تولیدی (کد قلم جدول پایه «مبنای تسهیم و جذب»).</summary>
+public enum AbsorptionBasis : byte
+{
+    ManHours = 1,      // نفر-ساعت واقعی گزارش تولید (labor_hour)
+    MachineHours = 2,  // ماشین-ساعت واقعی (machine_hour)
+    Quantity = 3       // مقدار تولید سالم (output_qty)
+}
+
+/// <summary>نرخ ساعتی دستمزد مستقیم که در یک ماه جذب می‌شود.</summary>
+public enum LaborRateBasis : byte
+{
+    Payroll = 1,     // هزینه ÷ ساعت کارکرد حقوقی
+    Presence = 2,    // هزینه ÷ ساعت حضور فیزیکی
+    Production = 3   // هزینه ÷ ساعت ثبت‌شده در گزارش‌های تولید
+}
+
+public static class AbsorptionBases
+{
+    /// <summary>کد قلم جدول پایه ← مبنای جذب؛ قلم‌های دیگر مبنای جذب نیستند.</summary>
+    public static AbsorptionBasis? FromCode(string? code) => code switch
+    {
+        "labor_hour" => AbsorptionBasis.ManHours,
+        "machine_hour" => AbsorptionBasis.MachineHours,
+        "output_qty" => AbsorptionBasis.Quantity,
+        _ => null
+    };
+
+    public static string Title(this AbsorptionBasis basis) => basis switch
+    {
+        AbsorptionBasis.ManHours => "نفر-ساعت",
+        AbsorptionBasis.MachineHours => "ماشین-ساعت",
+        _ => "مقدار تولید"
+    };
+
+    public static string Title(this LaborRateBasis basis) => basis switch
+    {
+        LaborRateBasis.Payroll => "نرخ حقوقی",
+        LaborRateBasis.Presence => "نرخ حضور فیزیکی",
+        _ => "نرخ زمان تولید"
+    };
+}
+
+/// <summary>ضایعات گزارش تولید؛ FullCost = نوع «مواد + دستمزد و سربار».</summary>
+public sealed record AbsorbedScrap(int ItemId, decimal Quantity, bool FullCost);
+
+/// <summary>دستمزد و سربار جذب‌شده یک گزارش تولید با محصول و ضایعاتش.</summary>
+public sealed record ReportAbsorption(long ReportId, int ProductId, decimal Quantity, decimal Labor, decimal Overhead,
+    IReadOnlyList<AbsorbedScrap> Scraps);
+
+public sealed record AbsorptionResult(IReadOnlyDictionary<long, ReportAbsorption> Reports, IReadOnlyList<string> Warnings);
+
+/// <summary>
+/// جذب دستمزد و سربار گزارش‌های تولید یک ماه با نرخ‌های ذخیره‌شده (نرخ دستمزد انتخابی ماه و نرخ سربار ماه).
+/// پیاده‌سازی در ماژول بهای تمام‌شده؛ محاسبه بهای تمام‌شده انبار صدا می‌زند.
+/// </summary>
+public interface IProductionAbsorption
+{
+    Task<AbsorptionResult> ForPeriodAsync(int fiscalPeriodId, IReadOnlyCollection<long> reportIds, CancellationToken ct);
+}

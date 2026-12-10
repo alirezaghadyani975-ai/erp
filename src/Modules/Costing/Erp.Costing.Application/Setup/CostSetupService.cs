@@ -80,5 +80,5 @@ public class CostSetupService(ICostingDbContext db, IUnitOfWork uow, ICostDetail
 
     public Task<List<CostBaseDto>> GetCostBasesAsync(CancellationToken ct) =>
         db.LookupItems.AsNoTracking().Where(i => i.CategoryCode == CostLookupCodes.CostBase)
-            .OrderBy(i => i.SortOrder).ThenBy(i => i.Title).Select(i => new CostBaseDto(i.Id, i.Title, i.IsActive)).ToListAsync(ct);
+            .OrderBy(i => i.SortOrder).ThenBy(i => i.Title).Select(i => new CostBaseDto(i.Id, i.Title, i.IsActive, i.Code)).ToListAsync(ct);
 }

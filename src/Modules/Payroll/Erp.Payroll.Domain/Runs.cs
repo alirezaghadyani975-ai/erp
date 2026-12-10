@@ -168,6 +168,15 @@ public class Attendance
 
     public void SetSettlement(bool settlement) => IsSettlement = settlement;
 
+    /// <summary>ساعت حضور فیزیکی ماه (برای نرخ حضور دستمزد در بهای تمام‌شده؛ در محاسبه حقوق اثر ندارد). صفر = واردنشده.</summary>
+    public decimal? PresenceHours { get; private set; }
+
+    public void SetPresence(decimal? hours)
+    {
+        if (hours is < 0 or > 744) throw new DomainException("ساعت حضور ماه معتبر نیست (۰ تا ۷۴۴).");
+        PresenceHours = hours is > 0 ? Math.Round(hours.Value, 2) : null;
+    }
+
     /// <summary>تقسیم هزینه بین مراکز به درصد؛ جمع باید ۱۰۰ باشد.</summary>
     public void SetCenters(IReadOnlyCollection<(int CenterId, decimal Percent)> centers)
     {

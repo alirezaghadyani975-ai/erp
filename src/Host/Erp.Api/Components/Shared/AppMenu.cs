@@ -82,12 +82,15 @@ public static class AppMenu
         ]),
         new("بهای تمام‌شده", Icons.Material.Outlined.Factory, Children:
         [
+            new("نرخ ساعتی دستمزد مستقیم", Icons.Material.Outlined.Engineering, "/costing/labor-rates", P(C.LaborRateView)),
+            new("جدول تسهیم و نرخ سربار", Icons.Material.Outlined.TableChart, "/costing/allocation", P(C.AllocationView)),
             new("محاسبه بهای تمام‌شده", Icons.Material.Outlined.Calculate, "/inventory/costing", P(I.Costing)),
             new("تعاریف بهای تمام‌شده", Icons.Material.Outlined.Tune, Expanded: false, Children:
             [
                 new("مراکز هزینه", Icons.Material.Outlined.Hub, "/costing/centers", P(C.CenterView)),
                 new("عوامل هزینه", Icons.Material.Outlined.Category, "/costing/factors", P(C.FactorView)),
                 new("انواع مرکز هزینه", Icons.Material.Outlined.Lan, "/costing/center-types", P(C.CenterTypes)),
+                new("مبنای تسهیم مراکز خدماتی", Icons.Material.Outlined.CallSplit, "/costing/service-bases", P(C.ServiceBaseView)),
             ]),
         ]),
         new("منابع انسانی", Icons.Material.Outlined.Badge, Children:
@@ -229,6 +232,9 @@ public static class AppMenu
         ("/inventory/balances", P(I.Kardex)),
         ("/inventory/reports", P(I.Reports)),
         ("/inventory/costing", P(I.Costing)),
+        ("/costing/labor-rates", P(C.LaborRateView)),
+        ("/costing/allocation", P(C.AllocationView)),
+        ("/costing/service-bases", P(C.ServiceBaseView)),
         ("/production/boms/new", P(PR.BomCreate)),
         ("/production/boms", P(PR.BomView)),
         ("/production/reports/new", P(PR.ReportCreate)),

@@ -84,7 +84,7 @@
                     </MudText>
                     <MudSelect T="int?" @bind-Value="_model.AbsorptionBaseId" Label="مبنای جذب سربار" Clearable="true" Dense="true"
                                Variant="Variant.Outlined" Margin="Margin.Dense">
-                        @foreach (var b in ActiveBases(_model.AbsorptionBaseId))
+                        @foreach (var b in ActiveBases(_model.AbsorptionBaseId).Where(b => b.CanAbsorb || b.Id == _model.AbsorptionBaseId))
                         {
                             <MudSelectItem T="int?" Value="b.Id">@b.Title</MudSelectItem>
                         }

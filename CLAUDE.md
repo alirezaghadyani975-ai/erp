@@ -94,6 +94,12 @@
   گزارش تولید تک‌مرحله‌ای بدون دستور تولید (`ProductionReportService`)؛ سندهای انبار تولید (رسید ۴، حواله ۱۴) فقط از `IProductionStock`
   با `SourceModule`. جذب، بها و سند تولید = مرحله ۲. زمان و اپراتور فقط روی مراکز تولیدی (`CenterRef.IsProduction`).
   گزارش‌های تحلیلی تولید: `ProductionAnalysisService` (`/production/analysis`، مجوز `prd.analysis.view`، ۱۱ گزارش با سطح دوم).
+- **جذب دستمزد و سربار** (اسکریپت ۳۰، طرح `docs/absorption-design.md`، `src/Modules/Costing/.../Absorption`): `LaborRateService`
+  (`/costing/labor-rates`) سه نرخ ساعتی هر کارمند تولیدی در ماه (حقوقی، حضور از `Attendance.PresenceHours`، زمان تولید) + نرخ انتخابی ماه؛
+  `ServiceBaseService` مبنای تسهیم تاریخ‌دار مراکز خدماتی؛ `AllocationService` (`/costing/allocation`) جدول تسهیم یک‌طرفه بازه
+  (`StepDownAllocation`) و `OverheadRates` ماه؛ مبنای جذب مرکز تولیدی = قلم پایه `labor_hour`/`machine_hour`/`output_qty`.
+  `IProductionAbsorption` (Costing.Contracts) را `StockCostingService` صدا می‌زند: رسید تولید = مواد حواله‌ها + دستمزد + سربار − ضایعات
+  تقریبی؛ سند ۷۶۰۲/۷۶۰۳. Costing داده حقوق، تولید و سند را با ToSqlQuery فقط می‌خواند. تغییر نرخ = ماه «نیازمند محاسبه دوباره».
 - **گزارش جدولی مشترک**: `Erp.SharedKernel.Reports` (`ReportTable`/`ReportRow` با `Children` برای سطح دوم) و `Shared/ReportTableView`
   (نمایش، باز/بسته کردن سطح دوم، چاپ، اکسل با ستون «سطح»). گزارش تازه هر ماژول همین را برگرداند؛ گروه‌بندی دوسطحی با `ReportBuilder.TwoLevel`.
   گزارش‌ها: انبار (`InventoryReportService`)، فروش و خرید (`SalesReportService`، `PurchaseReportService`)، تراز مقایسه‌ای و تحلیل سنی (`AccountAnalysisService`).
@@ -106,7 +112,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`30_...sql`؛ دیتابیس مرکزی: `database/central/03_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`33_...sql`؛ دیتابیس مرکزی: `database/central/03_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

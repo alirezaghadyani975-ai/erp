@@ -1,4 +1,5 @@
 using Erp.Accounting.Contracts;
+using Erp.Costing.Contracts;
 using Erp.Inventory.Contracts;
 using Erp.Inventory.Domain;
 using Erp.SharedKernel.Abstractions;
@@ -18,6 +19,7 @@ namespace Erp.Inventory.Application;
 /// رسید خرید و حواله برگشت از خرید را فاکتورها ثبت کرده‌اند و اول دوره سند افتتاحیه دارد.</para>
 /// </summary>
 public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user, TimeProvider clock,
+    IProductionAbsorption absorption,
     IAccessControl access)
 {
     /// <summary>دوره‌های یک سال مالی با وضعیت محاسبه و سند هر ماه.</summary>
@@ -105,7 +107,10 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
                 .ToListAsync(ct))
             .Select(l => new Line(l.Id, l.DocType, l.DocDate, l.DocId, l.DocNo, l.RowNo, l.ItemId, l.WarehouseId, l.Quantity, l.SourceLineId,
                 l.CostFactorId, l.CostCenterId, l.EnteredPrice, l.SourceId))
-            .OrderBy(l => l.Date).ThenBy(l => Phase(l.Type)).ThenBy(l => l.DocId).ThenBy(l => l.RowNo)
+            .OrderBy(l => l.Date).ThenBy(l => Phase(l.Type))
+            // تولید: به ترتیب گزارش، اول حواله‌های مصرف و بعد رسید محصول
+            .ThenBy(l => l.Type.IsProduction() ? l.SourceId ?? 0 : 0).ThenBy(l => l.Type == StockDocType.ProductionReceipt ? 1 : 0)
+            .ThenBy(l => l.DocId).ThenBy(l => l.RowNo)
             .ToList();
 
         // بهای رسیدهای خرید (فقط از فاکتور خرید) و ردیف‌های مبدأ برگشت‌ها (اگر ماه قبل محاسبه شده‌اند).
@@ -125,6 +130,15 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
         var state = new Dictionary<(int, int), (decimal Qty, decimal Amount)>(opening);
         var costs = new Dictionary<long, (decimal Unit, decimal Amount)>();
         var warnings = new List<CostWarningDto>();
+
+        // تولید: بهای رسید هر گزارش = مواد حواله‌های همان گزارش + دستمزد و سربار جذب‌شده − ارزش تقریبی ضایعات
+        var reportIds = lines.Where(l => l.Type == StockDocType.ProductionReceipt && l.SourceId is long).Select(l => l.SourceId!.Value).Distinct().ToList();
+        var absorbed = await absorption.ForPeriodAsync(period.Id, reportIds, ct);
+        var notes = absorbed.Warnings.ToList();
+        var materials = new Dictionary<long, decimal>();
+        var productionValues = new Dictionary<long, (decimal Value, decimal Labor, decimal Overhead)>();
+        decimal laborTotal = 0, overheadTotal = 0;
+
         void Warn(Line l, string problem) => warnings.Add(new CostWarningDto(PersianDate.ToPersian(l.Date), l.Type, l.DocId, l.DocNo, l.RowNo,
             itemTitles.GetValueOrDefault(l.ItemId, "?"), l.Quantity, problem));
 
@@ -141,6 +155,7 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
                     StockDocType.PurchaseReceipt when invoiced.TryGetValue(l.Id, out var inv) => inv,
                     StockDocType.PurchaseReceipt => Missing(l, "فاکتور خرید ندارد؛ بها صفر حساب شد."),
                     StockDocType.TransferReceipt => TransferValue(l),
+                    StockDocType.ProductionReceipt => ProductionValue(l),
                     _ => TradeMath.Rial(SourceUnit(l) * l.Quantity) // برگشت از فروش
                 };
                 if (l.Type == StockDocType.Opening && value == 0) Warn(l, "فی موجودی اول دوره صفر است.");
@@ -155,6 +170,8 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
                     : l.Type == StockDocType.PurchaseReturnIssue ? TradeMath.Rial(SourceUnit(l) * l.Quantity)
                     : TradeMath.Rial(amount * l.Quantity / qty);
                 state[key] = (qty - l.Quantity, amount - value);
+                if (l.Type == StockDocType.ProductionIssue && l.SourceId is long report)
+                    materials[report] = materials.GetValueOrDefault(report) + value;
             }
             costs[l.Id] = (Math.Round(value / l.Quantity, 4), value);
         }
@@ -169,17 +186,69 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
         foreach (var ((itemId, warehouseId), (qty, amount)) in state.Where(s => s.Value.Qty != 0 || s.Value.Amount != 0))
             db.Add(new CostBalance(run.Id, itemId, warehouseId, qty, amount));
         await db.SaveChangesAsync(ct);
-        await db.WriteCostsAsync(costs.Select(c => (c.Key, c.Value.Unit, c.Value.Amount)).ToList(), ct);
+        await db.WriteCostsAsync(costs.Select(c => productionValues.TryGetValue(c.Key, out var p)
+            ? (c.Key, c.Value.Unit, c.Value.Amount, p.Labor, p.Overhead)
+            : (c.Key, c.Value.Unit, c.Value.Amount, 0m, 0m)).ToList(), ct);
         await db.MarkStaleAfterAsync(period.EndDate, ct);
 
-        var request = await PostingRequestAsync(run, period, lines, costs, ct);
+        var request = await PostingRequestAsync(run, period, lines, costs, laborTotal, overheadTotal, ct);
         PostedVoucher? voucher = null;
         if (request.Lines.Count > 0) voucher = await posting.PostAsync(request, ct);
         else await posting.UnpostAsync(CostRun.Module, CostRun.DocType, run.Id, ct);
         await tx.CommitAsync(ct);
 
         return new CostRunResultDto(run.Id, lines.Count, lines.Where(l => !l.Type.IsReceipt()).Sum(l => costs[l.Id].Amount),
-            lines.Where(l => l.Type.IsReceipt()).Sum(l => costs[l.Id].Amount), voucher?.VoucherId, voucher?.TempNo, warnings, period.Title);
+            lines.Where(l => l.Type.IsReceipt()).Sum(l => costs[l.Id].Amount), voucher?.VoucherId, voucher?.TempNo, warnings, period.Title, notes);
+
+        decimal ProductionValue(Line l)
+        {
+            if (!productionValues.ContainsKey(l.Id)) SplitProduction(l);
+            return productionValues[l.Id].Value;
+        }
+
+        // تقسیم بهای گزارش بین ردیف‌های رسید: هر واحد ضایعات = مواد هر واحد محصول (نوع «فقط مواد») یا بهای کامل هر واحد
+        // (نوع «مواد + دستمزد و سربار»)؛ باقی روی محصول. اگر ارزش ضایعات از کل بیشتر شود به نسبت کم می‌شود.
+        void SplitProduction(Line first)
+        {
+            var docLines = lines.Where(x => x.DocId == first.DocId).OrderBy(x => x.RowNo).ToList();
+            if (first.SourceId is not long report || !absorbed.Reports.TryGetValue(report, out var a))
+            {
+                foreach (var x in docLines)
+                {
+                    productionValues[x.Id] = (0, 0, 0);
+                    Warn(x, "گزارش تولید این رسید پیدا نشد؛ بها صفر حساب شد.");
+                }
+                return;
+            }
+            var material = materials.GetValueOrDefault(report);
+            var total = material + a.Labor + a.Overhead;
+            laborTotal += a.Labor;
+            overheadTotal += a.Overhead;
+            var product = docLines.FirstOrDefault(x => x.ItemId == a.ProductId) ?? docLines[0];
+            var fullByItem = a.Scraps.GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => g.First().FullCost);
+            var scraps = docLines.Where(x => x != product).Select(x =>
+            {
+                var full = fullByItem.GetValueOrDefault(x.ItemId);
+                var unit = a.Quantity > 0 ? (full ? total : material) / a.Quantity : 0;
+                return (Line: x, Full: full, Value: TradeMath.Rial(unit * x.Quantity));
+            }).ToList();
+            var scrapSum = scraps.Sum(s => s.Value);
+            if (scrapSum > total && scrapSum > 0)
+            {
+                scraps = scraps.Select(s => s with { Value = TradeMath.Rial(s.Value * total / scrapSum) }).ToList();
+                notes.Add($"ارزش تقریبی ضایعات رسید تولید {first.DocNo} از بهای کل گزارش بیشتر بود و به نسبت کم شد.");
+            }
+            decimal restLabor = a.Labor, restOverhead = a.Overhead;
+            foreach (var s in scraps)
+            {
+                var labor = s.Full && total > 0 ? Math.Min(TradeMath.Rial(s.Value * a.Labor / total), restLabor) : 0;
+                var overhead = s.Full && total > 0 ? Math.Min(TradeMath.Rial(s.Value * a.Overhead / total), restOverhead) : 0;
+                (restLabor, restOverhead) = (restLabor - labor, restOverhead - overhead);
+                productionValues[s.Line.Id] = (s.Value, labor, overhead);
+            }
+            productionValues[product.Id] = (total - scraps.Sum(s => s.Value), restLabor, restOverhead);
+            if (material == 0) Warn(product, "گزارش تولید حواله مصرف با بها ندارد؛ بهای مواد صفر است.");
+        }
 
         decimal Missing(Line l, string problem)
         {
@@ -204,26 +273,27 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
 
     /// <summary>
     /// ترتیب داخل یک روز: رسیدهای مستقل، حواله انتقال (میانگین مبدأ)، رسید انتقال (همان بها، پیش از خروج‌های مقصد)،
-    /// بقیه حواله‌ها و رسید تولید، برگشت از فروش.
+    /// تولید (هر گزارش: حواله‌های مصرف، بعد رسید محصول)، بقیه حواله‌ها، برگشت از فروش.
     /// </summary>
     private static int Phase(StockDocType type) => type switch
     {
         StockDocType.Opening or StockDocType.PurchaseReceipt => 0,
         StockDocType.TransferIssue => 1,
         StockDocType.TransferReceipt => 2,
-        StockDocType.SalesReturnReceipt => 4,
-        _ => 3
+        StockDocType.ProductionIssue or StockDocType.ProductionReceipt => 3,
+        StockDocType.SalesReturnReceipt => 5,
+        _ => 4
     };
 
     private async Task<PostingRequest> PostingRequestAsync(CostRun run, FiscalPeriodRef period, List<Line> lines,
-        Dictionary<long, (decimal Unit, decimal Amount)> costs, CancellationToken ct)
+        Dictionary<long, (decimal Unit, decimal Amount)> costs, decimal laborAbsorbed, decimal overheadAbsorbed, CancellationToken ct)
     {
         var itemIds = lines.Select(l => l.ItemId).Distinct().ToList();
         var accounts = await db.Items.Where(i => itemIds.Contains(i.Id))
             .Join(db.ItemGroups, i => i.GroupId, g => g.Id, (i, g) => new { i.Id, i.Title, i.CategoryId, g.CostAccountId })
             .Select(x => new
             {
-                x.Id, x.Title, x.CostAccountId,
+                x.Id, x.Title, x.CostAccountId, x.CategoryId,
                 // معین موجودی از نوع کالا (تصمیم مالک)
                 PurchaseAccountId = db.ItemCategories.Where(c => c.Id == x.CategoryId).Select(c => c.InventoryAccountId).FirstOrDefault()
             })
@@ -251,6 +321,18 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
                     Add("consumption", null, l.FactorId, l.CenterId, amount);
                     Add("inventory_out", inventory, null, null, amount);
                     break;
+                case StockDocType.ProductionIssue:
+                    // الگوی مالک: مواد اولیه از راه هزینه 8001 و بازیافت 7601؛ نیم‌ساخته مستقیم به محصول
+                    Add("production_out", inventory, null, null, amount);
+                    if (a.CategoryId != ItemCategory.SemiFinished)
+                    {
+                        Add("production_material", null, null, null, amount);
+                        Add("material_absorbed", null, null, null, amount);
+                    }
+                    break;
+                case StockDocType.ProductionReceipt:
+                    Add("production_in", inventory, null, null, amount);
+                    break;
                 case StockDocType.SalesReturnReceipt:
                     Add("inventory_in", inventory, null, null, amount);
                     Add("cogs_return", a.CostAccountId ?? throw new DomainException($"گروه کالای «{a.Title}» معین بهای تمام‌شده ندارد."), null, null, amount);
@@ -258,20 +340,30 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
             }
         }
 
+        Add("labor_absorbed", null, null, null, laborAbsorbed);
+        Add("overhead_absorbed", null, null, null, overheadAbsorbed);
+
         var postingLines = sums.Select(s => new PostingLine(s.Key.Key, s.Value,
                 s.Key.Key == "consumption"
                     ? s.Key.Center is int c
                         ? [new PostingDetail(PostingDetailKind.CostFactor, s.Key.Factor!.Value), new PostingDetail(PostingDetailKind.CostCenter, c)]
                         : [new PostingDetail(PostingDetailKind.CostFactor, s.Key.Factor!.Value)]
                     : [],
-                s.Key.Key switch
+                // شرح ردیف‌ها مثل نمونه سند مالک، با نام ماه
+                (s.Key.Key switch
                 {
-                    "cogs" => "بهای تمام‌شده کالای فروش‌رفته",
+                    "cogs" => "قیمت تمام‌شده کالای فروش‌رفته",
                     "consumption" => "مصرف کالا",
                     "inventory_in" => "برگشت کالا از فروش",
                     "cogs_return" => "برگشت بهای تمام‌شده فروش",
+                    "production_in" => "محصول تولیدشده و ضایعات",
+                    "production_out" => "بابت قیمت حواله‌های تولید",
+                    "production_material" => "مواد مصرفی تولید",
+                    "material_absorbed" => "بازیافت هزینه مواد",
+                    "labor_absorbed" => "بازیافت هزینه دستمزد",
+                    "overhead_absorbed" => "بازیافت هزینه سربار",
                     _ => "خروج کالا از انبار"
-                },
+                }) + $" ماه {period.Title}",
                 AccountId: s.Key.Account))
             .ToList();
 

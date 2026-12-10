@@ -74,3 +74,30 @@ public class PayrollFormulaTests
         Assert.Contains("دور", cycle.Message);
     }
 }
+
+/// <summary>تسهیم یک‌طرفه مراکز خدماتی.</summary>
+public class StepDownAllocationTests
+{
+    [Fact]
+    public void Service_centers_are_allocated_in_order_and_never_receive_back()
+    {
+        IReadOnlyDictionary<int, decimal> S(params (int To, decimal Q)[] x) => x.ToDictionary(v => v.To, v => v.Q);
+        var centers = new List<Erp.Costing.Domain.StepDownAllocation.Center>
+        {
+            // ۱ نیروگاه (ترتیب ۱): ۱۰۰۰ ← ۲ نگهداری ۲۰٪، ۳ و ۴ تولیدی ۴۰٪
+            new(1, Erp.Costing.Contracts.CostFunction.Service, 1, 1000, S((2, 20), (3, 40), (4, 40))),
+            // ۲ نگهداری (ترتیب ۲): ۵۰۰ + ۲۰۰ ← ۱ (تسهیم‌شده؛ کنار می‌رود) و ۳ و ۴ به نسبت ۱ به ۳
+            new(2, Erp.Costing.Contracts.CostFunction.Service, 2, 500, S((1, 50), (3, 10), (4, 30))),
+            new(3, Erp.Costing.Contracts.CostFunction.Production, null, 100, S()),
+            new(4, Erp.Costing.Contracts.CostFunction.Production, null, 0, S()),
+        };
+        var r = Erp.Costing.Domain.StepDownAllocation.Compute(centers, id => $"مرکز {id}");
+        Assert.Equal(200m, r.Received[2]);
+        Assert.Equal(700m, r.Allocated[2]);
+        Assert.Equal(400m + 175m, r.Received[3]);
+        Assert.Equal(400m + 525m, r.Received[4]);
+        Assert.Equal(0m, r.Received[1]);
+        Assert.Equal(1600m, 100m + r.Received[3] + r.Received[4]);   // همه هزینه به مراکز تولیدی رسید
+        Assert.Empty(r.Warnings);
+    }
+}

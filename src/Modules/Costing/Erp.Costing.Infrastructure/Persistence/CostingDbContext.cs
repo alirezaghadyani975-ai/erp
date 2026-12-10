@@ -19,6 +19,21 @@ public class CostingDbContext : DbContext, ICostingDbContext
     public IQueryable<CostCenter> CostCenters => Set<CostCenter>();
     public IQueryable<LookupItemRef> LookupItems => Set<LookupItemRef>();
     public IQueryable<PersonRef> Persons => Set<PersonRef>();
+    public IQueryable<LaborRateRun> LaborRateRuns => Set<LaborRateRun>();
+    public IQueryable<ServiceBase> ServiceBases => Set<ServiceBase>();
+    public IQueryable<AllocationSheet> AllocationSheets => Set<AllocationSheet>();
+    public IQueryable<OverheadRate> OverheadRates => Set<OverheadRate>();
+    public IQueryable<CostPeriodRef> FiscalPeriods => Set<CostPeriodRef>().AsNoTracking();
+    public IQueryable<CostEmployeeRef> Employees => Set<CostEmployeeRef>().AsNoTracking();
+    public IQueryable<ProdReportRef> ProdReports => Set<ProdReportRef>().AsNoTracking();
+    public IQueryable<ProdOperationRef> ProdOperations => Set<ProdOperationRef>();
+    public IQueryable<ProdOperatorRef> ProdOperators => Set<ProdOperatorRef>();
+    public IQueryable<ProdScrapRef> ProdScraps => Set<ProdScrapRef>().AsNoTracking();
+    public IQueryable<PayAttendanceRef> PayAttendances => Set<PayAttendanceRef>().AsNoTracking();
+    public IQueryable<PayAttendanceCenterRef> PayAttendanceCenters => Set<PayAttendanceCenterRef>();
+    public IQueryable<PayCostRef> PayCosts => Set<PayCostRef>();
+    public IQueryable<PayParamRef> PayParams => Set<PayParamRef>();
+    public IQueryable<CenterCostRef> CenterCosts => Set<CenterCostRef>();
 
     void ICostingDbContext.Add<T>(T entity) => Set<T>().Add(entity);
     void ICostingDbContext.Remove<T>(T entity) => Set<T>().Remove(entity);

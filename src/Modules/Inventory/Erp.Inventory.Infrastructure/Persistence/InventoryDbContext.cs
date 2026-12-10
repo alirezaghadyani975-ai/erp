@@ -39,16 +39,20 @@ public class InventoryDbContext : DbContext, IInventoryDbContext
         return rows.ToDictionary(r => r.Id, r => r.Amount);
     }
 
-    public async Task WriteCostsAsync(IReadOnlyCollection<(long LineId, decimal UnitCost, decimal Amount)> rows, CancellationToken ct)
+    public async Task WriteCostsAsync(IReadOnlyCollection<(long LineId, decimal UnitCost, decimal Amount, decimal Labor, decimal Overhead)> rows,
+        CancellationToken ct)
     {
         if (rows.Count == 0) return;
-        var json = System.Text.Json.JsonSerializer.Serialize(rows.Select(r => new { r.LineId, r.UnitCost, r.Amount }));
+        var json = System.Text.Json.JsonSerializer.Serialize(rows.Select(r => new { r.LineId, r.UnitCost, r.Amount, r.Labor, r.Overhead }));
         await Database.ExecuteSqlInterpolatedAsync($"""
             WITH c AS (SELECT * FROM OPENJSON({json}) WITH (LineId BIGINT, UnitCost DECIMAL(24,4), Amount DECIMAL(24,4)))
             UPDATE l SET UnitCost = c.UnitCost, Amount = c.Amount FROM inv.StockDocLines l JOIN c ON c.LineId = l.Id;
             DELETE s FROM inv.StockLineCosts s JOIN OPENJSON({json}) WITH (LineId BIGINT) c ON c.LineId = s.LineId;
             INSERT inv.StockLineCosts (LineId, Element, Amount)
-            SELECT LineId, 1, Amount FROM OPENJSON({json}) WITH (LineId BIGINT, Amount DECIMAL(24,4));
+            SELECT c.LineId, e.Element, e.Amount
+            FROM OPENJSON({json}) WITH (LineId BIGINT, Amount DECIMAL(24,4), Labor DECIMAL(24,4), Overhead DECIMAL(24,4)) c
+            CROSS APPLY (VALUES (1, c.Amount - c.Labor - c.Overhead), (2, c.Labor), (3, c.Overhead)) e(Element, Amount)
+            WHERE e.Element = 1 OR e.Amount <> 0;
             """, ct);
     }
 

@@ -1,0 +1,197 @@
+@page "/costing/service-bases"
+@using Erp.Costing.Application.Absorption
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<TabTitle Text="مبنای تسهیم مراکز خدماتی" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">مبنای تسهیم مراکز خدماتی</MudText>
+    <MudSpacer />
+    <IfAllowed Permission="@CostingPermissions.ServiceBaseCreate">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" OnClick="New">مبنای تازه</MudButton>
+    </IfAllowed>
+</MudStack>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+    مقدار مبنای هر مرکز خدماتی یا اداری برای مراکز گیرنده (مثلاً کیلووات برق، متراژ، تعداد نفر) از تاریخ اثر. سهم هر گیرنده = مقدارش ÷ جمع.
+    جدول تسهیم آخرین مبنای ثبت‌شده تا پایان بازه را به کار می‌برد؛ مرکزی که مبنا ندارد با درصدهای ثابت تعریف خود مرکز تسهیم می‌شود.
+    برای مبنای متغیر (مثل برق) هر ماه یک مبنای تازه با تاریخ اول ماه ثبت کنید.
+</MudText>
+
+<MudGrid Spacing="2">
+    <MudItem xs="12" md="5">
+        <MudPaper Elevation="1">
+            <MudTable T="ServiceBaseRowDto" Items="_list" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+                      OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer"
+                      RowClassFunc="@((r, _) => r?.Id == _id ? "mud-selected-item" : "")">
+                <HeaderContent>
+                    <MudTh>مرکز</MudTh>
+                    <MudTh>از تاریخ</MudTh>
+                    <MudTh>مبنا</MudTh>
+                    <MudTh Style="text-align:left">گیرنده‌ها</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.CenterTitle</MudTd>
+                    <MudTd><span class="code">@context.EffectiveDate</span></MudTd>
+                    <MudTd>@(context.BaseTitle ?? "—")</MudTd>
+                    <MudTd Class="num">@context.TargetCount</MudTd>
+                </RowTemplate>
+                <NoRecordsContent><MudText Class="pa-4">هنوز مبنایی ثبت نشده است.</MudText></NoRecordsContent>
+            </MudTable>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" md="7">
+        @if (_model is not null)
+        {
+            <MudPaper Class="pa-3" Elevation="1">
+                <MudText Typo="Typo.h6" Class="mb-2">@(_id is null ? "مبنای تازه" : "اصلاح مبنا")</MudText>
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="6">
+                        <MudSelect T="int?" @bind-Value="_model.CenterId" Label="مرکز خدماتی یا اداری" Required="true" Disabled="_id is not null"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                            @foreach (var c in _centers.Where(c => c.Function is CostFunction.Service or CostFunction.Admin && (c.IsActive || c.Id == _model.CenterId)))
+                            {
+                                <MudSelectItem T="int?" Value="c.Id">@c.Title</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <PersianDateField @bind-Value="_model.EffectiveDate" Label="از تاریخ" Required="true" />
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <MudSelect T="int?" @bind-Value="_model.BaseId" Label="مبنا" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                            @foreach (var b in _bases.Where(b => b.IsActive || b.Id == _model.BaseId))
+                            {
+                                <MudSelectItem T="int?" Value="b.Id">@b.Title</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                </MudGrid>
+
+                <table class="voucher-grid mt-3" style="width:100%">
+                    <thead>
+                        <tr><th>مرکز گیرنده</th><th style="width:160px">مقدار مبنا</th><th style="width:90px">سهم</th><th style="width:40px"></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in _model.Lines)
+                        {
+                            <tr>
+                                <td>
+                                    <MudSelect T="int?" @bind-Value="line.TargetCenterId" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                                               aria-label="مرکز گیرنده">
+                                        @foreach (var c in _centers.Where(c => c.Id != _model.CenterId && c.Function != CostFunction.Selling && (c.IsActive || c.Id == line.TargetCenterId)))
+                                        {
+                                            <MudSelectItem T="int?" Value="c.Id">@c.Title (@FunctionTitle(c.Function))</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </td>
+                                <td><MudNumericField T="decimal" @bind-Value="line.Quantity" Min="0" HideSpinButtons="true" Class="num"
+                                                     Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="مقدار مبنا" /></td>
+                                <td class="num">@Share(line)</td>
+                                <td><MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" aria-label="حذف ردیف"
+                                                   OnClick="() => _model.Lines.Remove(line)" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Add" Class="mt-1"
+                           OnClick="() => _model.Lines.Add(new ServiceBaseLineModel())">ردیف تازه</MudButton>
+                <MudTextField @bind-Value="_model.Notes" Label="توضیحات" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
+
+                <MudStack Row="true" Spacing="2" Class="mt-3">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Save" OnClick="SaveAsync" Disabled="_busy">ذخیره</MudButton>
+                    <MudButton Variant="Variant.Text" OnClick="() => (_model, _id) = (null, null)">انصراف</MudButton>
+                    <MudSpacer />
+                    @if (_id is not null)
+                    {
+                        <IfAllowed Permission="@CostingPermissions.ServiceBaseDelete">
+                            <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Delete" OnClick="DeleteAsync">حذف</MudButton>
+                        </IfAllowed>
+                    }
+                </MudStack>
+            </MudPaper>
+        }
+        else
+        {
+            <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+                <MudText Color="Color.Secondary">یک مبنا را از فهرست باز کنید یا «مبنای تازه» بزنید.</MudText>
+            </MudPaper>
+        }
+    </MudItem>
+</MudGrid>
+
+@code {
+    private List<ServiceBaseRowDto> _list = [];
+    private List<CenterOptionDto> _centers = [];
+    private List<CostBaseDto> _bases = [];
+    private SaveServiceBaseRequest? _model;
+    private int? _id;
+    private bool _loading = true, _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _centers = (await Backend.Run<ServiceBaseService, List<CenterOptionDto>>(s => s.CentersAsync(default))).Value ?? [];
+        _bases = (await Backend.Run<CostSetupService, List<CostBaseDto>>(s => s.GetCostBasesAsync(default))).Value ?? [];
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<ServiceBaseService, List<ServiceBaseRowDto>>(s => s.ListAsync(default));
+        if (r.Success) _list = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private void New()
+    {
+        _id = null;
+        _model = new SaveServiceBaseRequest { EffectiveDate = Format.Today(), Lines = [new ServiceBaseLineModel()] };
+    }
+
+    private async Task OpenAsync(int id)
+    {
+        var r = await Backend.Run<ServiceBaseService, SaveServiceBaseRequest>(s => s.GetAsync(id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        (_id, _model) = (id, r.Value);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_model is null) return;
+        _busy = true;
+        var id = _id;
+        var model = _model;
+        var r = await Backend.Run<ServiceBaseService, int>(s => s.SaveAsync(id, model, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _id = r.Value;
+        Snackbar.Add("مبنای تسهیم ذخیره شد.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_id is not int id) return;
+        if (await Dialogs.ShowMessageBoxAsync("حذف مبنا", "این مبنای تسهیم حذف شود؟", yesText: "حذف", cancelText: "انصراف") != true) return;
+        var r = await Backend.Run<ServiceBaseService>(s => s.DeleteAsync(id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        (_id, _model) = (null, null);
+        await LoadAsync();
+    }
+
+    private string Share(ServiceBaseLineModel line)
+    {
+        var sum = _model!.Lines.Where(l => l.Quantity > 0).Sum(l => l.Quantity);
+        return sum > 0 && line.Quantity > 0 ? (line.Quantity / sum * 100).ToString("0.##") + "٪" : "—";
+    }
+
+    private static string FunctionTitle(CostFunction f) => f switch
+    {
+        CostFunction.Production => "تولیدی",
+        CostFunction.Service => "خدماتی",
+        CostFunction.Admin => "اداری",
+        _ => "فروش"
+    };
+}

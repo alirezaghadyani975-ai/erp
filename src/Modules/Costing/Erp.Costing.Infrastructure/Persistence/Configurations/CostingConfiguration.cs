@@ -61,7 +61,7 @@ internal class LookupItemRefConfiguration : IEntityTypeConfiguration<LookupItemR
     public void Configure(EntityTypeBuilder<LookupItemRef> b)
     {
         b.HasKey(i => i.Id);
-        b.ToSqlQuery("SELECT i.Id, c.Code AS CategoryCode, i.Title, i.SortOrder, i.IsActive " +
+        b.ToSqlQuery("SELECT i.Id, c.Code AS CategoryCode, i.Code, i.Title, i.SortOrder, i.IsActive " +
                      "FROM base.LookupItems i JOIN base.LookupCategories c ON c.Id = i.CategoryId");
     }
 }

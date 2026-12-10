@@ -1,0 +1,318 @@
+@page "/costing/allocation"
+@using Erp.Costing.Application.Absorption
+@using Erp.Api.Components.Pages.Reports
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<TabTitle Text="جدول تسهیم و نرخ سربار" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">جدول تسهیم و نرخ سربار</MudText>
+    <MudSpacer />
+    <div style="width:160px"><YearSelect Years="_years" Value="_yearId" ValueChanged="YearChanged" /></div>
+</MudStack>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+    هزینه مستقیم هر مرکز = گردش معین‌های هزینه (گروه ۸) با تفصیلی همان مرکز در سندهای موقت و دائم بازه؛ حقوق مراکز تولیدی کنار می‌رود
+    (با نرخ دستمزد جذب می‌شود). مراکز خدماتی و اداری به ترتیب «ترتیب تسهیم» با مبنای تسهیم‌شان به مراکز بعدی پخش می‌شوند (یک‌طرفه).
+    نرخ سربار هر مرکز تولیدی = هزینه نهایی ÷ مقدار مبنای جذبش در گزارش‌های تولید بازه. جدول برای یک یا چند ماه ساخته و ذخیره می‌شود؛
+    با «ثبت نرخ سربار» نرخ‌ها برای ماه‌های انتخابی ذخیره می‌شوند و «محاسبه بهای تمام‌شده» با همان جذب می‌کند.
+</MudText>
+
+<IfAllowed Permission="@CostingPermissions.AllocationCompute">
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+            <div style="width:140px"><PersianDateField @bind-Value="_from" Label="از تاریخ" /></div>
+            <div style="width:140px"><PersianDateField @bind-Value="_to" Label="تا تاریخ" /></div>
+            <MudTextField @bind-Value="_title" Label="عنوان (اختیاری)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Calculate" OnClick="ComputeAsync"
+                       Disabled="_busy">محاسبه و ذخیره جدول</MudButton>
+        </MudStack>
+    </MudPaper>
+</IfAllowed>
+
+@if (_busy)
+{
+    <MudProgressLinear Indeterminate="true" Class="mb-2" />
+}
+
+<MudGrid Spacing="2">
+    <MudItem xs="12" lg="3">
+        <MudPaper Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="pa-2"><b>جدول‌های ذخیره‌شده</b></MudText>
+            <MudList T="int" SelectedValue="_sheet?.Id ?? 0" SelectedValueChanged="OpenAsync" Dense="true">
+                @foreach (var s in _sheets)
+                {
+                    <MudListItem T="int" Value="s.Id">
+                        <div>@s.Title</div>
+                        <div class="select-hint">
+                            <span class="code">@s.FromDate</span> تا <span class="code">@s.ToDate</span>
+                            @if (s.AppliedMonths.Count > 0) { <span> — نرخ: @string.Join("، ", s.AppliedMonths)</span> }
+                        </div>
+                    </MudListItem>
+                }
+            </MudList>
+            @if (_sheets.Count == 0)
+            {
+                <MudText Class="pa-3" Color="Color.Secondary">هنوز جدولی ساخته نشده است.</MudText>
+            }
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" lg="9">
+        @if (_sheet is { } sheet)
+        {
+            <MudPaper Class="pa-3 mb-3" Elevation="1">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
+                    <MudText Typo="Typo.h6">@sheet.Title</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">محاسبه: @sheet.ComputedAt</MudText>
+                    <MudSpacer />
+                    <IfAllowed Permission="@CostingPermissions.OverheadRateSet">
+                        <MudSelect T="int" @bind-SelectedValues="_months" MultiSelection="true" Label="ماه‌های نرخ سربار" Variant="Variant.Outlined"
+                                   Margin="Margin.Dense" Dense="true" Style="min-width:220px" ToStringFunc="MonthTitle">
+                            @foreach (var m in _yearMonths)
+                            {
+                                <MudSelectItem T="int" Value="m.PeriodId">@m.Title</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Outlined.Bookmark" OnClick="ApplyAsync"
+                                   Disabled="@(_busy || !_months.Any())">ثبت نرخ سربار</MudButton>
+                    </IfAllowed>
+                    <ExcelButton Build="BuildExcel" />
+                    <IfAllowed Permission="@CostingPermissions.AllocationDelete">
+                        <MudIconButton Icon="@Icons.Material.Outlined.Delete" Color="Color.Error" aria-label="حذف این جدول" OnClick="DeleteAsync" />
+                    </IfAllowed>
+                </MudStack>
+                @if (sheet.Warnings.Count > 0)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">
+                        <ul class="mb-0">@foreach (var w in sheet.Warnings) { <li>@w</li> }</ul>
+                    </MudAlert>
+                }
+                <div style="overflow-x:auto">
+                    <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+                        <thead>
+                            <tr>
+                                <th>مرکز</th><th>وظیفه</th><th>ترتیب</th>
+                                <th style="text-align:left">هزینه مستقیم</th><th style="text-align:left">دریافتی از تسهیم</th>
+                                <th style="text-align:left">تسهیم‌شده</th><th style="text-align:left">سربار / باقی‌مانده</th>
+                                <th>مبنای جذب</th><th style="text-align:left">مقدار مبنا</th><th style="text-align:left">نرخ سربار</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in sheet.Centers)
+                            {
+                                <tr>
+                                    <td>@c.Title</td>
+                                    <td>@FunctionTitle(c.Function)</td>
+                                    <td class="num">@c.AllocationOrder</td>
+                                    <td class="num">@Format.Amount(c.DirectCost)</td>
+                                    <td class="num">@Format.Amount(c.ReceivedCost)</td>
+                                    <td class="num">@(c.AllocatedCost == 0 ? "" : Format.Amount(c.AllocatedCost))</td>
+                                    <td class="num"><b>@Format.Amount(c.Remaining)</b></td>
+                                    <td>@(c.Basis?.Title() ?? "")</td>
+                                    <td class="num">@(c.BaseQuantity?.ToString("#,0.##") ?? "")</td>
+                                    <td class="num"><b>@(c.Rate is decimal r ? Format.Amount(Math.Round(r, 0)) : "")</b></td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="3"><b>جمع</b></td>
+                                <td class="num"><b>@Format.Amount(sheet.Centers.Sum(c => c.DirectCost))</b></td>
+                                <td class="num"><b>@Format.Amount(sheet.Centers.Sum(c => c.ReceivedCost))</b></td>
+                                <td class="num"><b>@Format.Amount(sheet.Centers.Sum(c => c.AllocatedCost))</b></td>
+                                <td class="num"><b>@Format.Amount(sheet.Centers.Sum(c => c.Remaining))</b></td>
+                                <td colspan="3"></td>
+                            </tr>
+                        </tfoot>
+                    </MudSimpleTable>
+                </div>
+            </MudPaper>
+            @if (sheet.Flows.Count > 0)
+            {
+                <MudPaper Class="pa-3 mb-3" Elevation="1">
+                    <MudText Typo="Typo.subtitle1" Class="mb-2"><b>گردش تسهیم</b></MudText>
+                    <MudSimpleTable Dense="true" Elevation="0">
+                        <thead><tr><th>از مرکز</th><th>به مرکز</th><th style="text-align:left">سهم</th><th style="text-align:left">مبلغ</th></tr></thead>
+                        <tbody>
+                            @foreach (var f in sheet.Flows)
+                            {
+                                <tr>
+                                    <td>@CenterTitle(f.FromCenterId)</td>
+                                    <td>@CenterTitle(f.ToCenterId)</td>
+                                    <td class="num">@f.SharePercent.ToString("0.##")٪</td>
+                                    <td class="num">@Format.Amount(f.Amount)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            }
+        }
+
+        <MudPaper Class="pa-3" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>نرخ‌های سربار ثبت‌شده سال</b></MudText>
+            <MudTable T="OverheadRateRowDto" Items="_rates" Dense="true" Elevation="0" GroupBy="_byPeriod" GroupHeaderStyle="background:var(--mud-palette-background-gray)">
+                <GroupHeaderTemplate>
+                    <MudTh colspan="3"><b>@context.Key</b></MudTh>
+                    <MudTh Style="text-align:left">
+                        <IfAllowed Permission="@CostingPermissions.OverheadRateSet">
+                            <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text"
+                                       OnClick="() => RemoveRatesAsync(context.Items.First().PeriodId, (string)context.Key!)">حذف نرخ ماه</MudButton>
+                        </IfAllowed>
+                    </MudTh>
+                </GroupHeaderTemplate>
+                <HeaderContent>
+                    <MudTh>مرکز تولیدی</MudTh><MudTh>مبنا</MudTh><MudTh Style="text-align:left">نرخ</MudTh><MudTh>از جدول</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.CenterTitle</MudTd>
+                    <MudTd>@context.Basis.Title()</MudTd>
+                    <MudTd Class="num">@Format.Amount(Math.Round(context.Rate, 0))</MudTd>
+                    <MudTd>@context.SheetTitle</MudTd>
+                </RowTemplate>
+                <NoRecordsContent><MudText Class="pa-3">برای این سال نرخ سربار ثبت نشده است.</MudText></NoRecordsContent>
+            </MudTable>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private List<FiscalYearDto> _years = [];
+    private short? _yearId;
+    private List<CostMonthDto> _yearMonths = [];
+    private List<AllocationSheetRowDto> _sheets = [];
+    private AllocationSheetDto? _sheet;
+    private List<OverheadRateRowDto> _rates = [];
+    private List<CenterOptionDto> _centers = [];
+    private IReadOnlyCollection<int> _months = [];
+    private string? _from, _to, _title;
+    private bool _busy;
+    private readonly TableGroupDefinition<OverheadRateRowDto> _byPeriod = new() { Selector = r => r.PeriodTitle };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _years = (await Backend.Run<FiscalYearService, List<FiscalYearDto>>(s => s.GetAllAsync(default))).Value ?? [];
+        _centers = (await Backend.Run<ServiceBaseService, List<CenterOptionDto>>(s => s.CentersAsync(default))).Value ?? [];
+        var today = Format.Today();
+        _yearId = _years.FirstOrDefault(y => string.CompareOrdinal(y.StartDate, today) <= 0 && string.CompareOrdinal(y.EndDate, today) >= 0)?.Id
+                  ?? _years.LastOrDefault()?.Id;
+        await YearChanged(_yearId);
+        await LoadSheetsAsync();
+    }
+
+    private async Task YearChanged(short? year)
+    {
+        _yearId = year;
+        if (year is not short y) return;
+        _yearMonths = (await Backend.Run<AllocationService, List<CostMonthDto>>(s => s.MonthsAsync(y, default))).Value ?? [];
+        var today = Format.Today();
+        var month = _yearMonths.FirstOrDefault(m => string.CompareOrdinal(m.StartDate, today) <= 0 && string.CompareOrdinal(m.EndDate, today) >= 0)
+                    ?? _yearMonths.LastOrDefault();
+        (_from, _to) = (month?.StartDate, month?.EndDate);
+        await LoadRatesAsync();
+    }
+
+    private async Task LoadSheetsAsync()
+    {
+        var r = await Backend.Run<AllocationService, List<AllocationSheetRowDto>>(s => s.ListAsync(default));
+        if (r.Success) _sheets = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+    }
+
+    private async Task LoadRatesAsync()
+    {
+        if (_yearId is not short y) return;
+        _rates = (await Backend.Run<AllocationService, List<OverheadRateRowDto>>(s => s.RatesAsync(y, default))).Value ?? [];
+    }
+
+    private async Task ComputeAsync()
+    {
+        _busy = true;
+        var request = new ComputeAllocationRequest { FromDate = _from, ToDate = _to, Title = _title };
+        var r = await Backend.Run<AllocationService, AllocationSheetDto>(s => s.ComputeAsync(request, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        Show(r.Value!);
+        _title = null;
+        Snackbar.Add("جدول تسهیم محاسبه و ذخیره شد؛ برای جذب، «ثبت نرخ سربار» را برای ماه‌ها بزنید.", Severity.Success);
+        await LoadSheetsAsync();
+    }
+
+    private async Task OpenAsync(int id)
+    {
+        if (id == 0 || id == _sheet?.Id) return;
+        var r = await Backend.Run<AllocationService, AllocationSheetDto>(s => s.GetAsync(id, default));
+        if (r.Success) Show(r.Value!); else Snackbar.Add(r.Error!, Severity.Error);
+    }
+
+    private void Show(AllocationSheetDto sheet)
+    {
+        _sheet = sheet;
+        // پیش‌فرض ماه‌های نرخ = ماه‌های سال که در بازه جدول‌اند
+        _months = _yearMonths.Where(m => string.CompareOrdinal(m.StartDate, sheet.ToDate) <= 0 && string.CompareOrdinal(m.EndDate, sheet.FromDate) >= 0)
+            .Select(m => m.PeriodId).ToList();
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (_sheet is not { } sheet) return;
+        var months = _months.ToList();
+        var titles = string.Join("، ", _yearMonths.Where(m => months.Contains(m.PeriodId)).Select(m => m.Title));
+        if (await Dialogs.ShowMessageBoxAsync("ثبت نرخ سربار", $"نرخ سربار این جدول برای {titles} ثبت شود؟ نرخ‌های قبلی این ماه‌ها جایگزین و " +
+                "بهای تمام‌شده آن‌ها «نیازمند محاسبه دوباره» می‌شود.", yesText: "ثبت", cancelText: "انصراف") != true) return;
+        _busy = true;
+        var r = await Backend.Run<AllocationService>(s => s.ApplyRatesAsync(sheet.Id, months, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        Snackbar.Add("نرخ سربار ثبت شد.", Severity.Success);
+        await LoadSheetsAsync();
+        await LoadRatesAsync();
+        var refreshed = await Backend.Run<AllocationService, AllocationSheetDto>(s => s.GetAsync(sheet.Id, default));
+        if (refreshed.Success) _sheet = refreshed.Value;
+    }
+
+    private async Task RemoveRatesAsync(int periodId, string title)
+    {
+        if (await Dialogs.ShowMessageBoxAsync("حذف نرخ سربار", $"نرخ سربار {title} حذف شود؟ سربار گزارش‌های تولید این ماه دیگر جذب نمی‌شود.",
+                yesText: "حذف", cancelText: "انصراف") != true) return;
+        var r = await Backend.Run<AllocationService>(s => s.RemoveRatesAsync(periodId, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await LoadRatesAsync();
+        await LoadSheetsAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_sheet is not { } sheet) return;
+        if (await Dialogs.ShowMessageBoxAsync("حذف جدول تسهیم", $"«{sheet.Title}» حذف شود؟", yesText: "حذف", cancelText: "انصراف") != true) return;
+        var r = await Backend.Run<AllocationService>(s => s.DeleteAsync(sheet.Id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _sheet = null;
+        await LoadSheetsAsync();
+    }
+
+    private string MonthTitle(int id) => _yearMonths.FirstOrDefault(m => m.PeriodId == id)?.Title ?? "";
+    private string CenterTitle(int id) => _centers.FirstOrDefault(c => c.Id == id)?.Title ?? "?";
+
+    private static string FunctionTitle(CostFunction f) => f switch
+    {
+        CostFunction.Production => "تولیدی",
+        CostFunction.Service => "خدماتی",
+        CostFunction.Admin => "اداری",
+        _ => "فروش"
+    };
+
+    private ExcelFile BuildExcel() => ExcelExport.Build(_sheet!.Title, [$"{_sheet.FromDate} تا {_sheet.ToDate}"],
+    [
+        new ExcelColumn<AllocationCenterDto>("مرکز", c => c.Title),
+        new("وظیفه", c => FunctionTitle(c.Function)),
+        new("ترتیب تسهیم", c => c.AllocationOrder, ExcelKind.Number),
+        new("هزینه مستقیم", c => c.DirectCost, ExcelKind.Amount),
+        new("دریافتی از تسهیم", c => c.ReceivedCost, ExcelKind.Amount),
+        new("تسهیم‌شده", c => c.AllocatedCost, ExcelKind.Amount),
+        new("سربار / باقی‌مانده", c => c.Remaining, ExcelKind.Amount),
+        new("مبنای جذب", c => c.Basis?.Title()),
+        new("مقدار مبنا", c => c.BaseQuantity, ExcelKind.Number),
+        new("نرخ سربار", c => c.Rate, ExcelKind.Amount),
+    ], _sheet.Centers);
+}

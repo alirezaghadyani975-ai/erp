@@ -14,7 +14,11 @@ public sealed record CostCenterTypeDto(short Id, string Title, CostFunction Func
 
 public sealed record SaveCostCenterTypeRequest(string Title, CostFunction Function, int SortOrder, bool IsActive);
 
-public sealed record CostBaseDto(int Id, string Title, bool IsActive);
+public sealed record CostBaseDto(int Id, string Title, bool IsActive, string? Code = null)
+{
+    /// <summary>قلمی که مبنای جذب سربار مرکز تولیدی می‌تواند باشد.</summary>
+    public bool CanAbsorb => AbsorptionBases.FromCode(Code) is not null;
+}
 
 public sealed record CostCenterListItemDto(int Id, string? Code, string Title, short CenterTypeId, string TypeTitle,
     CostFunction Function, int? ParentId, string? ParentTitle, string? ManagerName, string? AllocationBaseTitle,

@@ -137,6 +137,7 @@ public class PayrollDbContext : DbContext, IPayrollDbContext
             e.HasKey(x => x.Id);
             e.Property(x => x.WorkDays).HasPrecision(5, 2);
             e.Property(x => x.OtHours).HasPrecision(6, 2);
+            e.Property(x => x.PresenceHours).HasPrecision(9, 2);
             e.Property(x => x.NightHours).HasPrecision(6, 2);
             e.Property(x => x.HolidayHours).HasPrecision(6, 2);
             e.Property(x => x.AbsentDays).HasPrecision(5, 2);
