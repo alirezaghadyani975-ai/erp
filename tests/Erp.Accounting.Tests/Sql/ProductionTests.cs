@@ -94,6 +94,20 @@ public class ProductionTests(SqlFixture db)
             [new ProductionOperationInput(center, 7200, 3600, 8000, 3600)], []);
         var reportId = await db.Run<ProductionReportService, long>(x => x.CreateAsync(request, default));
         var report = await db.Run<ProductionReportService, ProductionReportDto>(x => x.GetAsync(reportId, default));
+
+        // فرمولی که در گزارش آمده اصلاح می‌شود (مقدار، افت، زمان، ردیف تازه) و ردیف گزارش به همان ردیف فرمول وصل می‌ماند
+        await db.Run<BomService>(x => x.UpdateAsync(bomId, Bom("T-001", product, warehouse,
+            [new BomMaterialInput(m1, 55, null, 3, null, [new BomSubstituteInput(1, m2, 1.2m)]), new BomMaterialInput(m2, 1, null, 0, null, [])],
+            [new BomScrapInput(scrap, 5, ScrapType.Full)], [new BomOperationInput(center, 4000, 1800, null)]), default));
+        var edited = await db.Run<BomService, BomDto>(x => x.GetAsync(bomId, default));
+        Assert.Equal(2, edited.Materials.Count);
+        Assert.Equal(mat.BomMaterialId, (await db.Run<ProductionReportService, ProductionReportDto>(x => x.GetAsync(reportId, default)))
+            .Materials.Single().BomMaterialId);
+        // حذف ردیف دوم (در گزارشی نیامده) و برگشت به فرمول اول
+        await db.Run<BomService>(x => x.UpdateAsync(bomId, Bom("T-001", product, warehouse,
+            [new BomMaterialInput(m1, 50, null, 2, null, [new BomSubstituteInput(1, m2, 1.2m)])],
+            [new BomScrapInput(scrap, 5, ScrapType.Full)], [new BomOperationInput(center, 3600, 1800, null)]), default));
+        await Assert.ThrowsAsync<DomainException>(() => db.Run<BomService>(x => x.DeleteAsync(bomId, default)));
         Assert.Equal(2, report.StockDocs.Count);
         var issue = report.StockDocs.Single(d => d.Type == StockDocType.ProductionIssue);
         var receipt = report.StockDocs.Single(d => d.Type == StockDocType.ProductionReceipt);

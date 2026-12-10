@@ -102,8 +102,15 @@ public class Bom : AggregateRoot<int>
             rows.Add(new BomMaterial(row, m.ItemId, Math.Round(m.Quantity, 6), m.WarehouseId is > 0 ? m.WarehouseId : null,
                 Math.Round(m.LossPercent, 2), PersianText.NormalizeOrNull(m.Notes), subs));
         }
-        _materials.Clear();
-        _materials.AddRange(rows);
+        // ردیف‌های موجود سر جایشان به‌روز می‌شوند (شناسه‌شان می‌ماند)، تا گزارش‌های تولیدی که به ردیف فرمول وصل‌اند اصلاح فرمول را نبندند؛
+        // ردیف حذف‌شده در گزارش‌ها «خارج از فرمول» می‌شود (اسکریپت ۳۳)
+        foreach (var input in rows)
+        {
+            var existing = _materials.FirstOrDefault(x => x.RowNo == input.RowNo);
+            if (existing is null) _materials.Add(input);
+            else existing.CopyFrom(input);
+        }
+        _materials.RemoveAll(x => x.RowNo > rows.Count);
     }
 
     public void SetScraps(IReadOnlyList<BomScrapInput> inputs)
@@ -170,6 +177,13 @@ public class BomMaterial
     public decimal LossPercent { get; private set; }
     public string? Notes { get; private set; }
     public IReadOnlyList<BomSubstitute> Substitutes => _substitutes.AsReadOnly();
+
+    internal void CopyFrom(BomMaterial other)
+    {
+        (ItemId, Quantity, WarehouseId, LossPercent, Notes) = (other.ItemId, other.Quantity, other.WarehouseId, other.LossPercent, other.Notes);
+        _substitutes.Clear();
+        _substitutes.AddRange(other._substitutes);
+    }
 
     /// <summary>مصرف استاندارد برای ضریب تولید (با افت).</summary>
     public decimal StandardFor(decimal ratio) => Math.Round(Quantity * ratio * (1 + LossPercent / 100), 6);
