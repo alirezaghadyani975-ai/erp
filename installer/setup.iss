@@ -30,7 +30,7 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [Files]
 Source: "out\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "appsettings.Production.json,logs\*,App_Data\*,install-log.txt"
 Source: "Install-Erp.ps1"; DestDir: "{app}\setup"; Flags: ignoreversion
-Source: "redist\*.exe"; DestDir: "{tmp}\redist"; Flags: skipifsourcedoesntexist deleteafterinstall
+Source: "redist\*.exe"; DestDir: "{tmp}\redist"; Flags: skipifsourcedoesntexist deleteafterinstall nocompression
 
 [Run]
 Filename: "http://localhost:{code:GetPort}/"; Description: "Open Erp in browser / باز کردن برنامه"; Flags: postinstall shellexec nowait skipifsilent
@@ -134,8 +134,8 @@ begin
   end;
   WizardForm.StatusLabel.Caption := 'Installing SQL Server, IIS and databases (may take several minutes)...';
   if not Exec('powershell.exe', Params, '', SW_SHOW, ewWaitUntilTerminated, Code) or (Code <> 0) then
-    MsgBox('Installation step failed. See ' + ExpandConstant('{app}\install-log.txt') +
-           #13#10 + 'مرحله نصب ناموفق بود؛ فایل install-log.txt را ببینید.', mbError, MB_OK);
+    MsgBox('Installation step failed. See ' + ExpandConstant('{app}\install-log.txt') + #13#10 +
+           'مرحله نصب ناموفق بود؛ فایل install-log.txt را ببینید.', mbError, MB_OK);
 end;
 
 function GetPort(Param: String): String;

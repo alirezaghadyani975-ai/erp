@@ -5,9 +5,10 @@
   فایل‌های redist (اختیاری؛ اگر باشند داخل Setup.exe می‌روند و روی سرور بی‌اینترنت هم نصب می‌شود):
     redist\SQLEXPR_x64_ENU.exe        نصب‌کننده آفلاین SQL Server Express
     redist\dotnet-hosting-10.*-win.exe ASP.NET Core 10 Hosting Bundle
-  اجرا: powershell -ExecutionPolicy Bypass -File installer\build.ps1 [-Version 1.0.1]
+  اجرا: powershell -ExecutionPolicy Bypass -File installer\build.ps1 [-Version 1.0.1] [-Iscc <مسیر ISCC.exe>]
+  روی دستگاه توسعه Inno Setup در D:\Tools\InnoSetup6 نصب است.
 #>
-param([string] $Version = "1.0.0")
+param([string] $Version = "1.0.0", [string] $Iscc = "")
 
 $ErrorActionPreference = "Stop"
 $here = $PSScriptRoot
@@ -30,8 +31,8 @@ foreach ($pattern in "SQLEXPR*.exe", "dotnet-hosting-*.exe") {
     }
 }
 
-$iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
-          "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+$iscc = @($Iscc, "D:\Tools\InnoSetup6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+          "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $iscc) { throw "Inno Setup 6 نصب نیست (https://jrsoftware.org/isdl.php). خروجی منتشرشده در $app آماده است." }
 & $iscc "/DAppVersion=$Version" (Join-Path $here "setup.iss")
 if ($LASTEXITCODE -ne 0) { throw "کامپایل Inno Setup ناموفق بود." }
