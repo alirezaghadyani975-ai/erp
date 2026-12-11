@@ -33,6 +33,8 @@ public class TreasuryDbContext : DbContext, ITreasuryDbContext
     public IQueryable<InstrumentBook> InstrumentBooks => Set<InstrumentBook>();
     public IQueryable<InstrumentLeaf> InstrumentLeaves => Set<InstrumentLeaf>();
     public IQueryable<BankGuarantee> BankGuarantees => Set<BankGuarantee>();
+    public IQueryable<BankStatement> BankStatements => Set<BankStatement>();
+    public IQueryable<BankMatch> BankMatches => Set<BankMatch>();
     public IQueryable<PersonRef> Persons => Set<PersonRef>().AsNoTracking();
     public IQueryable<BankRef> Banks => Set<BankRef>().AsNoTracking();
     public IQueryable<AccountRef> Accounts => Set<AccountRef>().AsNoTracking();
@@ -344,5 +346,43 @@ internal class CenterRefConfiguration : IEntityTypeConfiguration<CenterRef>
         b.HasKey(c => c.Id);
         b.ToSqlQuery("SELECT c.Id, c.Title, t.[Function] AS [Function], c.IsActive " +
                      "FROM cost.CostCenters c JOIN cost.CostCenterTypes t ON t.Id = c.CenterTypeId");
+    }
+}
+
+internal class BankStatementConfiguration : IEntityTypeConfiguration<BankStatement>
+{
+    public void Configure(EntityTypeBuilder<BankStatement> b)
+    {
+        b.ToTable("BankStatements", "trs");
+        b.HasKey(s => s.Id);
+        b.Property(s => s.OpeningBalance).HasPrecision(18, 0);
+        b.Property(s => s.ClosingBalance).HasPrecision(18, 0);
+        b.Property(s => s.Notes).HasMaxLength(500);
+        b.HasMany(s => s.Lines).WithOne().HasForeignKey(l => l.StatementId).OnDelete(DeleteBehavior.Cascade);
+        b.Navigation(s => s.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+        b.Ignore(s => s.DomainEvents);
+    }
+}
+
+internal class BankStatementLineConfiguration : IEntityTypeConfiguration<BankStatementLine>
+{
+    public void Configure(EntityTypeBuilder<BankStatementLine> b)
+    {
+        b.ToTable("BankStatementLines", "trs");
+        b.HasKey(l => l.Id);
+        b.Property(l => l.Description).HasMaxLength(300);
+        b.Property(l => l.Reference).HasMaxLength(50);
+        b.Property(l => l.Deposit).HasPrecision(18, 0);
+        b.Property(l => l.Withdrawal).HasPrecision(18, 0);
+        b.Ignore(l => l.Net);
+    }
+}
+
+internal class BankMatchConfiguration : IEntityTypeConfiguration<BankMatch>
+{
+    public void Configure(EntityTypeBuilder<BankMatch> b)
+    {
+        b.ToTable("BankMatches", "trs");
+        b.HasKey(m => m.Id);
     }
 }

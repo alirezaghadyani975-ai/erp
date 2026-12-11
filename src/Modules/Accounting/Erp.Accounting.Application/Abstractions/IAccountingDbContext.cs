@@ -25,6 +25,7 @@ public interface IAccountingDbContext
     DbSet<Voucher> Vouchers { get; }
     DbSet<VoucherLine> VoucherLines { get; }
     DbSet<PostingTemplate> PostingTemplates { get; }
+    DbSet<VoucherTemplate> VoucherTemplates { get; }
 
     DatabaseFacade Database { get; }
 

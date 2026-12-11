@@ -109,6 +109,35 @@ public class TreasuryDetailLinks(IAccountingDbContext db) : ITreasuryDetailLinks
         return details.ToDictionary(d => d.Entity, d => byDetail.GetValueOrDefault(d.Id));
     }
 
+    public async Task<IReadOnlyList<FundLedgerLine>> GetLedgerAsync(TreasuryDetailKind kind, int id, DateOnly? from, DateOnly to, CancellationToken ct)
+    {
+        var accountId = await CashAccountAsync(kind, ct);
+        var detail = await FindAsync(kind, id, ct);
+        if (accountId is null || detail is null) return [];
+        var query = from l in db.VoucherLines.AsNoTracking()
+                    join v in db.Vouchers on l.VoucherId equals v.Id
+                    where l.AccountId == accountId && l.Detail1Id == detail.Id && v.VoucherDate <= to
+                          && (v.Status == VoucherStatus.Temporary || v.Status == VoucherStatus.Permanent)
+                          && v.Type != VoucherType.Closing
+                    select new { l.Id, l.VoucherId, v.TempNo, v.VoucherNo, v.VoucherDate, Description = l.Description ?? v.Description, l.Debit, l.Credit, l.FollowUpNo };
+        if (from is DateOnly f) query = query.Where(x => x.VoucherDate >= f);
+        return (await query.OrderBy(x => x.VoucherDate).ThenBy(x => x.TempNo).ThenBy(x => x.Id).ToListAsync(ct))
+            .Select(x => new FundLedgerLine(x.Id, x.VoucherId, x.TempNo, x.VoucherNo, x.VoucherDate, x.Description, x.Debit, x.Credit, x.FollowUpNo))
+            .ToList();
+    }
+
+    private async Task<int?> CashAccountAsync(TreasuryDetailKind kind, CancellationToken ct)
+    {
+        var (docType, lineKey) = kind switch
+        {
+            TreasuryDetailKind.CashBox => ("trs_receipt", "cash"),
+            TreasuryDetailKind.BankAccount => ("trs_receipt", "bank"),
+            _ => ("trs_transfer", "imprest")
+        };
+        return await db.PostingTemplates.Where(t => t.SourceDocType == docType)
+            .SelectMany(t => t.Lines).Where(l => l.LineKey == lineKey).Select(l => l.AccountId).FirstOrDefaultAsync(ct);
+    }
+
     private Task<DetailAccount?> FindAsync(TreasuryDetailKind kind, int id, CancellationToken ct)
     {
         var key = KeyOf(kind);

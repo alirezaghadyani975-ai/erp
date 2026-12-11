@@ -24,6 +24,8 @@ public interface ITreasuryDbContext
     IQueryable<InstrumentBook> InstrumentBooks { get; }
     IQueryable<InstrumentLeaf> InstrumentLeaves { get; }
     IQueryable<BankGuarantee> BankGuarantees { get; }
+    IQueryable<BankStatement> BankStatements { get; }
+    IQueryable<BankMatch> BankMatches { get; }
 
     /// <summary>فقط‌خواندنی: اشخاص (اطلاعات پایه).</summary>
     IQueryable<PersonRef> Persons { get; }
@@ -98,6 +100,7 @@ public static class DependencyInjection
         services.AddScoped<ChequeOperationService>();
         services.AddScoped<GuaranteeService>();
         services.AddScoped<TreasuryReportService>();
+        services.AddScoped<BankReconciliationService>();
         services.AddScoped<InstrumentService>();
         return services;
     }

@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<ITreasuryDetailLinks, TreasuryDetailLinks>();
         services.AddScoped<FiscalYearService>();
         services.AddScoped<VoucherService>();
+        services.AddScoped<VoucherTemplateService>();
         services.AddScoped<VoucherPrintService>();
         services.AddScoped<Closing.ClosingService>();
         services.AddScoped<Reports.StatementService>();

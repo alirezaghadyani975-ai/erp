@@ -35,6 +35,8 @@ public static class TreasuryPermissions
     public const string InstrumentVoid = "trs.instrument.void";
     public const string Setup = "trs.setup.edit";
     public const string Reports = "trs.report.view";
+    public const string ReconcileView = "trs.reconcile.view";
+    public const string ReconcileEdit = "trs.reconcile.edit";
 
     /// <summary>مجوز هر عملیات چک (مثلاً trs.chequein.deposit).</summary>
     public static string Operation(ChequeOperationType op) => op switch
@@ -64,5 +66,6 @@ public static class TreasuryPermissions
         .Add("trs.guarantee", "اسناد تضمینی", ("view", "مشاهده"), ("create", "ایجاد"), ("edit", "اصلاح"), ("delete", "حذف"), ("return", "عودت/برگشت"))
         .Add("trs.instrument", "دسته‌چک، سفته و ضمانت‌نامه", ("view", "مشاهده"), ("edit", "تعریف و اصلاح"), ("void", "ابطال برگ"))
         .Add("trs.setup", "تعاریف خزانه‌داری", ("edit", "تعریف و اصلاح"))
-        .Add("trs.report", "گزارش‌های خزانه", ("view", "مشاهده"));
+        .Add("trs.report", "گزارش‌های خزانه", ("view", "مشاهده"))
+        .Add("trs.reconcile", "صورت مغایرت بانکی", ("view", "مشاهده"), ("edit", "ورود صورتحساب و تطبیق"));
 }

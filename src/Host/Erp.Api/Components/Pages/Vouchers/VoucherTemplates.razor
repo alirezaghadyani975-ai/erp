@@ -1,0 +1,105 @@
+@page "/vouchers/templates"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="سندهای الگو" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">سندهای الگو</MudText>
+    <MudSpacer />
+    <MudSwitch T="bool" Value="_inactive" ValueChanged="async v => { _inactive = v; await LoadAsync(); }" Color="Color.Primary">غیرفعال‌ها هم</MudSwitch>
+    <IfAllowed Permission="@AccountingPermissions.VoucherCreate">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" OnClick="@(() => Tabs.Go("/vouchers/new"))">سند تازه</MudButton>
+    </IfAllowed>
+</MudStack>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+    برای سندهای تکراری (اجاره، استهلاک، حقوق دستی، ...) ردیف‌ها یک بار به‌عنوان الگو ذخیره می‌شوند: در فرم سند، منوی «سند الگو» ←
+    «ذخیره ردیف‌ها به‌عنوان الگو». سند تازه با «سند الگو» ← «از الگو: ...» پر می‌شود و مثل هر سند دیگری بررسی و ذخیره می‌شود.
+    برای اصلاح ردیف‌های یک الگو، سندی از آن بسازید، ردیف‌ها را اصلاح کنید و با «جایگزین الگوی موجود» دوباره ذخیره کنید.
+</MudText>
+
+<MudPaper Elevation="1">
+    <MudTable T="VoucherTemplateListItemDto" Items="_list" Dense="true" Hover="true" Elevation="0" Loading="_loading">
+        <HeaderContent>
+            <MudTh>عنوان</MudTh><MudTh>شرح</MudTh><MudTh Style="text-align:left">ردیف</MudTh><MudTh Style="text-align:left">جمع بدهکار</MudTh>
+            <MudTh>ساخته‌شده</MudTh><MudTh>وضعیت</MudTh><MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Title</MudTd>
+            <MudTd>@context.Description</MudTd>
+            <MudTd Class="num">@context.LineCount</MudTd>
+            <MudTd Class="num">@(context.TotalDebit == 0 ? "بدون مبلغ" : Format.Amount(context.TotalDebit))</MudTd>
+            <MudTd><span class="code">@context.CreatedAt</span></MudTd>
+            <MudTd>@(context.IsActive ? "فعال" : "غیرفعال")</MudTd>
+            <MudTd Style="text-align:left; white-space:nowrap">
+                <IfAllowed Permission="@AccountingPermissions.VoucherTemplateEdit">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" aria-label="@($"عنوان و شرح {context.Title}")" OnClick="() => Edit(context)" />
+                    <MudIconButton Icon="@(context.IsActive ? Icons.Material.Outlined.ToggleOn : Icons.Material.Outlined.ToggleOff)" Size="Size.Small"
+                                   aria-label="@(context.IsActive ? "غیرفعال کردن" : "فعال کردن")" OnClick="() => ToggleAsync(context)" />
+                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" aria-label="@($"حذف {context.Title}")" OnClick="() => DeleteAsync(context)" />
+                </IfAllowed>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">هنوز سند الگویی ذخیره نشده است.</MudText></NoRecordsContent>
+    </MudTable>
+</MudPaper>
+
+<MudDialog @bind-Visible="_editOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">عنوان و شرح الگو</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_title" Label="عنوان" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudTextField @bind-Value="_desc" Label="شرح" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _editOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveInfoAsync">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<VoucherTemplateListItemDto> _list = [];
+    private bool _loading = true, _inactive, _editOpen;
+    private VoucherTemplateListItemDto? _current;
+    private string? _title, _desc;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var inactive = _inactive;
+        var r = await Backend.Run<VoucherTemplateService, List<VoucherTemplateListItemDto>>(s => s.ListAsync(inactive, default));
+        if (r.Success) _list = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private void Edit(VoucherTemplateListItemDto t) => (_current, _title, _desc, _editOpen) = (t, t.Title, t.Description, true);
+
+    private async Task SaveInfoAsync()
+    {
+        if (_current is not { } t) return;
+        var (title, desc) = (_title, _desc);
+        var r = await Backend.Run<VoucherTemplateService>(s => s.UpdateInfoAsync(t.Id, title, desc, t.IsActive, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _editOpen = false;
+        await LoadAsync();
+    }
+
+    private async Task ToggleAsync(VoucherTemplateListItemDto t)
+    {
+        var r = await Backend.Run<VoucherTemplateService>(s => s.UpdateInfoAsync(t.Id, t.Title, t.Description, !t.IsActive, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(VoucherTemplateListItemDto t)
+    {
+        if (await Dialogs.ShowMessageBoxAsync("حذف سند الگو", $"«{t.Title}» حذف شود؟ سندهایی که از آن ساخته شده‌اند تغییر نمی‌کنند.",
+                yesText: "حذف", cancelText: "انصراف") != true) return;
+        var r = await Backend.Run<VoucherTemplateService>(s => s.DeleteAsync(t.Id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await LoadAsync();
+    }
+}

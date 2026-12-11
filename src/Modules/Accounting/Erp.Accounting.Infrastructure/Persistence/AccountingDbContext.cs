@@ -30,6 +30,7 @@ public class AccountingDbContext : DbContext, IAccountingDbContext
     public DbSet<Voucher> Vouchers => Set<Voucher>();
     public DbSet<VoucherLine> VoucherLines => Set<VoucherLine>();
     public DbSet<PostingTemplate> PostingTemplates => Set<PostingTemplate>();
+    public DbSet<VoucherTemplate> VoucherTemplates => Set<VoucherTemplate>();
 
     public async Task<short> CreateFiscalYearAsync(int persianYear, byte startMonth, CancellationToken ct)
     {

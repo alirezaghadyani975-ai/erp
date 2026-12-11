@@ -95,4 +95,11 @@ public interface ITreasuryDetailLinks
     /// تا تاریخ داده‌شده (خالی یعنی همه).
     /// </summary>
     Task<IReadOnlyDictionary<int, decimal>> GetBalancesAsync(TreasuryDetailKind kind, DateOnly? asOf, CancellationToken ct);
+
+    /// <summary>ردیف‌های سند (موقت و دائم، بجز اختتامیه) معین وجه نقد یک صندوق/حساب بانکی/تنخواه تا تاریخ (برای مغایرت بانکی).</summary>
+    Task<IReadOnlyList<FundLedgerLine>> GetLedgerAsync(TreasuryDetailKind kind, int id, DateOnly? from, DateOnly to, CancellationToken ct);
 }
+
+/// <summary>یک ردیف دفتر حساب بانکی: بدهکار = واریز، بستانکار = برداشت (از دید دفاتر شرکت).</summary>
+public sealed record FundLedgerLine(long LineId, long VoucherId, int TempNo, int? VoucherNo, DateOnly Date, string? Description,
+    decimal Debit, decimal Credit, string? FollowUpNo);

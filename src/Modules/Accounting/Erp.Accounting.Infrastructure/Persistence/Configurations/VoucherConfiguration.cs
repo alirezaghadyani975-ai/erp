@@ -68,3 +68,30 @@ internal class VoucherLineConfiguration : IEntityTypeConfiguration<VoucherLine>
         b.HasOne<DetailAccount>().WithMany().HasForeignKey(l => l.Detail6Id).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal class VoucherTemplateConfiguration : IEntityTypeConfiguration<VoucherTemplate>
+{
+    public void Configure(EntityTypeBuilder<VoucherTemplate> b)
+    {
+        b.ToTable("VoucherTemplates", "fin");
+        b.HasKey(t => t.Id);
+        b.Property(t => t.Title).HasMaxLength(150);
+        b.Property(t => t.Description).HasMaxLength(500);
+        b.HasMany(t => t.Lines).WithOne().HasForeignKey(l => l.TemplateId).OnDelete(DeleteBehavior.Cascade);
+        b.Navigation(t => t.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+        b.Ignore(t => t.DomainEvents);
+    }
+}
+
+internal class VoucherTemplateLineConfiguration : IEntityTypeConfiguration<VoucherTemplateLine>
+{
+    public void Configure(EntityTypeBuilder<VoucherTemplateLine> b)
+    {
+        b.ToTable("VoucherTemplateLines", "fin");
+        b.HasKey(l => l.Id);
+        b.Property(l => l.Description).HasMaxLength(500);
+        b.Property(l => l.Debit).HasPrecision(18, 0);
+        b.Property(l => l.Credit).HasPrecision(18, 0);
+        b.Ignore(l => l.Details);
+    }
+}

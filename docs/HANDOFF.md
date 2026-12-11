@@ -37,7 +37,7 @@
   یا نگاشت فقط‌خواندنی (`XxxRef` با `ToSqlQuery`) به جدول ماژول دیگر.
   ماژول‌ها: Accounting (fin)، BaseData (base)، Costing (cost)، Expenses (exp)، Treasury (trs)، **Inventory (inv)، Purchases (pur)، Sales (sls)، Personnel (hr)، Payroll (pay)**،
   Security (دیتابیس مرکزی).
-- **ساختار دیتابیس فقط با اسکریپت `database/migrations`**؛ اسکریپت اجراشده را ویرایش نکن. **شماره بعدی: `35_...sql`** (مرکزی: `03_...sql`)
+- **ساختار دیتابیس فقط با اسکریپت `database/migrations`**؛ اسکریپت اجراشده را ویرایش نکن. **شماره بعدی: `36_...sql`** (مرکزی: `03_...sql`)
   (مرکزی: `database/central/02_...sql`). اسکریپت جدید را به `DatabaseScriptTests` هم اضافه کن.
 - قواعد کسب‌وکار در Domain با `DomainException` فارسی + پشتیبان در تریگر/constraint دیتابیس.
 - تاریخ در دیتابیس میلادی، در API و رابط کاربری شمسی (`PersianDate`). همه متن‌ها از `PersianText.Normalize`.

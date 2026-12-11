@@ -68,6 +68,28 @@ else
             {
                 <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Block" OnClick="VoidAsync" Disabled="_busy">باطل کردن</MudButton>
             }
+            @if (!IsSystem && (_editing || Id is not null) && Session.Has(AccountingPermissions.VoucherCreate))
+            {
+                <MudMenu Label="سند الگو" StartIcon="@Icons.Material.Outlined.LibraryBooks" Variant="Variant.Outlined" Disabled="_busy"
+                         AnchorOrigin="Origin.BottomLeft" OpenChanged="TemplatesMenuOpened">
+                    @if (_editing)
+                    {
+                        @foreach (var t in _templates)
+                        {
+                            <MudMenuItem OnClick="() => ApplyTemplateAsync(t.Id)">از الگو: @t.Title</MudMenuItem>
+                        }
+                        @if (_templates.Count == 0)
+                        {
+                            <MudMenuItem Disabled="true">الگوی فعالی تعریف نشده است</MudMenuItem>
+                        }
+                    }
+                    @if (Session.Has(AccountingPermissions.VoucherTemplateEdit))
+                    {
+                        <MudMenuItem Icon="@Icons.Material.Outlined.BookmarkAdd" OnClick="OpenSaveTemplate">ذخیره ردیف‌ها به‌عنوان الگو</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.List" OnClick="@(() => Tabs.Go("/vouchers/templates"))">مدیریت سندهای الگو</MudMenuItem>
+                    }
+                </MudMenu>
+            }
         </Extra>
     </FormToolbar>
 
@@ -218,8 +240,91 @@ else
     </DialogActions>
 </MudDialog>
 
+<MudDialog @bind-Visible="_saveTemplateOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">ذخیره ردیف‌ها به‌عنوان سند الگو</MudText></TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
+            معین، تفصیلی‌ها، شرح و مبلغ ردیف‌های همین سند در الگو ذخیره می‌شود. مبلغ‌ها را اگر هر بار فرق می‌کنند صفر بگذارید.
+        </MudText>
+        <MudSelect T="int?" Value="_templateReplaceId" ValueChanged="@(v => { _templateReplaceId = v; if (_templates.FirstOrDefault(t => t.Id == v) is { } t) (_templateTitle, _templateDescription) = (t.Title, t.Description); })"
+                   Label="جایگزین الگوی موجود (اختیاری)" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2">
+            @foreach (var t in _templates)
+            {
+                <MudSelectItem T="int?" Value="t.Id">@t.Title</MudSelectItem>
+            }
+        </MudSelect>
+        <MudTextField @bind-Value="_templateTitle" Label="عنوان الگو" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudTextField @bind-Value="_templateDescription" Label="شرح (شرح سند تازه از این گرفته می‌شود)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _saveTemplateOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveTemplateAsync" Disabled="_busy || string.IsNullOrWhiteSpace(_templateTitle)">ذخیره الگو</MudButton>
+    </DialogActions>
+</MudDialog>
+
 @code {
     [Parameter] public long? Id { get; set; }
+
+    private List<VoucherTemplateListItemDto> _templates = [];
+    private bool _saveTemplateOpen;
+    private int? _templateReplaceId;
+    private string? _templateTitle, _templateDescription;
+
+    private async Task TemplatesMenuOpened(bool open)
+    {
+        if (!open) return;
+        _templates = (await Backend.Run<VoucherTemplateService, List<VoucherTemplateListItemDto>>(s => s.ListAsync(false, default))).Value ?? [];
+    }
+
+    /// <summary>ردیف‌های الگو به فرم می‌آید (اگر فرم ردیف پر ندارد جایگزین، وگرنه به انتها اضافه)؛ شرح سند خالی از الگو پر می‌شود.</summary>
+    private async Task ApplyTemplateAsync(int templateId)
+    {
+        _busy = true;
+        try
+        {
+            var r = await Backend.Run<VoucherTemplateService, VoucherTemplateDto>(s => s.GetAsync(templateId, default));
+            if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+            var t = r.Value!;
+            var accounts = new Dictionary<string, AccountDto>();
+            foreach (var code in t.Lines.Select(l => l.AccountCode).Distinct())
+            {
+                var a = await Backend.Run<AccountService, AccountDto>(s => s.GetByCodeAsync(code, default));
+                if (a.Success) accounts[code] = a.Value!;
+            }
+            var lines = t.Lines.Select(l =>
+            {
+                var model = new LineModel { Account = accounts.GetValueOrDefault(l.AccountCode), Description = l.Description, Debit = l.Debit, Credit = l.Credit };
+                for (var i = 0; i < l.Details.Count && i < 6; i++)
+                    if (l.Details[i] is { } d) model.Details[i] = new DetailAccountDto(d.Id, d.Code, d.Title, 0, null, true);
+                return model;
+            }).ToList();
+            var empty = _lines.All(l => l.Account is null && l.Debit == 0 && l.Credit == 0);
+            if (empty) _lines = lines; else _lines.AddRange(lines);
+            if (string.IsNullOrWhiteSpace(_description)) _description = t.Description ?? t.Title;
+            Snackbar.Add($"{lines.Count} ردیف از الگوی «{t.Title}» آمد؛ مبلغ‌ها را بررسی و ذخیره کنید.", Severity.Info);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task OpenSaveTemplate()
+    {
+        await TemplatesMenuOpened(true);
+        (_templateReplaceId, _templateTitle, _templateDescription, _saveTemplateOpen) = (null, null, _description, true);
+    }
+
+    private async Task SaveTemplateAsync()
+    {
+        var lines = BuildRequest().Lines;
+        if (lines.Count == 0) { Snackbar.Add("سند ردیفی ندارد.", Severity.Warning); return; }
+        _busy = true;
+        var request = new SaveVoucherTemplateRequest(_templateTitle, _templateDescription, true, lines);
+        var id = _templateReplaceId;
+        var r = await Backend.Run<VoucherTemplateService, int>(s => s.SaveAsync(id, request, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _saveTemplateOpen = false;
+        Snackbar.Add($"سند الگو «{_templateTitle}» ذخیره شد.", Severity.Success);
+    }
 
     private bool _copyOpen, _copyReverse;
     private string? _copyDate;

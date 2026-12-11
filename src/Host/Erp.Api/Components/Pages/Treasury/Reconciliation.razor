@@ -1,0 +1,349 @@
+@page "/treasury/reconciliation"
+@using Erp.Treasury.Domain
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="صورت مغایرت بانکی" />
+
+<div class="no-print">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2" Wrap="Wrap.Wrap">
+        <MudText Typo="Typo.h5">صورت مغایرت بانکی</MudText>
+        <MudSpacer />
+        <MudSelect T="int?" Value="_accountId" ValueChanged="AccountChanged" Label="حساب بانکی" Clearable="true" Variant="Variant.Outlined"
+                   Margin="Margin.Dense" Dense="true" Style="min-width:240px">
+            @foreach (var a in _accounts)
+            {
+                <MudSelectItem T="int?" Value="a.Id">@a.Title</MudSelectItem>
+            }
+        </MudSelect>
+        <IfAllowed Permission="@TreasuryPermissions.ReconcileEdit">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" OnClick="NewStatement"
+                       Disabled="_accountId is null">صورتحساب تازه</MudButton>
+        </IfAllowed>
+    </MudStack>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+        صورتحساب بانک هر بازه را (دستی یا از اکسل با ستون‌های «تاریخ»، «شرح»، «شماره پیگیری»، «واریز»، «برداشت») ثبت کنید، بعد ردیف‌هایش را با
+        ردیف‌های سند معین بانک همین حساب تطبیق دهید: «تطبیق خودکار» ردیف‌های هم‌مبلغ و هم‌جهت را با فاصله تاریخ مجاز جفت می‌کند و بقیه را با انتخاب
+        ردیف‌ها از دو طرف (جمع برابر) تطبیق می‌دهید. صورت مغایرت اقلام باز دو طرف را نشان می‌دهد و هر دو مانده را به عدد یکسان می‌رساند.
+    </MudText>
+</div>
+
+@if (_busy) { <MudProgressLinear Indeterminate="true" Class="mb-2 no-print" /> }
+
+@if (_edit is not null)
+{
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <MudText Typo="Typo.h6" Class="mb-2">@(_editId is null ? "صورتحساب تازه" : "اصلاح صورتحساب")</MudText>
+        <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+            <div style="width:200px"><PersianDateField @bind-Value="_edit.FromDate" Label="از تاریخ" /></div>
+            <div style="width:200px"><PersianDateField @bind-Value="_edit.ToDate" Label="تا تاریخ" /></div>
+            <MudNumericField T="decimal" @bind-Value="_edit.OpeningBalance" Label="مانده اول (طبق بانک)" Format="#,0" HideSpinButtons="true"
+                             Variant="Variant.Outlined" Margin="Margin.Dense" Style="width:200px" Class="num" />
+            <MudNumericField T="decimal" @bind-Value="_edit.ClosingBalance" Label="مانده آخر (طبق بانک)" Format="#,0" HideSpinButtons="true"
+                             Variant="Variant.Outlined" Margin="Margin.Dense" Style="width:200px" Class="num" />
+            <MudFileUpload T="IBrowserFile" FilesChanged="ImportAsync" MaximumFileCount="1" Accept=".xlsx">
+                <CustomContent Context="upload">
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.UploadFile" OnClick="upload.OpenFilePickerAsync">ورود ردیف‌ها از اکسل</MudButton>
+                </CustomContent>
+            </MudFileUpload>
+        </MudStack>
+        <div style="overflow-x:auto" class="mt-2">
+            <table class="voucher-grid" style="width:100%">
+                <thead>
+                    <tr><th>#</th><th style="width:150px">تاریخ</th><th>شرح</th><th style="width:140px">شماره پیگیری</th>
+                        <th style="width:150px">واریز</th><th style="width:150px">برداشت</th><th style="width:40px"></th></tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < _edit.Lines.Count; i++)
+                    {
+                        var line = _edit.Lines[i];
+                        <tr>
+                            <td>@(i + 1)</td>
+                            <td><PersianDateField @bind-Value="line.Date" Label="" /></td>
+                            <td><MudTextField @bind-Value="line.Description" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="شرح" /></td>
+                            <td><MudTextField @bind-Value="line.Reference" Variant="Variant.Outlined" Margin="Margin.Dense" Class="code" aria-label="شماره پیگیری" /></td>
+                            <td><MudNumericField T="decimal" @bind-Value="line.Deposit" Format="#,0" HideSpinButtons="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="num" aria-label="واریز" /></td>
+                            <td><MudNumericField T="decimal" @bind-Value="line.Withdrawal" Format="#,0" HideSpinButtons="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="num" aria-label="برداشت" /></td>
+                            <td><MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" aria-label="حذف ردیف" OnClick="() => _edit.Lines.Remove(line)" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mt-2" Wrap="Wrap.Wrap">
+            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Add" OnClick="() => _edit.Lines.Add(new StatementLineModel { Date = _edit.ToDate })">ردیف تازه</MudButton>
+            <MudText Typo="Typo.body2">
+                واریزها @Format.Amount(_edit.Lines.Sum(l => l.Deposit)) — برداشت‌ها @Format.Amount(_edit.Lines.Sum(l => l.Withdrawal)) —
+                مانده محاسبه‌شده <b>@Format.Amount(_edit.OpeningBalance + _edit.Lines.Sum(l => l.Deposit) - _edit.Lines.Sum(l => l.Withdrawal))</b>
+            </MudText>
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Save" OnClick="SaveAsync" Disabled="_busy">ذخیره</MudButton>
+            <MudButton Variant="Variant.Text" OnClick="() => _edit = null">انصراف</MudButton>
+        </MudStack>
+    </MudPaper>
+}
+
+@if (_ws is null && _edit is null)
+{
+    <MudPaper Elevation="1">
+        <MudTable T="BankStatementListItemDto" Items="_list" Dense="true" Hover="true" Elevation="0" OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
+            <HeaderContent>
+                <MudTh>حساب بانکی</MudTh><MudTh>از</MudTh><MudTh>تا</MudTh><MudTh Style="text-align:left">مانده اول</MudTh>
+                <MudTh Style="text-align:left">مانده آخر</MudTh><MudTh Style="text-align:left">ردیف</MudTh><MudTh Style="text-align:left">تطبیق‌نشده</MudTh><MudTh>وضعیت</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.BankAccount</MudTd>
+                <MudTd><span class="code">@context.FromDate</span></MudTd>
+                <MudTd><span class="code">@context.ToDate</span></MudTd>
+                <MudTd Class="num">@Format.Amount(context.OpeningBalance)</MudTd>
+                <MudTd Class="num">@Format.Amount(context.ClosingBalance)</MudTd>
+                <MudTd Class="num">@context.LineCount</MudTd>
+                <MudTd Class="num">@context.UnmatchedCount</MudTd>
+                <MudTd>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                             Color="@(context.Status == BankStatementStatus.Closed ? Color.Success : Color.Warning)">@(context.Status == BankStatementStatus.Closed ? "بسته" : "باز")</MudChip>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent><MudText Class="pa-4">@(_accountId is null ? "حساب بانکی را انتخاب کنید یا همه صورتحساب‌ها را ببینید." : "برای این حساب صورتحسابی ثبت نشده است.")</MudText></NoRecordsContent>
+        </MudTable>
+    </MudPaper>
+}
+
+@if (_ws is { } w && _edit is null)
+{
+    var open = w.Status == BankStatementStatus.Open;
+    <MudPaper Class="pa-3 mb-3 no-print" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+            <MudIconButton Icon="@Icons.Material.Outlined.ArrowForward" aria-label="بازگشت به فهرست" OnClick="BackAsync" />
+            <MudText Typo="Typo.h6">@w.BankAccount</MudText>
+            <MudText Typo="Typo.body2"><span class="code">@w.FromDate</span> تا <span class="code">@w.ToDate</span></MudText>
+            <MudChip T="string" Size="Size.Small" Color="@(open ? Color.Warning : Color.Success)" Variant="Variant.Outlined">@(open ? "باز" : "بسته")</MudChip>
+            <MudSpacer />
+            <IfAllowed Permission="@TreasuryPermissions.ReconcileEdit">
+                @if (open)
+                {
+                    <MudNumericField T="int" @bind-Value="_tolerance" Label="فاصله تاریخ (روز)" Min="0" Max="60" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width:130px" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.AutoFixHigh" OnClick="AutoAsync" Disabled="_busy">تطبیق خودکار</MudButton>
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Edit" OnClick="EditAsync">اصلاح صورتحساب</MudButton>
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="کارهای دیگر" AnchorOrigin="Origin.BottomLeft">
+                        <MudMenuItem Icon="@Icons.Material.Outlined.LinkOff" OnClick="() => UnmatchAsync(null)">برداشتن همه تطبیق‌های خودکار</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Lock" OnClick="() => SetClosedAsync(true)">بستن صورتحساب</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Delete" IconColor="Color.Error" OnClick="DeleteAsync">حذف صورتحساب</MudMenuItem>
+                    </MudMenu>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.LockOpen" OnClick="() => SetClosedAsync(false)">باز کردن</MudButton>
+                }
+            </IfAllowed>
+            <MudButton Variant="@(_showReport ? Variant.Filled : Variant.Outlined)" Color="Color.Secondary" StartIcon="@Icons.Material.Outlined.Summarize"
+                       OnClick="ToggleReportAsync">صورت مغایرت</MudButton>
+        </MudStack>
+        @if (open && (_selStatement.Count > 0 || _selBook.Count > 0))
+        {
+            var (a, b) = (w.Statement.Where(x => _selStatement.Contains(x.Id)).Sum(x => x.Net), w.Book.Where(x => _selBook.Contains(x.Id)).Sum(x => x.Net));
+            <MudAlert Severity="@(a == b ? Severity.Success : Severity.Info)" Dense="true" Class="mt-2">
+                انتخاب: صورتحساب @Format.Amount(a) — دفاتر @Format.Amount(b) — اختلاف @Format.Amount(a - b)
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Class="mr-3" Disabled="@(a != b || _selStatement.Count == 0 || _selBook.Count == 0)"
+                           OnClick="MatchAsync">تطبیق انتخاب‌شده‌ها</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => { _selStatement.Clear(); _selBook.Clear(); }">پاک کردن انتخاب</MudButton>
+            </MudAlert>
+        }
+    </MudPaper>
+
+    @if (_showReport)
+    {
+        <ReportTableView Report="_report" />
+    }
+    else
+    {
+        <MudGrid Spacing="2">
+            <MudItem xs="12" lg="6">
+                <MudPaper Class="pa-2" Elevation="1">
+                    <MudText Typo="Typo.subtitle1" Class="mb-1"><b>صورتحساب بانک</b> <span class="select-hint">(@w.Statement.Count(x => x.MatchNo is null) تطبیق‌نشده)</span></MudText>
+                    <ReconItems Items="w.Statement" Selected="_selStatement" CanSelect="open" OnUnmatch="UnmatchAsync" />
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" lg="6">
+                <MudPaper Class="pa-2" Elevation="1">
+                    <MudText Typo="Typo.subtitle1" Class="mb-1"><b>دفاتر (معین بانک)</b> <span class="select-hint">(@w.Book.Count(x => x.MatchNo is null) تطبیق‌نشده؛ مانده @Format.Amount(w.BookBalance))</span></MudText>
+                    <ReconItems Items="w.Book" Selected="_selBook" CanSelect="open" OnUnmatch="UnmatchAsync" ShowVoucher="true"
+                                OnOpenVoucher="@(id => Tabs.Go($"/vouchers/{id}"))" />
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+    }
+}
+
+@code {
+    private List<TreasuryBankAccountDto> _accounts = [];
+    private int? _accountId;
+    private List<BankStatementListItemDto> _list = [];
+    private SaveBankStatementRequest? _edit;
+    private int? _editId;
+    private ReconWorkspaceDto? _ws;
+    private readonly HashSet<long> _selStatement = [], _selBook = [];
+    private int _tolerance = 3;
+    private bool _busy, _showReport;
+    private ReportTable? _report;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _accounts = (await Backend.Run<TreasurySetupService, List<TreasuryBankAccountDto>>(s => s.GetBankAccountsAsync(false, default))).Value ?? [];
+        await LoadAsync();
+    }
+
+    private async Task AccountChanged(int? id)
+    {
+        _accountId = id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var account = _accountId;
+        var r = await Backend.Run<BankReconciliationService, List<BankStatementListItemDto>>(s => s.ListAsync(account, default));
+        if (r.Success) _list = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+    }
+
+    private void NewStatement()
+    {
+        var last = _list.Where(s => s.BankAccountId == _accountId).OrderByDescending(s => s.ToDate).FirstOrDefault();
+        (_editId, _ws) = (null, null);
+        _edit = new SaveBankStatementRequest
+        {
+            BankAccountId = _accountId, OpeningBalance = last?.ClosingBalance ?? 0, ClosingBalance = last?.ClosingBalance ?? 0,
+            FromDate = Format.Today()[..8] + "01", ToDate = Format.Today()
+        };
+    }
+
+    private async Task EditAsync()
+    {
+        if (_ws is null) return;
+        var id = _ws.StatementId;
+        var r = await Backend.Run<BankReconciliationService, SaveBankStatementRequest>(s => s.GetAsync(id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        (_editId, _edit) = (id, r.Value);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_edit is null) return;
+        _busy = true;
+        var (id, model) = (_editId, _edit);
+        var r = await Backend.Run<BankReconciliationService, int>(s => s.SaveAsync(id, model, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        Snackbar.Add("صورتحساب ذخیره شد.", Severity.Success);
+        _edit = null;
+        _accountId ??= model.BankAccountId;
+        await LoadAsync();
+        await OpenAsync(r.Value);
+    }
+
+    private async Task ImportAsync(IBrowserFile? file)
+    {
+        if (file is null || _edit is null) return;
+        if (file.Size > ExcelImport.MaxBytes) { Snackbar.Add("حجم فایل بیش از ۱۰ مگابایت است.", Severity.Error); return; }
+        try
+        {
+            using var ms = new MemoryStream();
+            await using (var stream = file.OpenReadStream(ExcelImport.MaxBytes)) await stream.CopyToAsync(ms);
+            ms.Position = 0;
+            var rows = ExcelImport.Read(ms, ["تاریخ", "واریز", "برداشت"]);
+            _edit.Lines = rows.Select(r => new StatementLineModel
+            {
+                Date = r.Text("تاریخ"), Description = r.Text("شرح"), Reference = r.Text("شماره پیگیری"),
+                Deposit = r.Number("واریز") ?? 0, Withdrawal = r.Number("برداشت") ?? 0
+            }).Where(l => l.Deposit != 0 || l.Withdrawal != 0).ToList();
+            Snackbar.Add($"{_edit.Lines.Count} ردیف از اکسل خوانده شد؛ بعد از بررسی «ذخیره» بزنید.", Severity.Info);
+        }
+        catch (FormatException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    private async Task OpenAsync(int id)
+    {
+        _busy = true;
+        var r = await Backend.Run<BankReconciliationService, ReconWorkspaceDto>(s => s.WorkspaceAsync(id, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        (_ws, _showReport, _report) = (r.Value, false, null);
+        _selStatement.Clear();
+        _selBook.Clear();
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_ws is null) return;
+        var show = _showReport;
+        await OpenAsync(_ws.StatementId);
+        if (show) await ToggleReportAsync();
+    }
+
+    private async Task BackAsync()
+    {
+        _ws = null;
+        await LoadAsync();
+    }
+
+    private async Task AutoAsync()
+    {
+        if (_ws is null) return;
+        var (id, days) = (_ws.StatementId, _tolerance);
+        _busy = true;
+        var r = await Backend.Run<BankReconciliationService, int>(s => s.AutoMatchAsync(id, days, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        Snackbar.Add(r.Value == 0 ? "ردیف هم‌مبلغی برای تطبیق خودکار پیدا نشد." : $"{r.Value} ردیف خودکار تطبیق شد.", r.Value == 0 ? Severity.Info : Severity.Success);
+        await RefreshAsync();
+    }
+
+    private async Task MatchAsync()
+    {
+        if (_ws is null) return;
+        var (id, a, b) = (_ws.StatementId, _selStatement.ToList(), _selBook.ToList());
+        var r = await Backend.Run<BankReconciliationService>(s => s.MatchAsync(id, a, b, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await RefreshAsync();
+    }
+
+    private async Task UnmatchAsync(int? matchNo)
+    {
+        if (_ws is null) return;
+        var id = _ws.StatementId;
+        var r = await Backend.Run<BankReconciliationService>(s => s.UnmatchAsync(id, matchNo, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await RefreshAsync();
+    }
+
+    private async Task SetClosedAsync(bool closed)
+    {
+        if (_ws is null) return;
+        var id = _ws.StatementId;
+        var r = await Backend.Run<BankReconciliationService>(s => s.SetClosedAsync(id, closed, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await RefreshAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_ws is null) return;
+        if (await Dialogs.ShowMessageBoxAsync("حذف صورتحساب", "این صورتحساب و تطبیق‌هایش حذف شود؟", yesText: "حذف", cancelText: "انصراف") != true) return;
+        var id = _ws.StatementId;
+        var r = await Backend.Run<BankReconciliationService>(s => s.DeleteAsync(id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await BackAsync();
+    }
+
+    private async Task ToggleReportAsync()
+    {
+        if (_ws is null) return;
+        if (_showReport && _report is not null) { _showReport = false; return; }
+        var id = _ws.StatementId;
+        var r = await Backend.Run<BankReconciliationService, ReportTable>(s => s.ReportAsync(id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        (_report, _showReport) = (r.Value, true);
+    }
+}

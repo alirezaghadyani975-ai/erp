@@ -416,6 +416,28 @@ INSERT @R VALUES (N'ردیف‌های تولید و جذب در الگوی inv_c
     CAST((SELECT COUNT(*) FROM fin.PostingTemplateLines l JOIN fin.PostingTemplates t ON t.Id = l.TemplateId
           WHERE t.SourceDocType = 'inv_cost' AND l.LineKey IN ('production_in', 'labor_absorbed', 'overhead_absorbed',
                                                                    'production_material', 'material_absorbed', 'production_out')) AS NVARCHAR(50)));
+-- ۳۵: ردیف صورتحساب بانک فقط واریز یا برداشت؛ ردیف سند الگو فقط بدهکار یا بستانکار
+INSERT trs.BankAccounts (Title) VALUES (N'SMOKE-BANK');
+DECLARE @SmokeBank INT = SCOPE_IDENTITY();
+INSERT trs.BankStatements (BankAccountId, FromDate, ToDate, OpeningBalance, ClosingBalance, CreatedBy, CreatedAt)
+VALUES (@SmokeBank, @D1, @D1, 0, 0, 1, SYSUTCDATETIME());
+DECLARE @SmokeStatement INT = SCOPE_IDENTITY();
+BEGIN TRY
+    INSERT trs.BankStatementLines (StatementId, RowNo, LineDate, Deposit, Withdrawal) VALUES (@SmokeStatement, 1, @D1, 10, 10);
+    SET @err = 0;
+END TRY BEGIN CATCH SET @err = ERROR_NUMBER(); END CATCH;
+INSERT @R VALUES (N'رد ردیف صورتحساب با واریز و برداشت هم‌زمان', N'547', CAST(@err AS NVARCHAR(50)));
+DELETE trs.BankStatements WHERE Id = @SmokeStatement;
+DELETE trs.BankAccounts WHERE Id = @SmokeBank;
+INSERT fin.VoucherTemplates (Title, CreatedBy, CreatedAt) VALUES (N'SMOKE-TPL', 1, SYSUTCDATETIME());
+DECLARE @SmokeTpl INT = SCOPE_IDENTITY();
+BEGIN TRY
+    INSERT fin.VoucherTemplateLines (TemplateId, RowNo, AccountId, Debit, Credit)
+    VALUES (@SmokeTpl, 1, (SELECT TOP 1 Id FROM fin.Accounts WHERE Level = 3), 5, 5);
+    SET @err = 0;
+END TRY BEGIN CATCH SET @err = ERROR_NUMBER(); END CATCH;
+INSERT @R VALUES (N'رد ردیف سند الگو با بدهکار و بستانکار هم‌زمان', N'547', CAST(@err AS NVARCHAR(50)));
+DELETE fin.VoucherTemplates WHERE Id = @SmokeTpl;
 DELETE prd.Boms WHERE Id = @Bom;
 DELETE inv.Items WHERE Id IN (@Prod, @Mat);
 

@@ -371,3 +371,7 @@ kbd { font-family: inherit; font-size: .75rem; padding: 1px 5px; border: 1px sol
 .formula-param { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; cursor: pointer; font-size: .85rem; }
 .formula-param:hover { background: var(--mud-palette-action-default-hover); }
 .formula-param .code { color: var(--mud-palette-text-secondary); font-size: .75rem; }
+
+/* صورت مغایرت بانکی: ردیف تطبیق‌شده کم‌رنگ */
+.recon-grid tr.recon-matched td { color: var(--mud-palette-text-secondary); }
+.recon-grid tr.recon-open td { font-weight: 500; }

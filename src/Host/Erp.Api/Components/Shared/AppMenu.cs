@@ -127,6 +127,7 @@ public static class AppMenu
             [
                 new("اسناد حسابداری", Icons.Material.Outlined.ReceiptLong, "/vouchers", P(A.VoucherView), NavLinkMatch.All),
                 new("ورود سند از اکسل", Icons.Material.Outlined.UploadFile, "/vouchers/import", P(A.VoucherCreate)),
+                new("سندهای الگو", Icons.Material.Outlined.LibraryBooks, "/vouchers/templates", P(A.VoucherCreate)),
                 new("ترتیب و دائم کردن اسناد", Icons.Material.Outlined.FormatListNumbered, "/vouchers/numbering", P(A.VoucherPermanent, A.VoucherRenumber)),
                 new("گزارش‌ها", Icons.Material.Outlined.Assessment, Children:
                 [
@@ -160,6 +161,7 @@ public static class AppMenu
                 new("عملیات اسناد دریافتنی", Icons.Material.Outlined.MoveDown, "/treasury/cheque-ops/in", P(T.ChequeInView)),
                 new("عملیات اسناد پرداختنی", Icons.Material.Outlined.MoveUp, "/treasury/cheque-ops/out", P(T.ChequeOutView)),
                 new("اسناد تضمینی", Icons.Material.Outlined.VerifiedUser, "/treasury/guarantees", P(T.GuaranteeView)),
+                new("صورت مغایرت بانکی", Icons.Material.Outlined.Rule, "/treasury/reconciliation", P(T.ReconcileView)),
                 new("گزارش‌های خزانه", Icons.Material.Outlined.Assessment, Expanded: false, Children:
                 [
                     new("چک‌های دریافتنی", Icons.Material.Outlined.FactCheck, "/treasury/reports/cheques-in", P(T.Reports)),
@@ -196,6 +198,7 @@ public static class AppMenu
         ("/vouchers/new", P(A.VoucherCreate)),
         ("/vouchers/print", P(A.VoucherPrint)),
         ("/vouchers/import", P(A.VoucherCreate)),
+        ("/vouchers/templates", P(A.VoucherCreate)),
         ("/vouchers", P(A.VoucherView)),
         ("/reports/trial-balance", P(A.TrialBalance)),
         ("/reports/ledger", P(A.Ledger)),
@@ -258,6 +261,7 @@ public static class AppMenu
         ("/treasury/guarantees/new", P(T.GuaranteeCreate)),
         ("/treasury/guarantees", P(T.GuaranteeView)),
         ("/treasury/reports", P(T.Reports)),
+        ("/treasury/reconciliation", P(T.ReconcileView)),
         ("/treasury/instruments", P(T.InstrumentView)),
         ("/treasury/setup", P(T.Setup)),
         ("/costing/centers/new", P(C.CenterCreate)),

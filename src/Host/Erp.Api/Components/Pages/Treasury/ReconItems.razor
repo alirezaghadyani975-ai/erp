@@ -1,0 +1,69 @@
+@* ردیف‌های یک طرف صورت مغایرت (صورتحساب یا دفاتر) با انتخاب برای تطبیق و شماره تطبیق. *@
+<div style="max-height:60vh; overflow:auto">
+    <table class="voucher-grid recon-grid" style="width:100%">
+        <thead>
+            <tr>
+                <th style="width:36px"></th><th>تاریخ</th><th>شرح</th><th>پیگیری</th>
+                @if (ShowVoucher) { <th>سند</th> }
+                <th style="text-align:left">واریز</th><th style="text-align:left">برداشت</th><th>تطبیق</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var x in Items.OrderBy(i => i.MatchNo is null ? 0 : 1).ThenBy(i => i.Date).ThenBy(i => i.Id))
+            {
+                var item = x;
+                var selected = Selected.Contains(item.Id);
+                <tr class="@(item.MatchNo is null ? "recon-open" : "recon-matched") @(selected ? "row-dirty" : null)">
+                    <td>
+                        @if (item.MatchNo is null && CanSelect)
+                        {
+                            <MudCheckBox T="bool" Value="selected" ValueChanged="@(v => Toggle(item.Id, v))" Size="Size.Small" Dense="true" aria-label="انتخاب برای تطبیق" />
+                        }
+                    </td>
+                    <td><span class="code">@item.Date</span>@if (item.PriorPeriod) { <span class="select-hint"> (قبل)</span> }</td>
+                    <td>@item.Description</td>
+                    <td><span class="code">@item.Reference</span></td>
+                    @if (ShowVoucher)
+                    {
+                        <td>
+                            @if (item.VoucherId is long v)
+                            {
+                                <MudLink Typo="Typo.body2" OnClick="() => OnOpenVoucher.InvokeAsync(v)">@item.VoucherNo</MudLink>
+                            }
+                        </td>
+                    }
+                    <td class="num">@(item.Net > 0 ? Format.Amount(item.Net) : "")</td>
+                    <td class="num">@(item.Net < 0 ? Format.Amount(-item.Net) : "")</td>
+                    <td>
+                        @if (item.MatchNo is int m)
+                        {
+                            if (CanSelect)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(item.IsAuto ? Color.Info : Color.Success)"
+                                         OnClose="@(_ => OnUnmatch.InvokeAsync(m))">@m @(item.IsAuto ? "خودکار" : "")</MudChip>
+                            }
+                            else
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(item.IsAuto ? Color.Info : Color.Success)">@m @(item.IsAuto ? "خودکار" : "")</MudChip>
+                            }
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<Erp.Treasury.Application.ReconItemDto> Items { get; set; } = [];
+    [Parameter, EditorRequired] public HashSet<long> Selected { get; set; } = [];
+    [Parameter] public bool CanSelect { get; set; }
+    [Parameter] public bool ShowVoucher { get; set; }
+    [Parameter] public EventCallback<int?> OnUnmatch { get; set; }
+    [Parameter] public EventCallback<long> OnOpenVoucher { get; set; }
+
+    private void Toggle(long id, bool on)
+    {
+        if (on) Selected.Add(id); else Selected.Remove(id);
+    }
+}

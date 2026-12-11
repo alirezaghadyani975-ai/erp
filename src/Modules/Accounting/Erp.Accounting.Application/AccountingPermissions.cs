@@ -34,6 +34,7 @@ public static class AccountingPermissions
 
     public const string TemplateView = "acc.template.view";
     public const string TemplateEdit = "acc.template.edit";
+    public const string VoucherTemplateEdit = "acc.vtemplate.edit";
 
     public const string TrialBalance = "acc.report.trial";
     public const string Ledger = "acc.report.ledger";
@@ -51,6 +52,7 @@ public static class AccountingPermissions
         .Add("acc.fiscal", "سال و دوره مالی", ("view", "مشاهده"), ("create", "ایجاد"), ("delete", "حذف"), ("period", "باز و بسته کردن دوره"),
             ("close", "بستن سال مالی"))
         .Add("acc.template", "الگوهای صدور سند", ("view", "مشاهده"), ("edit", "اصلاح"))
+        .Add("acc.vtemplate", "سندهای الگو", ("edit", "تعریف و اصلاح"))
         .Add("acc.report", "گزارش‌های حسابداری", ("trial", "تراز آزمایشی"), ("ledger", "دفتر معین و تفصیلی"),
             ("review", "مرور حساب‌ها"), ("statements", "ترازنامه و سود و زیان"),
             ("books", "دفاتر قانونی (روزنامه و کل)"))
