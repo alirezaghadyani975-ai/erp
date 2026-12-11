@@ -106,6 +106,9 @@
 - **انتقال بین انبارها** (اسکریپت ۲۸، `StockTransferService`): جفت حواله ۱۵ و رسید ۵ با SourceModule `transfer`؛ بهای مقصد = میانگین مبدأ.
   **محدوده داده انبار** نوع ۵ (`ScopeKind.Warehouse`، اسکریپت مرکزی ۰۲). سند: کپی و معکوس (`VoucherService.CopyAsync`).
 - پارامتر string کامپوننت را همیشه با `@` بده (`Value="@_date"`)؛ بدون `@` خود متن «_date» فرستاده می‌شود.
+- **بسته نصب** (`installer/`، راهنما `installer/README.md`): `build.ps1` (publish + Inno Setup 6) ← `ErpSetup-x.exe`؛ IIS، SQL نمونه ERP،
+  `Erp.Api.exe --setup` (`InstallSetup`: دیتابیس‌ها، admin، `--grant` هویت IIS، حافظه SQL). کلیدهای ورود در `App_Data\keys`.
+  فایل‌های Persian `.ps1`/`.iss` با UTF-8 BOM ذخیره شوند (PowerShell 5.1).
 - مخزن: گیت‌هاب خصوصی `alirezaghadyani975-ai/erp`؛ push فقط با دستور ساده `git push` از همین پوشه. وضعیت روز و قدم بعدی: `docs/HANDOFF.md`.
 - بعدی: بازبینی ظاهری فرم‌ها با افزونه UI Design Review، اتصال مستقیم سامانه مودیان (کلید، شماره مالیاتی، صف ارسال)،
   گزارش‌های فروش و خرید، سقف مبلغ و گردش تأیید.

@@ -19,6 +19,7 @@ using Erp.Api.Components.Shared;
 using Erp.Api.Infrastructure;
 using Erp.Database;
 using Erp.SharedKernel.Abstractions;
+using Microsoft.AspNetCore.DataProtection;
 using MudBlazor.Services;
 using Scalar.AspNetCore;
 
@@ -76,7 +77,15 @@ builder.Services.AddScoped<Erp.Api.Components.Shared.Forms.UiPrefs>();
 builder.Services.AddScoped<Erp.Api.Components.Shared.Forms.Shortcuts>();
 builder.Services.AddScoped<Erp.Api.Components.Shared.Inputs.VatRateCache>();
 
+// کلیدهای رمزنگاری کوکی ورود در پوشه ثابت؛ وگرنه در IIS با هر بازیابی Application Pool ورود همه کاربران می‌پرد
+var keysPath = builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } configuredKeys
+    ? configuredKeys : Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys");
+builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysPath)).SetApplicationName("Erp");
+
 var app = builder.Build();
+
+// نصب و به‌روزرسانی دیتابیس‌ها از نصب‌کننده: Erp.Api.exe --setup [--admin-password ...] [--grant "IIS APPPOOL\Erp"]
+if (InstallSetup.IsRequested(args)) return await InstallSetup.RunAsync(app, args);
 
 app.UseExceptionHandler();
 
@@ -118,3 +127,4 @@ app.MapRazorComponents<App>().AddInteractiveServerRenderMode().RequireAuthorizat
 
 ModelWarmUp.Schedule(app);
 app.Run();
+return 0;

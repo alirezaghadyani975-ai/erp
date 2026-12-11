@@ -489,3 +489,8 @@ src/Host/Erp.Api/logs/
 
 # VS Code workspace (machine-specific paths)
 *.code-workspace
+
+# کلیدهای ورود و داده محلی برنامه، خروجی بسته نصب
+App_Data/
+installer/out/
+installer/redist/*.exe
