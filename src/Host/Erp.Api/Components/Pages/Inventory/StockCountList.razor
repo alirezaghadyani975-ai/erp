@@ -1,0 +1,66 @@
+@page "/inventory/counts"
+@using Erp.Inventory.Domain
+@inject Backend Backend
+@inject TabService Tabs
+@inject ISnackbar Snackbar
+
+<TabTitle Text="انبارگردانی" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">انبارگردانی</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
+    <IfAllowed Url="/inventory/counts/new">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/inventory/counts/new"))">انبارگردانی جدید</MudButton>
+    </IfAllowed>
+</MudStack>
+<PageHelp>
+    شمارش یک انبار در پایان یک روز. تا بستن، موجودی عوض نمی‌شود؛ با بستن، اختلاف با رسید اضافی و حواله کسری ثبت می‌شود و سند حسابداری‌اش در محاسبه بهای تمام‌شده همان ماه می‌آید.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTextField T="string" @bind-Value="_term" Immediate="true" DebounceInterval="300" OnDebounceIntervalElapsed="_ => LoadAsync()"
+                  Placeholder="انبار، شماره یا شرح" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                  Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:320px" Class="mb-2" />
+    <MudTable SortLabel="مرتب‌سازی" T="StockCountListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => Tabs.Go($"/inventory/counts/{a.Item!.Id}"))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="StockCountListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="StockCountListItemDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="StockCountListItemDto" SortBy="@(x => x.Warehouse)">انبار</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="StockCountListItemDto" SortBy="@(x => x.Status)">وضعیت</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="StockCountListItemDto" SortBy="@(x => x.Counted)">شمرده‌شده</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="StockCountListItemDto" SortBy="@(x => x.Differences)">دارای اختلاف</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="StockCountListItemDto" SortBy="@(x => x.Description)">شرح</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@Format.No(context.DocNo)</span></MudTd>
+            <MudTd><span class="code">@context.Date</span></MudTd>
+            <MudTd>@context.Warehouse</MudTd>
+            <MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Status == StockCountStatus.Closed ? Color.Success : Color.Warning)">@Titles.Of(context.Status)</MudChip></MudTd>
+            <MudTd Class="num">@context.Counted از @context.LineCount</MudTd>
+            <MudTd Class="num">@context.Differences</MudTd>
+            <MudTd>@context.Description</MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">انبارگردانی‌ای ثبت نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private List<StockCountListItemDto> _rows = [];
+    private bool _loading = true;
+    private string? _term;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var term = _term;
+        var r = await Backend.Run<StockCountService, List<StockCountListItemDto>>(s => s.ListAsync(term, default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+}

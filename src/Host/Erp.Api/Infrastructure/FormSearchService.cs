@@ -64,6 +64,10 @@ public sealed class FormSearchService(IServiceProvider services, IAccessControl 
                              .Select(d => new { d.Id, d.DocDate, d.DocType, Party = stock.Parties.Where(p => p.Id == d.PartyId).Select(p => p.DisplayName).FirstOrDefault() })
                              .OrderByDescending(d => d.DocDate).ToListAsync(ct))
                     Add($"{d.DocType.Title()} {No(n)}", d.DocDate, d.Party, d.DocType.IsReceipt() ? "/inventory/receipts" : "/inventory/issues", "StockDoc", d.Id);
+            if (access.Has(InventoryPermissions.CountView))
+                foreach (var f in await stock.StockCounts.AsNoTracking().Where(f => f.DocNo == n)
+                             .Select(f => new { f.Id, f.DocDate, Warehouse = stock.Warehouses.Where(w => w.Id == f.WarehouseId).Select(w => w.Title).FirstOrDefault() }).ToListAsync(ct))
+                    Add($"انبارگردانی {No(n)}", f.DocDate, f.Warehouse, "/inventory/counts", "StockCount", f.Id);
 
             var cash = S<ITreasuryDbContext>();
             if (access.Has(TreasuryPermissions.ReceiptView))

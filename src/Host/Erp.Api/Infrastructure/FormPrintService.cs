@@ -51,7 +51,7 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
 {
     public static readonly IReadOnlySet<string> Entities = new HashSet<string>
     {
-        "Quote", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice",
+        "Quote", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice",
     };
 
     private T S<T>() where T : notnull => services.GetRequiredService<T>();
@@ -145,6 +145,32 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                     Columns = columns,
                     Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", l.ItemCode, l.ItemTitle, Q(l.Quantity), l.UnitTitle, .. consumption ? [l.CostFactor, l.CostCenter] : Array.Empty<string?>(), l.Description]).ToList(),
                     Description = f.Description, Signs = f.Type.IsReceipt() ? ["تحویل‌دهنده", "انباردار", "تأییدکننده"] : ["درخواست‌کننده", "انباردار", "تحویل‌گیرنده"],
+                };
+            }
+            case "StockCount":
+            {
+                // تا بسته نشده، برگه خالی شمارش است و موجودی سیستم در آن نمی‌آید تا شمارنده واقعاً بشمارد
+                var f = await S<StockCountService>().GetAsync(id, ct);
+                static string? N(decimal? v) => v is { } x ? Q(x) : null;
+                if (f.Status == Erp.Inventory.Domain.StockCountStatus.Counting)
+                    return new PrintDoc
+                    {
+                        Title = "برگه شمارش انبار", No = Format.No(f.DocNo), Date = f.Date, Info = [("انبار", f.Warehouse)],
+                        Columns = [RowNo, new("کد کالا", "c code", 11), new("کالا"), new("واحد", "c", 8), new("شمارش اول", "num", 11), new("شمارش دوم", "num", 11), new("شمارش سوم", "num", 11), new("توضیح", null, 15)],
+                        Rows = f.Lines.Select((l, i) => (string?[])[$"{i + 1}", l.ItemCode, l.ItemTitle, l.UnitTitle, N(l.Count1), N(l.Count2), N(l.Count3), l.Note]).ToList(),
+                        Description = f.Description, Signs = ["شمارنده اول", "شمارنده دوم", "انباردار"],
+                    };
+                return new PrintDoc
+                {
+                    Title = "صورت انبارگردانی", No = Format.No(f.DocNo), Date = f.Date, Info = [("انبار", f.Warehouse), ("تاریخ بستن", f.ClosedAt)],
+                    Columns = [RowNo, new("کد کالا", "c code", 11), new("کالا"), new("واحد", "c", 8), new("موجودی سیستم", "num", 12), new("شمارش نهایی", "num", 12), new("کسری", "num", 10), new("اضافی", "num", 10), new("توضیح", null, 15)],
+                    Rows = f.Lines.Select((l, i) =>
+                    {
+                        var final = Erp.Inventory.Domain.StockCountLine.FinalOf(l.Count1, l.Count2, l.Count3);
+                        var d = final - l.Book;
+                        return (string?[])[$"{i + 1}", l.ItemCode, l.ItemTitle, l.UnitTitle, Q(l.Book), final is { } x ? Q(x) : "شمرده نشد", d < 0 ? Q(-d.Value) : null, d > 0 ? Q(d.Value) : null, l.Note];
+                    }).ToList(),
+                    Description = f.Description, Signs = ["انباردار", "نماینده مالی", "تأیید مدیریت"],
                 };
             }
             case "Receipt":

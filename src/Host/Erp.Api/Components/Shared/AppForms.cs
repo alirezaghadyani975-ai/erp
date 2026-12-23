@@ -39,6 +39,8 @@ public static class AppForms
         new("موجودی انبارها", "انبار", "/inventory/balances", Icons.Material.Outlined.Inventory, "موجودی کالا انبار"),
         new("انبارها", "انبار", "/inventory/warehouses", Icons.Material.Outlined.Warehouse, "تعریف انبار انباردار"),
         new("انتقال بین انبارها", "انبار", "/inventory/transfers", Icons.Material.Outlined.SyncAlt, "انتقال جابجایی کالا انبار مبدأ مقصد"),
+        new("انبارگردانی جدید", "انبار", "/inventory/counts/new", Icons.Material.Outlined.FactCheck, "شمارش موجودی کسری اضافی انبار"),
+        new("انبارگردانی", "انبار", "/inventory/counts", Icons.Material.Outlined.FactCheck, "شمارش موجودی کسری اضافی انبار مغایرت"),
         new("گزارش‌های انبار", "انبار", "/inventory/reports", Icons.Material.Outlined.Assessment,
             "گردش کالا رسید حواله فاکتورنشده مصرف مرکز عامل کنترل موجودی دفتر معین"),
         new("انواع کالا", "انبار", "/inventory/categories", Icons.Material.Outlined.Category, "نوع کالا مواد نیم‌ساخته محصول ضایعات معین موجودی"),

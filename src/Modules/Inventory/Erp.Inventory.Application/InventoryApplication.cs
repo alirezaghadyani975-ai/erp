@@ -32,6 +32,8 @@ public interface IInventoryDbContext
     IQueryable<FiscalYearRef> FiscalYears { get; }
     IQueryable<FiscalPeriodRef> FiscalPeriods { get; }
 
+    IQueryable<StockCount> StockCounts { get; }
+
     IQueryable<CostRun> CostRuns { get; }
     IQueryable<CostBalance> CostBalances { get; }
     IQueryable<CostAdjustment> CostAdjustments { get; }
@@ -203,6 +205,12 @@ public static class InventoryPermissions
     public const string TransferEdit = "inv.transfer.edit";
     public const string TransferDelete = "inv.transfer.delete";
 
+    public const string CountView = "inv.count.view";
+    public const string CountCreate = "inv.count.create";
+    public const string CountEdit = "inv.count.edit";
+    public const string CountDelete = "inv.count.delete";
+    public const string CountClose = "inv.count.close";
+
     public static IPermissionSource List { get; } = new PermissionList("کالا و انبار")
         .Crud("inv.item", "کالا و خدمات")
         .Add("inv.group", "گروه‌های کالا", ("edit", "تعریف و اصلاح"))
@@ -212,7 +220,9 @@ public static class InventoryPermissions
         .Add("inv.kardex", "کاردکس و موجودی", ("view", "مشاهده"))
         .Add("inv.costing", "محاسبه بهای تمام‌شده", ("run", "اجرا و مشاهده"))
         .Add("inv.report", "گزارش‌های انبار", ("view", "مشاهده"))
-        .Crud("inv.transfer", "انتقال بین انبارها");
+        .Crud("inv.transfer", "انتقال بین انبارها")
+        .Crud("inv.count", "انبارگردانی")
+        .Add("inv.count", "انبارگردانی", ("close", "بستن و ثبت اختلاف، باز کردن دوباره"));
 
     /// <summary>پیشوند مجوز فرم رسید یا حواله (برای FormToolbar).</summary>
     public static string Prefix(StockDocType type) => type.IsReceipt() ? "inv.receipt" : "inv.issue";
@@ -248,7 +258,7 @@ public sealed record StockDocDto(long Id, StockDocType Type, int DocNo, string D
 
     /// <summary>سندی که ردیف فاکتورشده یا برگشت‌خورده دارد یا از ماژول دیگری ساخته شده اصلاح و حذف نمی‌شود.</summary>
     public string? LockReason => SourceModule is not null
-        ? $"این سند را {(SourceModule == "transfer" ? "انتقال بین انبارها" : "گزارش تولید")} ساخته است؛ برای اصلاح یا حذف، همان فرم را تغییر دهید."
+        ? $"این سند را {StockDocTypes.SourceForm(SourceModule)} ساخته است؛ برای اصلاح یا حذف، همان فرم را تغییر دهید."
         : Lines.FirstOrDefault(l => l.Invoice is not null) is { } li
         ? $"ردیف {li.RowNo} این سند در {li.Invoice!.Title} {li.Invoice.DocNo:000000} آمده است؛ برای اصلاح یا حذف، اول آن را از فاکتور بردارید."
         : Lines.FirstOrDefault(l => l.ReturnedQuantity > 0) is { } lr
@@ -307,6 +317,7 @@ public static class DependencyInjection
         services.AddScoped<InventoryReportService>();
         services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, InventoryReminders>();
         services.AddScoped<StockTransferService>();
+        services.AddScoped<StockCountService>();
         services.AddScoped<StockCostingService>();
         return services;
     }

@@ -28,6 +28,11 @@
             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" Icon="@Icons.Material.Outlined.SyncAlt"
                      OnClick="@(() => Tabs.Go($"/inventory/transfers/{transferId}"))">از انتقال بین انبارها</MudChip>
         }
+        @if (_dto is { SourceModule: "count", SourceId: long countId })
+        {
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" Icon="@Icons.Material.Outlined.FactCheck"
+                     OnClick="@(() => Tabs.Go($"/inventory/counts/{countId}"))">از انبارگردانی</MudChip>
+        }
         @if (!IsNew && HasInvoicing)
         {
             var invoiced = _lines.Count(l => l.Invoice is not null);
@@ -298,6 +303,7 @@
         StockDocType.ProductionReceipt => "رسید تولید: محصول و ضایعات گزارش تولید؛ فقط از همان گزارش تولید تغییر می‌کند.",
         StockDocType.ProductionIssue => "حواله مصرف تولید: مواد مصرفی گزارش تولید از این انبار؛ فقط از همان گزارش تولید تغییر می‌کند.",
         StockDocType.TransferIssue or StockDocType.TransferReceipt => "یک طرف انتقال بین انبارها؛ فقط از فرم انتقال تغییر می‌کند.",
+        StockDocType.CountSurplus or StockDocType.CountShortage => "اختلاف انبارگردانی؛ فقط با «باز کردن دوباره» همان انبارگردانی حذف می‌شود.",
         StockDocType.Opening => "موجودی اول دوره: یک بار برای هر انبار، روز اول سال مالی و پیش از همه سندهای آن انبار. فی هر کالا بهای اول دوره است.",
         StockDocType.PurchaseReceipt => "اول رسید، بعد فاکتور خرید: فاکتور خرید ردیف‌هایش را از همین رسید برمی‌دارد. بهای رسید فقط از فاکتور خرید می‌آید؛ تا فاکتور نیامده در محاسبه بهای تمام‌شده صفر حساب و گزارش می‌شود.",
         StockDocType.SalesReturnReceipt => "از ردیف‌های حواله فروشِ فاکتورشده؛ بعد از ثبت، «برگشت از فروش» را از روی این رسید صادر کنید.",

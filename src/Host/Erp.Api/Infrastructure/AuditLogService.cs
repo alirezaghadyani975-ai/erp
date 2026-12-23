@@ -299,6 +299,21 @@ public static class AuditLabels
         ["Transfer"] = "انتقال وجه", ["ImprestSettlement"] = "صورت‌هزینه تنخواه", ["ImprestSettlementLine"] = "ردیف صورت‌هزینه",
         ["ChequeOperation"] = "عملیات چک", ["ChequeOperationLine"] = "ردیف عملیات چک", ["Guarantee"] = "سند تضمینی",
         ["InstrumentBook"] = "دسته‌چک/دفتر سفته", ["InstrumentLeaf"] = "برگ چک/سفته", ["BankGuarantee"] = "ضمانت‌نامه بانکی",
+        ["InvoiceSettlement"] = "تسویه فاکتور", ["BankStatement"] = "صورتحساب بانک", ["BankStatementLine"] = "ردیف صورتحساب بانک", ["BankMatch"] = "تطبیق بانکی",
+        ["SalesInvoice"] = "فاکتور فروش", ["SalesInvoiceLine"] = "ردیف فاکتور فروش", ["SalesReturn"] = "برگشت از فروش", ["SalesReturnLine"] = "ردیف برگشت از فروش",
+        ["Quote"] = "پیش‌فاکتور", ["QuoteLine"] = "ردیف پیش‌فاکتور", ["PriceList"] = "لیست قیمت", ["PriceListItem"] = "قیمت کالا در لیست", ["CustomerTerms"] = "اعتبار مشتری",
+        ["PurchaseInvoice"] = "فاکتور خرید", ["PurchaseInvoiceLine"] = "ردیف فاکتور خرید", ["PurchaseReturn"] = "برگشت از خرید", ["PurchaseReturnLine"] = "ردیف برگشت از خرید",
+        ["Item"] = "کالا/خدمت", ["ItemGroup"] = "گروه کالا", ["ItemCategory"] = "نوع کالا", ["Warehouse"] = "انبار", ["StockDoc"] = "سند انبار", ["StockDocLine"] = "ردیف سند انبار",
+        ["StockCount"] = "انبارگردانی", ["StockCountLine"] = "ردیف انبارگردانی", ["CostRun"] = "محاسبه بهای تمام‌شده", ["CostBalance"] = "مانده بهای کالا", ["CostAdjustment"] = "تعدیل بهای رسید",
+        ["Bom"] = "فرمول ساخت", ["BomMaterial"] = "ماده فرمول ساخت", ["BomOperation"] = "عملیات فرمول ساخت", ["BomScrap"] = "ضایعات فرمول ساخت", ["BomSubstitute"] = "ماده جایگزین",
+        ["ProductionReport"] = "گزارش تولید", ["ProductionMaterial"] = "مواد گزارش تولید", ["ProductionOperation"] = "عملیات گزارش تولید", ["ProductionOperator"] = "اپراتور گزارش تولید",
+        ["ProductionScrap"] = "ضایعات گزارش تولید", ["ProductionStockDoc"] = "سند انبار گزارش تولید",
+        ["Workshop"] = "کارگاه بیمه", ["Job"] = "شغل", ["Employee"] = "پرونده پرسنلی", ["Decree"] = "حکم", ["DecreeItem"] = "قلم حکم", ["PayItem"] = "قلم حقوق", ["PaySettings"] = "تنظیمات حقوق",
+        ["YearParam"] = "پارامتر سال حقوق", ["EmploymentGroup"] = "گروه استخدامی", ["GroupParam"] = "پارامتر گروه استخدامی", ["CalcTemplate"] = "الگوی محاسبه", ["TemplateItem"] = "قلم الگوی محاسبه",
+        ["EmployeeTemplate"] = "الگوی کارمند", ["PayRun"] = "حقوق ماه", ["RunLine"] = "قلم فیش حقوق", ["RunLoanDeduction"] = "کسر قسط", ["Attendance"] = "کارکرد", ["AttendanceCenter"] = "کارکرد مرکز هزینه",
+        ["AttendanceInput"] = "مقدار ورودی کارکرد", ["Loan"] = "وام و مساعده", ["SalaryPayment"] = "پرداخت حقوق", ["SalaryPaymentLine"] = "ردیف پرداخت حقوق",
+        ["VoucherTemplate"] = "سند الگو", ["VoucherTemplateLine"] = "ردیف سند الگو", ["LaborRate"] = "نرخ دستمزد", ["LaborRateRun"] = "نرخ دستمزد ماه", ["OverheadRate"] = "نرخ سربار",
+        ["AllocationSheet"] = "جدول تسهیم", ["AllocationSheetCenter"] = "مرکز جدول تسهیم", ["AllocationSheetFlow"] = "سهم جدول تسهیم", ["ServiceBase"] = "مبنای تسهیم", ["ServiceBaseLine"] = "ردیف مبنای تسهیم",
     };
 
     private static readonly Dictionary<string, string> Fields = new()
@@ -351,6 +366,13 @@ public static class AuditLabels
         ["AbsorptionBaseId"] = "مبنای جذب", ["AllocationOrder"] = "ترتیب تسهیم", ["ManagerPersonId"] = "مسئول مرکز",
         ["FromBankAccountId"] = "از حساب بانکی", ["FromCashBoxId"] = "از صندوق", ["ToStatus"] = "وضعیت جدید",
         ["PayableKind"] = "نوع سند پرداختنی", ["CancelDate"] = "تاریخ ابطال", ["ExpiryDate"] = "تاریخ اعتبار", ["IssueDate"] = "تاریخ صدور",
+        ["ItemId"] = "کالا", ["WarehouseId"] = "انبار", ["PartyId"] = "طرف حساب", ["DocType"] = "نوع سند", ["CustomerId"] = "مشتری", ["SourceId"] = "شناسه فرم سازنده", ["SourceLineId"] = "ردیف مبدأ",
+        ["UnitPrice"] = "فی", ["Discount"] = "تخفیف", ["GrossAmount"] = "جمع ناخالص", ["DiscountAmount"] = "جمع تخفیف", ["EnteredPrice"] = "فی واردشده", ["UnitCost"] = "بهای واحد",
+        ["ValidUntil"] = "اعتبار تا", ["Terms"] = "شرایط", ["QuoteId"] = "پیش‌فاکتور", ["InvoiceId"] = "فاکتور", ["InvoiceKind"] = "نوع فاکتور", ["SourceKind"] = "دریافت/پرداخت", ["Price"] = "قیمت",
+        ["PriceListId"] = "لیست قیمت", ["CreditLimit"] = "سقف اعتبار", ["CreditPolicy"] = "رد شدن از سقف", ["TermDays"] = "مهلت پرداخت (روز)", ["NegativePolicy"] = "منفی شدن مانده",
+        ["Count1"] = "شمارش اول", ["Count2"] = "شمارش دوم", ["Count3"] = "شمارش سوم", ["BookQuantity"] = "موجودی سیستم", ["SurplusPrice"] = "فی اضافی", ["Note"] = "توضیح",
+        ["ClosedBy"] = "بسته‌شده توسط", ["ClosedAt"] = "زمان بستن", ["GroupId"] = "گروه", ["SalesPrice"] = "قیمت فروش", ["MinStock"] = "نقطه سفارش", ["Barcode"] = "بارکد", ["TaxItemId"] = "شناسه مودیان",
+        ["VatExempt"] = "معاف از ارزش افزوده", ["KeeperId"] = "انباردار",
     };
 
     /// <summary>عنوان فارسی مقدارهای شمارشی (enum) رایج؛ «فیلد:مقدار» بر «مقدار» مقدم است.</summary>
@@ -365,7 +387,7 @@ public static class AuditLabels
         ["Draft"] = "پیش‌نویس", ["Temporary"] = "موقت", ["Permanent"] = "دائم", ["Void"] = "باطل",
         ["Opening"] = "افتتاحیه", ["Normal"] = "عادی", ["Closing"] = "اختتامیه", ["ClosingTemporary"] = "بستن حساب‌های موقت",
         ["Open"] = "باز", ["Locked"] = "قفل", ["Closed"] = "بسته",
-        ["Blank"] = "سفید", ["Used"] = "استفاده‌شده", ["Available"] = "نزد ما", ["Delivered"] = "نزد ذی‌نفع",
+        ["Counting"] = "در حال شمارش", ["Blank"] = "سفید", ["Used"] = "استفاده‌شده", ["Available"] = "نزد ما", ["Delivered"] = "نزد ذی‌نفع",
         ["ChequeBook"] = "دسته‌چک", ["PromissoryNoteBook"] = "دفتر سفته",
         ["Expense"] = "هزینه", ["Kind:Payment"] = "پرداخت", ["LineKind:Payment"] = "پرداخت به طرف حساب", ["Kind:Receipt"] = "دریافت",
         ["Trade"] = "تجاری", ["Deposit"] = "واگذاری به بانک", ["Collect"] = "وصول", ["Bounce"] = "برگشت",
@@ -385,6 +407,7 @@ public static class AuditLabels
         "Person", "Account", "DetailType", "DetailAccount", "FiscalYear", "PostingTemplate", "CostCenter", "CostFactor",
         "CostCenterType", "CashBox", "BankAccount", "ImprestFund", "TransactionType", "InstrumentBook", "BankGuarantee",
         "Bank", "LookupItem", "PersonRoleType", "VatRate", "CompanyProfile",
+        "SalesInvoice", "SalesReturn", "Quote", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "Warehouse", "StockDoc", "StockCount",
     ];
 
     public static string Field(string name) => Fields.GetValueOrDefault(name, name);

@@ -25,6 +25,7 @@ public class InventoryDbContext : DbContext, IInventoryDbContext
     public IQueryable<CenterRef> Centers => Set<CenterRef>().AsNoTracking();
     public IQueryable<FiscalYearRef> FiscalYears => Set<FiscalYearRef>().AsNoTracking();
     public IQueryable<FiscalPeriodRef> FiscalPeriods => Set<FiscalPeriodRef>().AsNoTracking();
+    public IQueryable<StockCount> StockCounts => Set<StockCount>();
     public IQueryable<CostRun> CostRuns => Set<CostRun>();
     public IQueryable<CostBalance> CostBalances => Set<CostBalance>();
     public IQueryable<CostAdjustment> CostAdjustments => Set<CostAdjustment>();
@@ -92,7 +93,8 @@ public class InventoryDbContext : DbContext, IInventoryDbContext
         await Database.SqlQuery<int>($"""
             SELECT CASE WHEN EXISTS (SELECT 1 FROM pur.PurchaseInvoiceLines WHERE ItemId = {itemId})
                           OR EXISTS (SELECT 1 FROM sls.SalesInvoiceLines WHERE ItemId = {itemId})
-                          OR EXISTS (SELECT 1 FROM inv.StockDocLines WHERE ItemId = {itemId}) THEN 1 ELSE 0 END AS Value
+                          OR EXISTS (SELECT 1 FROM inv.StockDocLines WHERE ItemId = {itemId})
+                          OR EXISTS (SELECT 1 FROM inv.StockCountLines WHERE ItemId = {itemId}) THEN 1 ELSE 0 END AS Value
             """).SingleAsync(ct) == 1;
 
     public async Task<Dictionary<int, decimal>> LedgerBalancesAsync(IReadOnlyCollection<int> accountIds, DateOnly toDate, CancellationToken ct)
@@ -255,6 +257,7 @@ internal class StockDocLineConfiguration : IEntityTypeConfiguration<StockDocLine
             t.HasTrigger("trg_StockDocLines_CostRuns");
             t.HasTrigger("trg_StockDocLines_Category");
             t.HasTrigger("trg_StockDocLines_Period");
+            t.HasTrigger("trg_StockDocLines_Counted");
         });
         b.HasKey(l => l.Id);
         b.Property(l => l.Quantity).HasPrecision(24, 6);
@@ -262,6 +265,40 @@ internal class StockDocLineConfiguration : IEntityTypeConfiguration<StockDocLine
         b.Property(l => l.UnitCost).HasPrecision(24, 4);
         b.Property(l => l.Amount).HasPrecision(24, 4);
         b.Property(l => l.Description).HasMaxLength(500);
+    }
+}
+
+internal class StockCountConfiguration : IEntityTypeConfiguration<StockCount>
+{
+    public void Configure(EntityTypeBuilder<StockCount> b)
+    {
+        b.ToTable("StockCounts", "inv");
+        b.HasKey(d => d.Id);
+        b.Property(d => d.Description).HasMaxLength(500);
+        b.Property(d => d.CreatedAt).HasColumnType("datetime2(0)");
+        b.Property(d => d.UpdatedAt).HasColumnType("datetime2(0)");
+        b.Property(d => d.ClosedAt).HasColumnType("datetime2(0)");
+        b.Property(d => d.RowVer).IsRowVersion();
+        b.HasMany(d => d.Lines).WithOne().HasForeignKey(l => l.CountId).OnDelete(DeleteBehavior.Cascade);
+        b.Navigation(d => d.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+        b.Ignore(d => d.DomainEvents);
+    }
+}
+
+internal class StockCountLineConfiguration : IEntityTypeConfiguration<StockCountLine>
+{
+    public void Configure(EntityTypeBuilder<StockCountLine> b)
+    {
+        b.ToTable("StockCountLines", "inv");
+        b.HasKey(l => l.Id);
+        b.Property(l => l.Count1).HasPrecision(24, 6);
+        b.Property(l => l.Count2).HasPrecision(24, 6);
+        b.Property(l => l.Count3).HasPrecision(24, 6);
+        b.Property(l => l.BookQuantity).HasPrecision(24, 6);
+        b.Property(l => l.SurplusPrice).HasPrecision(24, 4);
+        b.Property(l => l.Note).HasMaxLength(200);
+        b.Ignore(l => l.Final);
+        b.Ignore(l => l.NeedsRecount);
     }
 }
 

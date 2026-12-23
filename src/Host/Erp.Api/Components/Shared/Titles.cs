@@ -49,6 +49,7 @@ public static class Titles
         [Erp.Payroll.Domain.MonthDaysMode.Thirty] ="همیشه ۳۰ روز", [Erp.Payroll.Domain.MonthDaysMode.Actual] = "روز واقعی ماه (۲۹ تا ۳۱)",
         [Erp.Sales.Domain.QuoteStatus.Open] = "منتظر پاسخ مشتری", [Erp.Sales.Domain.QuoteStatus.Accepted] = "تأیید مشتری",
         [Erp.Sales.Domain.QuoteStatus.Rejected] = "ردشده",
+        [Erp.Inventory.Domain.StockCountStatus.Counting] = "در حال شمارش", [Erp.Inventory.Domain.StockCountStatus.Closed] = "بسته",
         [Erp.Sales.Domain.TaxInvoiceType.WithBuyer] = "نوع اول (با مشخصات خریدار)",
         [Erp.Sales.Domain.TaxInvoiceType.WithoutBuyer] = "نوع دوم (بدون مشخصات خریدار)",
         [Erp.Sales.Domain.TaxStatus.NotSent] = "ارسال‌نشده به مودیان",

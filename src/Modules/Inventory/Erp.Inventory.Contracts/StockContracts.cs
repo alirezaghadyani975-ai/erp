@@ -13,6 +13,8 @@ public enum StockDocType : byte
     ProductionReceipt = 4,
     /// <summary>رسید انتقال بین انبارها (جفت حواله انتقال؛ فقط از فرم انتقال).</summary>
     TransferReceipt = 5,
+    /// <summary>رسید اضافی انبارگردانی (فقط با بستن انبارگردانی).</summary>
+    CountSurplus = 6,
     /// <summary>حواله فروش (قبل از فاکتور فروش).</summary>
     SalesIssue = 11,
     /// <summary>حواله برگشت از خرید (از ردیف رسید خرید).</summary>
@@ -22,7 +24,9 @@ public enum StockDocType : byte
     /// <summary>حواله مصرف تولید (فقط از گزارش تولید).</summary>
     ProductionIssue = 14,
     /// <summary>حواله انتقال بین انبارها (جفت رسید انتقال؛ فقط از فرم انتقال).</summary>
-    TransferIssue = 15
+    TransferIssue = 15,
+    /// <summary>حواله کسری انبارگردانی (فقط با بستن انبارگردانی).</summary>
+    CountShortage = 16
 }
 
 /// <summary>
@@ -80,8 +84,19 @@ public static class StockDocTypes
     /// <summary>انتقال بین انبارها: فقط از فرم انتقال ساخته و اصلاح می‌شود.</summary>
     public static bool IsTransfer(this StockDocType type) => type is StockDocType.TransferReceipt or StockDocType.TransferIssue;
 
-    /// <summary>سندی که ماژول یا فرم دیگری می‌سازد (تولید، انتقال) و از فرم رسید و حواله ساخته نمی‌شود.</summary>
-    public static bool IsSourced(this StockDocType type) => type.IsProduction() || type.IsTransfer();
+    /// <summary>اختلاف انبارگردانی: فقط با بستن انبارگردانی ساخته و با باز کردن دوباره‌اش حذف می‌شود.</summary>
+    public static bool IsCount(this StockDocType type) => type is StockDocType.CountSurplus or StockDocType.CountShortage;
+
+    /// <summary>سندی که ماژول یا فرم دیگری می‌سازد (تولید، انتقال، انبارگردانی) و از فرم رسید و حواله ساخته نمی‌شود.</summary>
+    public static bool IsSourced(this StockDocType type) => type.IsProduction() || type.IsTransfer() || type.IsCount();
+
+    /// <summary>نام فرمی که سند را ساخته است (StockDocs.SourceModule).</summary>
+    public static string SourceForm(string? module) => module switch
+    {
+        "transfer" => "انتقال بین انبارها",
+        "count" => "انبارگردانی",
+        _ => "گزارش تولید"
+    };
 
     public static bool IsReturn(this StockDocType type) =>
         type is StockDocType.SalesReturnReceipt or StockDocType.PurchaseReturnIssue;
@@ -106,6 +121,8 @@ public static class StockDocTypes
         StockDocType.ProductionIssue => "حواله مصرف تولید",
         StockDocType.TransferReceipt => "رسید انتقال",
         StockDocType.TransferIssue => "حواله انتقال",
+        StockDocType.CountSurplus => "رسید اضافی انبارگردانی",
+        StockDocType.CountShortage => "حواله کسری انبارگردانی",
         _ => "سند انبار"
     };
 

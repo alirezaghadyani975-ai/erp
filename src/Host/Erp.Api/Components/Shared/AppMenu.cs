@@ -63,6 +63,7 @@ public static class AppMenu
             new("رسیدهای انبار", Icons.Material.Outlined.MoveToInbox, "/inventory/receipts", P(I.ReceiptView)),
             new("حواله‌های انبار", Icons.Material.Outlined.Outbox, "/inventory/issues", P(I.IssueView)),
             new("انتقال بین انبارها", Icons.Material.Outlined.SyncAlt, "/inventory/transfers", P(I.TransferView)),
+            new("انبارگردانی", Icons.Material.Outlined.FactCheck, "/inventory/counts", P(I.CountView)),
             new("گزارش‌های انبار", Icons.Material.Outlined.Assessment, Expanded: false, Children:
             [
                 new("کاردکس کالا", Icons.Material.Outlined.ViewList, "/inventory/kardex", P(I.Kardex)),
@@ -242,6 +243,8 @@ public static class AppMenu
         ("/inventory/receipts", P(I.ReceiptView)),
         ("/inventory/transfers/new", P(I.TransferCreate)),
         ("/inventory/transfers", P(I.TransferView)),
+        ("/inventory/counts/new", P(I.CountCreate)),
+        ("/inventory/counts", P(I.CountView)),
         ("/inventory/issues/new", P(I.IssueCreate)),
         ("/inventory/issues", P(I.IssueView)),
         ("/inventory/kardex", P(I.Kardex)),

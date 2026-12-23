@@ -53,6 +53,9 @@ public sealed class RecordAccess(IAccessControl access, IServiceProvider service
             case "StockDoc":
                 var d = await S<Erp.Inventory.Application.StockDocService>().GetAsync(id, ct);
                 return (Erp.Inventory.Application.InventoryPermissions.Prefix(d.Type), null);
+            case "StockCount":
+                var count = await S<Erp.Inventory.Application.StockCountService>().GetAsync(id, ct);
+                return ("inv.count", count.Status == Erp.Inventory.Domain.StockCountStatus.Closed ? ("پیوست انبارگردانی بسته‌شده حذف نمی‌شود.", false) : null);
             case "Bom": await S<Erp.Production.Application.BomService>().GetAsync((int)id, ct); return ("prd.bom", null);
             case "ProductionReport": await S<Erp.Production.Application.ProductionReportService>().GetAsync(id, ct); return ("prd.report", null);
             case "Employee": await S<Erp.Personnel.Application.EmployeeService>().GetAsync((int)id, ct); return ("hr.employee", null);

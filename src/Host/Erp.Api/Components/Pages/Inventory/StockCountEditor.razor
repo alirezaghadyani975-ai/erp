@@ -1,0 +1,405 @@
+@page "/inventory/counts/new"
+@page "/inventory/counts/{Id:long}"
+@using Erp.Inventory.Domain
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="@Heading" />
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
+<FormToolbar Title="@Heading" Permission="inv.count" AuditEntity="StockCount" AuditId="Id" IsNew="Id is null" Editing="_editing" Busy="_busy" Version="_version"
+             CanEdit="!Closed" CanDelete="!Closed" OnNew="@(() => Tabs.Go("/inventory/counts/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+    <Chips>
+        @if (Id is not null) { <MudChip T="string" Size="Size.Small" Color="@(Closed ? Color.Success : Color.Warning)">@Titles.Of(_status)</MudChip> }
+        @foreach (var d in _docs)
+        {
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Tabs.Go($"/inventory/{(d.Type.IsReceipt() ? "receipts" : "issues")}/{d.Id}"))">
+                @(d.Type == StockDocType.CountSurplus ? "رسید اضافی" : "حواله کسری") @Format.No(d.DocNo)
+            </MudChip>
+        }
+    </Chips>
+    <Extra>
+        @if (Id is not null && !_editing)
+        {
+            <IfAllowed Permission="@InventoryPermissions.CountClose">
+                @if (Closed)
+                {
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.LockOpen" Disabled="_busy" OnClick="ReopenAsync">باز کردن دوباره</MudButton>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.TaskAlt" Disabled="_busy" OnClick="CloseAsync">بستن و ثبت اختلاف</MudButton>
+                }
+            </IfAllowed>
+        }
+    </Extra>
+</FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Locked="Closed" Restored="RestoredAsync"
+           Fields="@([nameof(_version), nameof(_date), nameof(_warehouseId), nameof(_description), nameof(_lines)])" />
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+
+<div class="@(_editing ? null : "view-mode")">
+<MudPaper Class="pa-4 mb-3" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="6" md="3">
+            <MudSelect T="int?" Value="_warehouseId" ValueChanged="WarehouseChanged" Label="انبار" Required="true" RequiredError="انبار را انتخاب کنید." Disabled="!_editing"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var w in _warehouses) { <MudSelectItem T="int?" Value="w.Id">@w.Title</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" md="3"><PersianDateField Value="@_date" ValueChanged="DateChanged" Label="تاریخ شمارش (موجودی پایان روز)" Required="true" Disabled="!_editing" /></MudItem>
+        <MudItem xs="12" md="6"><MudTextField @bind-Value="_description" Label="شرح" MaxLength="500" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_editing)
+{
+    <MudPaper Class="pa-3 mb-3" Elevation="1" data-no-draft>
+        <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+            <MudSelect T="int?" @bind-Value="_groupId" Label="گروه کالا (خالی = همه)" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:240px">
+                @foreach (var g in _groups) { <MudSelectItem T="int?" Value="g.Id">@g.Title</MudSelectItem> }
+            </MudSelect>
+            <MudCheckBox T="bool" @bind-Value="_withStockOnly" Label="فقط دارای موجودی" Dense="true" />
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.PlaylistAdd" Disabled="_warehouseId is null || _date is null || _busy" OnClick="AddCandidatesAsync">افزودن کالاهای انبار</MudButton>
+            <div style="min-width:280px; flex:1; max-width:420px">
+                <ItemPicker Value="null" ValueChanged="AddItem" Items="_items" Filter="@(i => i.Kind == ItemKind.Goods)" Placeholder="افزودن یک کالا: کد، نام یا بارکد" />
+            </div>
+        </MudStack>
+    </MudPaper>
+}
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-2" data-no-draft>
+        <MudText Typo="Typo.subtitle1"><b>@_lines.Count.ToString("#,0") کالا، @_lines.Count(l => l.Final is not null).ToString("#,0") شمرده‌شده</b></MudText>
+        <MudToggleGroup T="string" Value="_show" ValueChanged="v => { _show = v; Filter(); }" Color="Color.Primary" Size="Size.Small" CheckMark="false">
+            <MudToggleItem Value="@("all")">همه</MudToggleItem>
+            <MudToggleItem Value="@("open")">شمرده‌نشده</MudToggleItem>
+            <MudToggleItem Value="@("recount")">شمارش سوم لازم (@_lines.Count(l => l.NeedsRecount))</MudToggleItem>
+            @if (!_blind) { <MudToggleItem Value="@("diff")">اختلاف‌دار (@_lines.Count(l => l.Difference is not null and not 0))</MudToggleItem> }
+        </MudToggleGroup>
+        <MudTextField T="string" Value="_term" ValueChanged="v => { _term = v; Filter(); }" Immediate="true" Placeholder="جستجو در کالاها" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:220px" />
+        <MudSpacer />
+        @if (!Closed) { <MudCheckBox T="bool" Value="_blind" ValueChanged="BlindChanged" Label="پنهان کردن موجودی سیستم" Dense="true" /> }
+        <ExcelButton Build="BuildExcel" Disabled="_lines.Count == 0" />
+    </MudStack>
+    @if (_lines.Count == 0)
+    {
+        <MudText Color="Color.Secondary" Class="pa-4">انبار و تاریخ را انتخاب کنید و «افزودن کالاهای انبار» را بزنید.</MudText>
+    }
+    else
+    {
+        <table class="voucher-grid">
+            <thead>
+                <tr>
+                    <th style="width:44px">#</th><th style="width:80px">کد</th><th style="min-width:190px">کالا</th><th style="width:70px">واحد</th>
+                    @if (!_blind) { <th class="num" style="width:95px">موجودی سیستم</th> }
+                    <th style="width:105px">شمارش اول</th><th style="width:105px">شمارش دوم</th><th style="width:105px">شمارش سوم</th>
+                    @if (!_blind) { <th class="num" style="width:95px">اختلاف</th> }
+                    @if (Closed) { <th class="num" style="width:140px">مبلغ اختلاف</th> }
+                    else if (!_blind) { <th style="width:140px">فی اضافی</th> }
+                    <th style="width:130px">توضیح</th><th style="width:40px"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var line in _page.Of(_shown))
+                {
+                    <tr @key="line">
+                        <td class="code">@line.No</td><td class="code">@line.Code</td><td>@line.Title</td><td>@line.Unit</td>
+                        @if (!_blind) { <td class="num">@Q(line.Book)</td> }
+                        <td><MudNumericField T="decimal?" @bind-Value="line.Count1" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="@($"شمارش اول {line.Title}")" /></td>
+                        <td><MudNumericField T="decimal?" @bind-Value="line.Count2" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Disabled="!_editing || line.Count1 is null" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="@($"شمارش دوم {line.Title}")" /></td>
+                        <td><MudNumericField T="decimal?" @bind-Value="line.Count3" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Disabled="!_editing || line.Count2 is null" Error="line.NeedsRecount" ErrorText="لازم است" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="@($"شمارش سوم {line.Title}")" /></td>
+                        @if (!_blind)
+                        {
+                            <td class="num">@if (line.Difference is { } d and not 0) { <b dir="ltr" class="@(d < 0 ? "count-short" : "count-over")">@(d > 0 ? "+" : "")@Q(d)</b> } else if (line.Difference == 0) { <span>۰</span> }</td>
+                        }
+                        @if (Closed) { <td class="num">@(line.Amount is { } a ? Format.Amount(a) : line.Difference is not null and not 0 ? "محاسبه‌نشده" : "")</td> }
+                        else if (!_blind)
+                        {
+                            <td>
+                                @if (line.Difference > 0 && line.Book == 0 || line.SurplusPrice is not null)
+                                {
+                                    <MudNumericField T="decimal?" @bind-Value="line.SurplusPrice" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Disabled="!_editing" Placeholder="بی‌میانگین" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="@($"فی اضافی {line.Title}")" />
+                                }
+                            </td>
+                        }
+                        <td><MudTextField T="string" @bind-Value="line.Note" MaxLength="200" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="@($"توضیح {line.Title}")" /></td>
+                        <td>@if (_editing) { <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => Remove(line)" aria-label="حذف ردیف" /> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (_shown.Count == 0) { <MudText Color="Color.Secondary" Class="pa-4">کالایی با این فیلتر نیست.</MudText> }
+        <PageBar State="_page" Changed="StateHasChanged" />
+    }
+    @if (_editing) { <div class="mt-2"><PasteLines TLine="Line" Columns="PasteColumns" Parse="ParseLineAsync" OnAdd="AddPasted" /></div> }
+    @if (Closed && _lines.Any(l => l.Amount is not null))
+    {
+        <TotalsBar Items="@([("کسری", -_lines.Where(l => l.Amount < 0).Sum(l => l.Amount!.Value)), ("اضافی", _lines.Where(l => l.Amount > 0).Sum(l => l.Amount!.Value))])"
+                   Total="_lines.Sum(l => l.Amount ?? 0)" TotalLabel="خالص (منفی = کسری)" />
+    }
+</MudPaper>
+</div>
+
+@code {
+    public sealed class Line
+    {
+        public int ItemId { get; set; }
+        public int No { get; set; }
+        public string Code { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Unit { get; set; } = "";
+        public decimal? Count1 { get; set; }
+        public decimal? Count2 { get; set; }
+        public decimal? Count3 { get; set; }
+        public decimal? SurplusPrice { get; set; }
+        public string? Note { get; set; }
+        public decimal Book { get; set; }
+        public decimal? Amount { get; set; }
+
+        public decimal? Final => StockCountLine.FinalOf(Count1, Count2, Count3);
+        public bool NeedsRecount => StockCountLine.NeedsRecountOf(Count1, Count2, Count3);
+        public decimal? Difference => Final - Book;
+    }
+
+    [Parameter] public long? Id { get; set; }
+
+    private bool Closed => _status == StockCountStatus.Closed;
+    private string Heading => Id is null ? "انبارگردانی جدید" : $"انبارگردانی {Format.No(_docNo)}";
+
+    private List<WarehouseDto> _warehouses = [];
+    private List<ItemGroupDto> _groups = [];
+    private List<ItemDto> _items = [];
+    private List<Line> _lines = [];
+    /// <summary>ردیف‌های فیلترشده؛ فقط با Filter عوض می‌شود تا ردیف هنگام تایپ از زیر دست کاربر نرود.</summary>
+    private List<Line> _shown = [];
+    private readonly PageSlice _page = new(50);
+    private List<StockCountDocDto> _docs = [];
+    private string? _date = Format.Today(), _description, _error, _term, _show = "all";
+    private int? _warehouseId, _groupId;
+    private int _docNo;
+    private StockCountStatus _status = StockCountStatus.Counting;
+    private bool _loading = true, _busy, _editing, _blind, _withStockOnly;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+    private (bool Done, long? Id) _loadedFor;
+
+    private static string Q(decimal v) => v.ToString("#,0.######");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == (true, Id)) return; // فقط تب عوض شده است
+        _loadedFor = (true, Id);
+        _loading = true;
+        _warehouses = (await Backend.Run<WarehouseService, List<WarehouseDto>>(s => s.GetAllAsync(Id is not null, default))).Value ?? [];
+        _groups = ((await Backend.Run<ItemGroupService, List<ItemGroupDto>>(s => s.GetAllAsync(false, default))).Value ?? []).Where(g => g.Kind == ItemKind.Goods).ToList();
+        _items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, false, default))).Value ?? [];
+        if (Id is long id) await LoadAsync(id); else ResetNew();
+        _editing = Id is null;
+        _loading = false;
+    }
+
+    private void ResetNew()
+    {
+        (_status, _docs, _lines, _version, _description, _date) = (StockCountStatus.Counting, [], [], null, null, Format.Today());
+        _warehouseId = _warehouses.Count == 1 ? _warehouses[0].Id : null;
+        Filter();
+    }
+
+    private async Task LoadAsync(long id)
+    {
+        _version = await Backend.VersionAsync("StockCount", id);
+        var r = await Backend.Run<StockCountService, StockCountDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var x = r.Value!;
+        (_docNo, _date, _warehouseId, _status, _description, _docs) = (x.DocNo, x.Date, x.WarehouseId, x.Status, x.Description, x.Docs);
+        _lines = x.Lines.Select(Model).ToList();
+        if (Closed) _blind = false;
+        Filter();
+    }
+
+    private static Line Model(StockCountLineDto l) => new()
+    {
+        ItemId = l.ItemId, Code = l.ItemCode, Title = l.ItemTitle, Unit = l.UnitTitle, Count1 = l.Count1, Count2 = l.Count2, Count3 = l.Count3,
+        SurplusPrice = l.SurplusPrice, Note = l.Note, Book = l.Book, Amount = l.Amount
+    };
+
+    /// <summary>پیش‌نویس موجودی کهنه دارد؛ دوباره خوانده می‌شود.</summary>
+    private async Task RestoredAsync()
+    {
+        _editing = true;
+        await RefreshBookAsync();
+        Filter();
+    }
+
+    private void Filter()
+    {
+        var no = 0;
+        foreach (var l in _lines) l.No = ++no;
+        var term = PersianText.NormalizeOrNull(_term);
+        _shown = _lines.Where(l => _show switch
+            {
+                "open" => l.Count1 is null,
+                "recount" => l.NeedsRecount,
+                "diff" => l.Difference is not null and not 0,
+                _ => true
+            })
+            .Where(l => term is null || l.Title.Contains(term) || l.Code.StartsWith(term)).ToList();
+    }
+
+    private async Task<Dictionary<int, StockCountLineDto>?> BooksAsync(int? group, bool withStockOnly)
+    {
+        if (_warehouseId is not int warehouse || _date is not { } date) return null;
+        var r = await Backend.Run<StockCountService, List<StockCountLineDto>>(s => s.CandidatesAsync(warehouse, date, group, withStockOnly, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return null; }
+        return r.Value!.ToDictionary(l => l.ItemId);
+    }
+
+    private async Task RefreshBookAsync()
+    {
+        if (_lines.Count == 0 || await BooksAsync(null, false) is not { } book) return;
+        foreach (var l in _lines) l.Book = book.GetValueOrDefault(l.ItemId)?.Book ?? 0;
+    }
+
+    private async Task WarehouseChanged(int? id) { _warehouseId = id; await RefreshBookAsync(); Filter(); }
+
+    private async Task DateChanged(string? date) { _date = date; await RefreshBookAsync(); Filter(); }
+
+    private async Task AddCandidatesAsync()
+    {
+        _busy = true;
+        var found = await BooksAsync(_groupId, _withStockOnly);
+        _busy = false;
+        if (found is null) return;
+        var have = _lines.Select(l => l.ItemId).ToHashSet();
+        var added = found.Values.Where(l => !have.Contains(l.ItemId)).Select(Model).ToList();
+        _lines.AddRange(added);
+        Filter();
+        Snackbar.Add(added.Count > 0 ? $"{added.Count:#,0} کالا اضافه شد." : found.Count == 0 ? "کالایی با این شرایط در این انبار نیست." : "همه این کالاها در فهرست هستند.", Severity.Info);
+    }
+
+    private async Task AddItem(ItemDto? item)
+    {
+        if (item is null) return;
+        if (_lines.Any(l => l.ItemId == item.Id)) { Snackbar.Add($"«{item.Title}» در فهرست هست.", Severity.Warning); return; }
+        var book = (await BooksAsync(null, false))?.GetValueOrDefault(item.Id)?.Book ?? 0;
+        _lines.Add(new Line { ItemId = item.Id, Code = item.Code, Title = item.Title, Unit = item.UnitTitle, Book = book });
+        Filter();
+    }
+
+    private void BlindChanged(bool blind)
+    {
+        _blind = blind;
+        if (blind && _show == "diff") _show = "all";
+        Filter();
+    }
+
+    private void Remove(Line line) { _lines.Remove(line); Filter(); }
+
+    private static readonly PasteColumn[] PasteColumns = [new("کالا", "کد کالا", "نام کالا", "بارکد", "کد"), new("شمارش اول", "مقدار", "شمارش", "تعداد"), new("شمارش دوم"), new("شمارش سوم"), new("توضیح", "شرح")];
+
+    private Task<Line> ParseLineAsync(ExcelRow row)
+    {
+        var item = PasteLookup.Item(_items.Where(i => i.Kind == ItemKind.Goods), row.Text("کالا"));
+        decimal? Count(string header) => row.Number(header) is { } v ? v >= 0 ? v : throw new FormatException($"{header} نمی‌تواند منفی باشد.") : null;
+        return Task.FromResult(new Line
+        {
+            ItemId = item.Id, Code = item.Code, Title = item.Title, Unit = item.UnitTitle, Count1 = Count("شمارش اول"), Count2 = Count("شمارش دوم"), Count3 = Count("شمارش سوم"), Note = row.Text("توضیح")
+        });
+    }
+
+    /// <summary>شمارش چسبانده‌شده روی ردیف همان کالا می‌نشیند؛ ستون خالی مقدار قبلی را پاک نمی‌کند.</summary>
+    private async Task AddPasted(List<Line> pasted)
+    {
+        var byItem = _lines.ToDictionary(l => l.ItemId);
+        foreach (var p in pasted)
+        {
+            if (!byItem.TryGetValue(p.ItemId, out var line)) { _lines.Add(p); byItem[p.ItemId] = p; continue; }
+            (line.Count1, line.Count2, line.Count3, line.Note) = (p.Count1 ?? line.Count1, p.Count2 ?? line.Count2, p.Count3 ?? line.Count3, p.Note ?? line.Note);
+        }
+        await RefreshBookAsync();
+        Filter();
+    }
+
+    private async Task CancelAsync()
+    {
+        _error = null;
+        if (Id is not long id) { ResetNew(); return; }
+        await LoadAsync(id);
+        _editing = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        if (_warehouseId is not int warehouse) { _error = "انبار را انتخاب کنید."; return; }
+        if (_date is null) { _error = "تاریخ شمارش الزامی است."; return; }
+        var request = new SaveStockCountRequest(_date, warehouse, _description,
+            _lines.Select(l => new StockCountLineRequest(l.ItemId, l.Count1, l.Count2, l.Count3, l.SurplusPrice, l.Note)).ToList());
+        _busy = true;
+        var r = await Backend.Run<StockCountService, long>(s => s.SaveAsync(Id, request, default), _version);
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("انبارگردانی ذخیره شد.", Severity.Success);
+        if (Id is long id) { await LoadAsync(id); _editing = false; }
+        else Tabs.Go($"/inventory/counts/{r.Value}");
+    }
+
+    private async Task CloseAsync()
+    {
+        _error = null;
+        var id = Id!.Value;
+        _busy = true;
+        var r = await Backend.Run<StockCountService, StockCountResultDto>(s => s.CloseAsync(id, default), _version);
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        var x = r.Value!;
+        Snackbar.Add(x is { Surplus: 0, Shortage: 0 } ? "انبارگردانی بسته شد؛ اختلافی نبود." : $"انبارگردانی بسته شد: {x.Surplus:#,0} کالا اضافی و {x.Shortage:#,0} کالا کسری.", Severity.Success);
+        await LoadAsync(id);
+    }
+
+    private async Task ReopenAsync()
+    {
+        if (!await Dialogs.AskAsync("باز کردن دوباره", "رسید اضافی و حواله کسری این انبارگردانی حذف می‌شود و موجودی به پیش از بستن برمی‌گردد. شمارش‌ها می‌مانند.", "باز کن")) return;
+        _error = null;
+        var id = Id!.Value;
+        _busy = true;
+        var r = await Backend.Run<StockCountService>(s => s.ReopenAsync(id, default), _version);
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        await LoadAsync(id);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Id is not long id || !await Dialogs.DeleteAsync(Heading)) return;
+        var r = await Backend.Run<StockCountService>(s => s.DeleteAsync(id, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("انبارگردانی حذف شد.", Severity.Success);
+        Tabs.CloseCurrentAndGo("/inventory/counts");
+    }
+
+    private ExcelFile BuildExcel()
+    {
+        List<ExcelColumn<Line>> columns =
+        [
+            new("کد کالا", l => l.Code, ExcelKind.Code), new("کالا", l => l.Title), new("واحد", l => l.Unit),
+            new("شمارش اول", l => l.Count1, ExcelKind.Number), new("شمارش دوم", l => l.Count2, ExcelKind.Number), new("شمارش سوم", l => l.Count3, ExcelKind.Number),
+        ];
+        if (!_blind) columns.AddRange([new("موجودی سیستم", l => l.Book, ExcelKind.Number), new("اختلاف", l => l.Difference, ExcelKind.Number)]);
+        if (Closed) columns.Add(new("مبلغ اختلاف", l => l.Amount, ExcelKind.Amount));
+        columns.Add(new("توضیح", l => l.Note));
+        return ExcelExport.Build(Heading, [$"انبار {_warehouses.FirstOrDefault(w => w.Id == _warehouseId)?.Title}، پایان روز {_date}"], columns, _lines);
+    }
+}

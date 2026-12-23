@@ -147,7 +147,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
     {
         access.Demand(request.Type.IsReceipt() ? InventoryPermissions.ReceiptCreate : InventoryPermissions.IssueCreate);
         if (request.Type.IsSourced())
-            throw new DomainException($"«{request.Type.Title()}» فقط از {(request.Type.IsTransfer() ? "فرم انتقال بین انبارها" : "گزارش تولید")} ساخته می‌شود.");
+            throw new DomainException($"«{request.Type.Title()}» فقط از {(request.Type.IsTransfer() ? "فرم انتقال بین انبارها" : request.Type.IsCount() ? "بستن انبارگردانی" : "گزارش تولید")} ساخته می‌شود.");
         access.DemandScope(ScopeKind.Warehouse, request.WarehouseId);
         return await CreateCoreAsync(request, null, ct);
     }
@@ -161,6 +161,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
         var doc = new StockDoc(request.Type, docNo, user.UserId, clock.GetUtcNow().UtcDateTime);
         await ApplyAsync(doc, request, ct);
         if (source is { } s) doc.SetSource(s.Module, s.Id);
+        await EnsureNotCountedAsync(doc, doc.Lines.Select(l => l.ItemId), ct);
         await EnsureStockAsync(doc, [], ct);
         db.Add(doc);
         await db.SaveChangesAsync(ct);
@@ -186,11 +187,13 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
         await EnsurePeriodOpenAsync(doc.DocDate, $"{doc.DocType.Title()} {doc.DocNo:000000} اصلاح نمی‌شود", ct);
         await EnsureUnlockedAsync(doc, "اصلاح", ct);
 
+        await EnsureNotCountedAsync(doc, doc.Lines.Select(l => l.ItemId), ct);
         var before = doc.Lines.Select(l => (l.ItemId, doc.WarehouseId)).ToList();
         var previousItems = doc.Lines.Select(l => l.ItemId).ToHashSet();
         doc.ClearLines();
         await db.SaveChangesAsync(ct); // ردیف‌های قبلی پیش از درج ردیف‌های تازه حذف شوند
         await ApplyAsync(doc, request, ct, previousItems);
+        await EnsureNotCountedAsync(doc, doc.Lines.Select(l => l.ItemId), ct);
         await EnsureStockAsync(doc, before, ct);
         doc.Touch(clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);
@@ -211,6 +214,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
         }
         await EnsurePeriodOpenAsync(doc.DocDate, $"{doc.DocType.Title()} {doc.DocNo:000000} حذف نمی‌شود", ct);
         await EnsureUnlockedAsync(doc, "حذف", ct);
+        await EnsureNotCountedAsync(doc, doc.Lines.Select(l => l.ItemId), ct);
         if (doc.IsReceipt)
             await EnsureBalancesAsync(doc.Id, doc.Lines.Select(l => (l.ItemId, doc.WarehouseId)), [], ct);
         db.Remove(doc);
@@ -286,6 +290,23 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
         if (year.Status != open) throw new DomainException($"سال مالی {PersianDate.PersianYear(date)} باز نیست{suffix}.");
         var period = await db.FiscalPeriods.FirstOrDefaultAsync(p => p.FiscalYearId == year.Id && p.StartDate <= date && p.EndDate >= date, ct);
         if (period is not null && period.Status != open) throw new DomainException($"دوره «{period.Title}» باز نیست{suffix}.");
+    }
+
+    /// <summary>
+    /// کالایی که در انبارگردانی بسته‌شده شمرده شده: سند تا تاریخ شمارش موجودی شمرده‌شده را به هم می‌زند
+    /// (پشتیبان: تریگر trg_StockDocLines_Counted). سند همان انبارگردانی آزاد است.
+    /// </summary>
+    private async Task EnsureNotCountedAsync(StockDoc doc, IEnumerable<int> itemIds, CancellationToken ct)
+    {
+        var own = doc.SourceModule == StockCount.Module ? doc.SourceId : null;
+        var ids = itemIds.Distinct().ToList();
+        var count = await db.StockCounts.Where(c => c.Status == StockCountStatus.Closed && c.WarehouseId == doc.WarehouseId && c.DocDate >= doc.DocDate && c.Id != own)
+            .SelectMany(c => c.Lines.Where(l => l.BookQuantity != null && ids.Contains(l.ItemId)).Select(l => new { c.DocNo, c.DocDate, l.ItemId }))
+            .OrderBy(x => x.DocDate).FirstOrDefaultAsync(ct);
+        if (count is null) return;
+        var item = await db.Items.Where(i => i.Id == count.ItemId).Select(i => i.Title).FirstAsync(ct);
+        throw new DomainException($"«{item}» در انبارگردانی {count.DocNo:000000} ({PersianDate.ToPersian(count.DocDate)}) شمرده شده است و سند انبارش تا آن تاریخ تغییر نمی‌کند؛ " +
+                                  "اول آن انبارگردانی را «باز کردن دوباره» کنید.");
     }
 
     /// <summary>موجودی اول دوره: روز اول یک سال مالی، یکی برای هر انبار و قبل از همه سندهای آن انبار.</summary>
@@ -483,7 +504,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
     private static void EnsureNotSourced(StockDoc doc)
     {
         if (doc.SourceModule is not null)
-            throw new DomainException($"«{doc.DocType.Title()}» {doc.DocNo:000000} از {(doc.SourceModule == StockTransferService.Module ? "انتقال بین انبارها" : "گزارش تولید")} ساخته شده است؛ از همان فرم اصلاح یا حذف کنید.");
+            throw new DomainException($"«{doc.DocType.Title()}» {doc.DocNo:000000} از {StockDocTypes.SourceForm(doc.SourceModule)} ساخته شده است؛ از همان فرم اصلاح یا حذف کنید.");
     }
 }
 
@@ -553,6 +574,7 @@ public class StockReportService(IInventoryDbContext db, IAccessControl access)
         {
             StockDocType.Opening or StockDocType.PurchaseReceipt => 0,
             StockDocType.SalesReturnReceipt => 2,
+            StockDocType.CountSurplus or StockDocType.CountShortage => 3,
             _ => 1
         };
         var before = lines.Where(l => from is not null && l.DocDate < from).ToList();

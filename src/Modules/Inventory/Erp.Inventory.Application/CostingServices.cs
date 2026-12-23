@@ -15,7 +15,7 @@ namespace Erp.Inventory.Application;
 /// <para>ترتیب در هر روز: رسید خرید و اول دوره، بعد حواله‌ها، بعد رسید برگشت از فروش (که بهایش از حواله مبدأ می‌آید).</para>
 /// <para>بها: اول دوره = فی واردشده؛ رسید خرید = مبلغ ردیف فاکتور خرید (بدون فاکتور: صفر و در گزارش اطلاعات ناقص)؛
 /// حواله فروش و مصرف = میانگین لحظه؛ برگشت‌ها = بهای ردیف مبدأ. حواله‌ای که آخرین مقدار را می‌برد باقی مبلغ را می‌گیرد.</para>
-/// <para>سند ماه: فروش (بدهکار بهای تمام‌شده گروه، بستانکار موجودی)، مصرف (بدهکار هزینه عامل/مرکز)، برگشت از فروش (برعکس فروش).
+/// <para>سند ماه: فروش (بدهکار بهای تمام‌شده گروه، بستانکار موجودی)، مصرف (بدهکار هزینه عامل/مرکز)، برگشت از فروش (برعکس فروش)، کسری و اضافی انبارگردانی.
 /// رسید خرید و حواله برگشت از خرید را فاکتورها ثبت کرده‌اند و اول دوره سند افتتاحیه دارد.</para>
 /// <para>ماه بسته (سند دائم) دوباره محاسبه نمی‌شود: اختلاف فاکتور خریدی که بعدش رسیده، در اولین ماه باز روی موجودی مانده و
 /// (سهم کالای خارج‌شده) بهای تمام‌شده می‌نشیند (inv.CostAdjustments).</para>
@@ -199,6 +199,10 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
                     StockDocType.PurchaseReceipt => Missing(l, "فاکتور خرید ندارد؛ بها صفر حساب شد."),
                     StockDocType.TransferReceipt => TransferValue(l),
                     StockDocType.ProductionReceipt => ProductionValue(l),
+                    // اضافی انبارگردانی: فی واردشده، وگرنه میانگین همان لحظه انبار
+                    StockDocType.CountSurplus => l.EnteredPrice is { } price ? TradeMath.Rial(price * l.Quantity)
+                        : b.Qty > 0 ? TradeMath.Rial(b.Amount * l.Quantity / b.Qty)
+                        : Missing(l, "اضافی انبارگردانی کالایی که در این انبار موجودی و میانگین ندارد؛ بها صفر حساب شد (در انبارگردانی فی بدهید)."),
                     _ => TradeMath.Rial(SourceUnit(l) * l.Quantity) // برگشت از فروش
                 };
                 el = l.Type switch
@@ -206,6 +210,8 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
                     StockDocType.ProductionReceipt => (productionValues[l.Id].Labor, productionValues[l.Id].Overhead),
                     StockDocType.TransferReceipt => SourceElements(TransferIssueLine(l), value),
                     StockDocType.SalesReturnReceipt => SourceElements(l.SourceLineId, value),
+                    StockDocType.CountSurplus when l.EnteredPrice is null && b.Qty > 0 =>
+                        (Math.Round(b.Labor * l.Quantity / b.Qty, 4), Math.Round(b.Overhead * l.Quantity / b.Qty, 4)),
                     _ => (0, 0)
                 };
                 if (l.Type == StockDocType.Opening && value == 0) Warn(l, "فی موجودی اول دوره صفر است.");
@@ -347,7 +353,7 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
 
     /// <summary>
     /// ترتیب داخل یک روز: رسیدهای مستقل، حواله انتقال (میانگین مبدأ)، رسید انتقال (همان بها، پیش از خروج‌های مقصد)،
-    /// تولید (هر گزارش: حواله‌های مصرف، بعد رسید محصول)، بقیه حواله‌ها، برگشت از فروش.
+    /// تولید (هر گزارش: حواله‌های مصرف، بعد رسید محصول)، بقیه حواله‌ها، برگشت از فروش، اختلاف انبارگردانی (موجودی پایان روز).
     /// </summary>
     private static int Phase(StockDocType type) => type switch
     {
@@ -356,6 +362,7 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
         StockDocType.TransferReceipt => 2,
         StockDocType.ProductionIssue or StockDocType.ProductionReceipt => 3,
         StockDocType.SalesReturnReceipt => 5,
+        StockDocType.CountSurplus or StockDocType.CountShortage => 6,
         _ => 4
     };
 
@@ -408,6 +415,14 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
                 case StockDocType.ProductionReceipt:
                     Add("production_in", inventory, null, null, amount);
                     break;
+                case StockDocType.CountShortage:
+                    Add("count_shortage", null, null, null, amount);
+                    Add("count_out", inventory, null, null, amount);
+                    break;
+                case StockDocType.CountSurplus:
+                    Add("count_in", inventory, null, null, amount);
+                    Add("count_surplus", null, null, null, amount);
+                    break;
                 case StockDocType.SalesReturnReceipt:
                     Add("inventory_in", inventory, null, null, amount);
                     Add("cogs_return", a.CostAccountId ?? throw new DomainException($"گروه کالای «{a.Title}» معین بهای تمام‌شده ندارد."), null, null, amount);
@@ -447,6 +462,8 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
                     "material_absorbed" => "بازیافت هزینه مواد",
                     "labor_absorbed" => "بازیافت هزینه دستمزد",
                     "overhead_absorbed" => "بازیافت هزینه سربار",
+                    "count_shortage" or "count_out" => "کسری انبارگردانی",
+                    "count_surplus" or "count_in" => "اضافی انبارگردانی",
                     _ => "خروج کالا از انبار"
                 }) + $" ماه {period.Title}",
                 AccountId: s.Key.Account))
