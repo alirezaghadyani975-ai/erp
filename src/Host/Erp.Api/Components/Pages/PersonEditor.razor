@@ -14,9 +14,9 @@
     return;
 }
 
-<FormWithList Title="اشخاص" Load="LoadSideAsync" NewUrl="/persons/new" CurrentUrl="@SelfUrl" Version="_listVersion">
+<FormWithList Title="اشخاص" Find="LoadSideAsync" NewUrl="/persons/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@(IsNew ? "شخص جدید" : _model.DisplayName)" Permission="base.person" AuditEntity="Person" AuditId="Id" IsNew="IsNew" Editing="_editing" Busy="_saving"
-             OnNew="@(() => Tabs.Go("/persons/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go("/persons/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @foreach (var l in _model.Links)
         {
@@ -31,7 +31,7 @@
     </Chips>
 </FormToolbar>
 <FormDraft Owner="this" Title="@(IsNew ? "شخص جدید" : _model.DisplayName)" Restored="() => _editing = true"
-           Fields="@([nameof(_model)])" />
+           Fields="@([nameof(_version), nameof(_model)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm @ref="_form" Spacing="0" ReadOnly="!_editing">
@@ -280,9 +280,9 @@
     private string? SelfUrl => Id is int id ? $"/persons/{id}" : null;
     private int _listVersion;
 
-    private async Task<List<SideItem>> LoadSideAsync()
+    private async Task<List<SideItem>> LoadSideAsync(string? term)
     {
-        var r = await Backend.Run<PersonService, List<PersonListItemDto>>(s => s.SearchAsync(null, null, null, true, default));
+        var r = await Backend.Run<PersonService, List<PersonListItemDto>>(s => s.SearchAsync(term, null, null, true, default));
         return (r.Value ?? []).Select(p => new SideItem($"/persons/{p.Id}", p.DisplayName,
             string.Join("، ", p.Roles), p.DetailCode, p.IsActive ? null : "غیرفعال")).ToList();
     }
@@ -294,6 +294,8 @@
     private PersonDetailsDto _model = new();
     private List<PersonRoleTypeDto> _roles = [];
     private MudForm _form = null!;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _loading = true;
     private bool _saving;
     private bool _editing;
@@ -310,6 +312,7 @@
 
         if (Id is int id)
         {
+            _version = await Backend.VersionAsync("Person", id);
             var r = await Backend.Run<PersonService, PersonDetailsDto>(s => s.GetAsync(id, default));
             if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); Tabs.CloseCurrentAndGo("/persons"); return; }
             _model = r.Value!;
@@ -398,7 +401,7 @@
             }
             else
             {
-                var r = await Backend.Run<PersonService>(s => s.UpdateAsync(Id!.Value, _model, default));
+                var r = await Backend.Run<PersonService>(s => s.UpdateAsync(Id!.Value, _model, default), _version);
                 if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
                 Snackbar.Add("تغییرات ذخیره شد.", Severity.Success);
                 _listVersion++;
@@ -416,7 +419,7 @@
         if (!await Dialogs.DeleteAsync($"«{_model.DisplayName}»",
                 "تفصیلی‌های بدون گردش و مدارک او هم حذف می‌شوند. اگر در سند استفاده شده، فقط غیرفعال‌کردن ممکن است."))
             return;
-        var r = await Backend.Run<PersonService>(s => s.DeleteAsync(Id!.Value, default));
+        var r = await Backend.Run<PersonService>(s => s.DeleteAsync(Id!.Value, default), _version);
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
         Snackbar.Add("شخص حذف شد.", Severity.Success);
         Tabs.CloseCurrentAndGo("/persons");

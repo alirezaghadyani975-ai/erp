@@ -1,5 +1,6 @@
 using Erp.Inventory.Contracts;
 using Erp.Inventory.Domain;
+using Erp.SharedKernel.Abstractions;
 using Erp.SharedKernel.Domain;
 using Erp.SharedKernel.Security;
 using Erp.SharedKernel.Text;
@@ -100,8 +101,11 @@ public class ItemGroupService(IInventoryDbContext db, IAccessControl access)
 }
 
 /// <summary>کالا و خدمات.</summary>
-public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProvider clock)
+public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProvider clock, IUnitOfWork uow)
 {
+    /// <summary>حداکثر کالا در فهرست بدون جستجو؛ صفحه باید بگوید که فهرست کامل نیست.</summary>
+    public const int MaxListed = 5000;
+
     /// <summary>جستجو (آزاد؛ فرم‌های خرید و فروش لازمش دارند): کد، عنوان، بارکد یا شناسه مودیان.</summary>
     public async Task<List<ItemDto>> SearchAsync(string? term, int? groupId, ItemKind? kind, bool includeInactive, CancellationToken ct)
     {
@@ -112,7 +116,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         term = PersianText.NormalizeOrNull(term);
         if (term is not null)
             query = query.Where(i => i.Title.Contains(term) || i.Code.StartsWith(term) || i.Barcode == term || i.TaxItemId == term);
-        var items = await query.OrderBy(i => i.Code).Take(term is null ? 5000 : 100).ToListAsync(ct);
+        var items = await query.OrderBy(i => i.Code).Take(term is null ? MaxListed : 100).ToListAsync(ct);
         return await ToDtosAsync(items, ct);
     }
 
@@ -138,6 +142,8 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         access.Demand(InventoryPermissions.ItemCreate);
         var group = await GroupAsync(request.GroupId, null, ct);
         await EnsureUnitAsync(request.UnitId, null, ct);
+        await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("code:Item", ct);
         var code = string.IsNullOrWhiteSpace(request.Code) ? await NextCodeAsync(ct) : request.Code;
         if (group.Kind == ItemKind.Goods) await EnsureCategoryAsync(request.CategoryId, null, ct);
         var item = new Item(code, request.Title, group, request.UnitId, request.TaxItemId, request.VatExempt, request.Barcode,
@@ -146,6 +152,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         await EnsureUniqueAsync(item, ct);
         db.Add(item);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return item.Id;
     }
 

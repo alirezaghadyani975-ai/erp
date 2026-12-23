@@ -76,6 +76,15 @@ public class ClosingTests(SqlFixture db)
         Assert.Equal(ClosingStage.Pending, closed.Stage);
         Assert.Equal("1413", closed.NextYearTitle);
         Assert.Equal([VoucherType.ClosingTemporary, VoucherType.Closing, VoucherType.Opening], closed.Vouchers.Select(v => v.Type));
+
+        // تحلیل سنی سال تازه: اقلام باز با تاریخ واقعی سال قبل، نه یک قلم به تاریخ افتتاحیه
+        var nextYear = (await db.Run<FiscalYearService, List<FiscalYearDto>>(s => s.GetAllAsync(default))).Single(y => y.Title == "1413").Id;
+        var aging = await db.Run<AccountAnalysisService, Erp.SharedKernel.Reports.ReportTable>(s => s.AgingAsync(
+            new AgingRequest(nextYear, "2411", "1413/01/10"), default));
+        var party = aging.Rows.Single(r => ((string)r["title"]!).StartsWith(detail.Code));
+        Assert.Equal(6000m, party["balance"]);
+        Assert.Equal([("1412/01/01", 1000m), ("1412/03/01", 5000m)], party.Children!.Select(c => ((string)c["date"]!, (decimal)c["balance"]!)));
+
         var closeTemp = await Get(closed.Vouchers[0].Id);
         Assert.Equal(["6001+5000", "7001-3000", "3801-2000"], closeTemp.Lines.Select(Text));
         var closing = await Get(closed.Vouchers[1].Id);

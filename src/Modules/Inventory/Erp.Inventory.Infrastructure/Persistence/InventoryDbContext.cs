@@ -231,7 +231,7 @@ internal class StockDocConfiguration : IEntityTypeConfiguration<StockDoc>
 {
     public void Configure(EntityTypeBuilder<StockDoc> b)
     {
-        b.ToTable("StockDocs", "inv", t => { t.HasTrigger("trg_StockDocs_CostRuns"); t.HasTrigger("trg_StockDocs_Transfer"); });
+        b.ToTable("StockDocs", "inv", t => { t.HasTrigger("trg_StockDocs_CostRuns"); t.HasTrigger("trg_StockDocs_Transfer"); t.HasTrigger("trg_StockDocs_Period"); });
         b.HasKey(d => d.Id);
         b.Property(d => d.Description).HasMaxLength(500);
         b.Property(d => d.CreatedAt).HasColumnType("datetime2(0)");
@@ -254,6 +254,7 @@ internal class StockDocLineConfiguration : IEntityTypeConfiguration<StockDocLine
             t.HasTrigger("trg_StockDocLines_Check");
             t.HasTrigger("trg_StockDocLines_CostRuns");
             t.HasTrigger("trg_StockDocLines_Category");
+            t.HasTrigger("trg_StockDocLines_Period");
         });
         b.HasKey(l => l.Id);
         b.Property(l => l.Quantity).HasPrecision(24, 6);
@@ -296,7 +297,7 @@ internal class FiscalPeriodRefConfiguration : IEntityTypeConfiguration<FiscalPer
     public void Configure(EntityTypeBuilder<FiscalPeriodRef> b)
     {
         b.HasKey(p => p.Id);
-        b.ToSqlQuery("SELECT Id, FiscalYearId, PeriodNo, Title, StartDate, EndDate FROM fin.FiscalPeriods");
+        b.ToSqlQuery("SELECT Id, FiscalYearId, PeriodNo, Title, StartDate, EndDate, [Status] FROM fin.FiscalPeriods");
     }
 }
 
@@ -338,7 +339,7 @@ internal class FiscalYearRefConfiguration : IEntityTypeConfiguration<FiscalYearR
     public void Configure(EntityTypeBuilder<FiscalYearRef> b)
     {
         b.HasKey(y => y.Id);
-        b.ToSqlQuery("SELECT Id, StartDate, EndDate FROM fin.FiscalYears");
+        b.ToSqlQuery("SELECT Id, StartDate, EndDate, [Status] FROM fin.FiscalYears");
     }
 }
 

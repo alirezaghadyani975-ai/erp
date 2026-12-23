@@ -13,12 +13,12 @@
     return;
 }
 
-<FormWithList Title="برگشت از فروش" Load="LoadSideAsync" NewUrl="/sales/returns/new" CurrentUrl="@SelfUrl" Version="_listVersion">
+<FormWithList Title="برگشت از فروش" Find="LoadSideAsync" NewUrl="/sales/returns/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="sls.return" AuditEntity="SalesReturn" AuditId="Id" IsNew="IsNew" Editing="_editing"
              CanEdit="!Locked" CanDelete="!Locked" Busy="_saving"
              SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")"
              LockReason="@(Locked ? "سند حسابداری این برگشت دائم شده است؛ فرم فقط قابل مشاهده است." : null)"
-             OnNew="@(() => Tabs.Go("/sales/returns/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go("/sales/returns/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_voucher is not null)
         {
@@ -32,7 +32,7 @@
     </Chips>
 </FormToolbar>
 <FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
-           Fields="@([nameof(_invoice), nameof(_date), nameof(_description), nameof(_lines)])" />
+           Fields="@([nameof(_version), nameof(_invoice), nameof(_date), nameof(_description), nameof(_lines)])" />
 
 @if (_error is not null)
 {
@@ -168,6 +168,8 @@ else if (_invoice is not null)
     private string? _description;
     private int _docNo;
     private SalesVoucherDto? _voucher;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _loading = true, _saving, _editing, _check;
     private int _listVersion;
     private string? _error;
@@ -185,6 +187,7 @@ else if (_invoice is not null)
 
     private async Task LoadAsync(long id)
     {
+        _version = await Backend.VersionAsync("SalesReturn", id);
         var r = await Backend.Run<SalesReturnService, SalesReturnDto>(s => s.GetAsync(id, default));
         if (!r.Success) { _error = r.Error; return; }
         var x = r.Value!;
@@ -224,9 +227,9 @@ else if (_invoice is not null)
         return Task.FromResult(list);
     }
 
-    private async Task<List<SideItem>> LoadSideAsync()
+    private async Task<List<SideItem>> LoadSideAsync(string? term)
     {
-        var r = await Backend.Run<SalesReturnService, List<SalesReturnListItemDto>>(s => s.ListAsync(null, null, null, default));
+        var r = await Backend.Run<SalesReturnService, List<SalesReturnListItemDto>>(s => s.ListAsync(term, null, null, default, FormWithList.Latest(term)));
         return (r.Value ?? []).Select(x => new SideItem($"/sales/returns/{x.Id}", $"{Format.No(x.DocNo)} — {x.CustomerName}",
             $"{x.Date} · فاکتور {Format.No(x.InvoiceDocNo)}", Format.Amount(x.Total))).ToList();
     }
@@ -253,7 +256,7 @@ else if (_invoice is not null)
         _saving = true;
         if (Id is long id)
         {
-            var r = await Backend.Run<SalesReturnService>(s => s.UpdateAsync(id, request, default));
+            var r = await Backend.Run<SalesReturnService>(s => s.UpdateAsync(id, request, default), _version);
             _saving = false;
             if (!r.Success) { _error = r.Error; return; }
             Snackbar.Add("برگشت ذخیره شد و سند حسابداری‌اش اصلاح شد.", Severity.Success);
@@ -275,7 +278,7 @@ else if (_invoice is not null)
     {
         if (Id is not long id) return;
         if (!await Dialogs.DeleteAsync($"برگشت از فروش شماره {Format.No(_docNo)}", "سند حسابداری آن هم حذف می‌شود.")) return;
-        var r = await Backend.Run<SalesReturnService>(s => s.DeleteAsync(id, default));
+        var r = await Backend.Run<SalesReturnService>(s => s.DeleteAsync(id, default), _version);
         if (!r.Success) { _error = r.Error; return; }
         Snackbar.Add("برگشت و سند حسابداری‌اش حذف شد.", Severity.Success);
         Tabs.CloseCurrentAndGo("/sales/returns");

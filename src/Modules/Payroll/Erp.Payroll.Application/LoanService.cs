@@ -12,7 +12,7 @@ namespace Erp.Payroll.Application;
 /// وام و مساعده کارکنان: مبلغ و برنامه کسر. پرداخت خود وام از خزانه‌داری (نوع پرداخت با معین وام/مساعده کارکنان) ثبت می‌شود.
 /// اقساط در محاسبه حقوق هر ماه کسر می‌شود؛ مانده = مبلغ − اقساط کسرشده.
 /// </summary>
-public class LoanService(IPayrollDbContext db, IAccessControl access, ICurrentUser user, TimeProvider clock)
+public class LoanService(IPayrollDbContext db, IAccessControl access, ICurrentUser user, TimeProvider clock, IUnitOfWork uow)
 {
     public async Task<List<LoanListItemDto>> ListAsync(int? employeeId, bool openOnly, CancellationToken ct)
     {
@@ -57,11 +57,14 @@ public class LoanService(IPayrollDbContext db, IAccessControl access, ICurrentUs
     public async Task<int> CreateAsync(SaveLoanRequest r, CancellationToken ct)
     {
         access.Demand(PayrollPermissions.LoanCreate);
+        await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync($"no:Loan:{r.Kind}", ct);
         var no = (await db.Loans.Where(l => l.Kind == r.Kind).MaxAsync(l => (int?)l.DocNo, ct) ?? 0) + 1;
         var loan = new Loan(r.EmployeeId, r.Kind, no, user.UserId, clock.GetUtcNow().UtcDateTime);
         await ApplyAsync(loan, r, 0, ct);
         db.Add(loan);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return loan.Id;
     }
 

@@ -45,7 +45,8 @@ public sealed record ExpenseInvoiceDto(
 public class ExpenseInvoiceService(IExpensesDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user,
     TimeProvider clock, IAccessControl access)
 {
-    public async Task<List<ExpenseInvoiceListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct)
+    /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
+    public async Task<List<ExpenseInvoiceListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
     {
         access.Demand(ExpensePermissions.View);
         var query = db.ExpenseInvoices.AsNoTracking();
@@ -61,7 +62,7 @@ public class ExpenseInvoiceService(IExpensesDbContext db, IVoucherPosting postin
                 Supplier = db.Suppliers.Where(s => s.Id == i.SupplierId).Select(s => s.DisplayName).FirstOrDefault()
             })
             .OrderByDescending(i => i.DocDate).ThenByDescending(i => i.DocNo)
-            .ToListAsync(ct);
+            .Take(latest ?? int.MaxValue).ToListAsync(ct);
 
         term = PersianText.NormalizeOrNull(term);
         if (term is not null)
@@ -100,6 +101,7 @@ public class ExpenseInvoiceService(IExpensesDbContext db, IVoucherPosting postin
     {
         access.Demand(ExpensePermissions.Create);
         await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("no:ExpenseInvoice", ct);
         var docNo = (await db.ExpenseInvoices.MaxAsync(i => (int?)i.DocNo, ct) ?? 0) + 1;
         var invoice = new ExpenseInvoice(docNo, user.UserId, clock.GetUtcNow().UtcDateTime);
         var supplier = await ApplyAsync(invoice, request, ct);

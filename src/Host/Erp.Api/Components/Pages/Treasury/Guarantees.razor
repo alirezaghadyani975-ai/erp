@@ -31,7 +31,7 @@
             <MudChip T="string" Value="@("all")">همه</MudChip>
         </MudChipSet>
     </MudStack>
-    <MudTable SortLabel="مرتب‌سازی" T="GuaranteeDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="GuaranteeDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/treasury/guarantees/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="GuaranteeDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="GuaranteeDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="GuaranteeDto" SortBy="@(x => x.Direction)">جهت</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="GuaranteeDto" SortBy="@(x => x.Kind)">نوع</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="GuaranteeDto" SortBy="@(x => x.PersonName)">شخص</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="GuaranteeDto" SortBy="@(x => x.Number)">شماره سند</MudTableSortLabel></MudTh>
@@ -64,6 +64,7 @@
             <MudTd />
         </FooterContent>
         <NoRecordsContent><MudText Class="pa-4">سند تضمینی‌ای نیست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
     </MudTable>
 </MudPaper>
 

@@ -18,7 +18,7 @@ else
 {
     <FormToolbar Title="@(Id is null ? "سند جدید" : $"سند حسابداری {_tempNo}")" Permission="acc.voucher" AuditEntity="Voucher" AuditId="Id" IsNew="Id is null" Editing="_editing" Busy="_busy"
                  CanEdit="CanChange" CanDelete="CanChange" CanAttach="!IsSystem" SaveText="ذخیره پیش‌نویس"
-                 OnNew="NewVoucher" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+                 OnNew="NewVoucher" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
         <Chips>
             @if (Id is not null)
             {
@@ -84,7 +84,7 @@ else
         </Extra>
     </FormToolbar>
     <FormDraft Owner="this" Title="@(Id is null ? "سند جدید" : $"سند حسابداری {_tempNo}")" Locked="@(!CanChange)" Restored="() => _editing = true"
-               Fields="@([nameof(_yearId), nameof(_date), nameof(_description), nameof(_lines)])" />
+               Fields="@([nameof(_version), nameof(_yearId), nameof(_date), nameof(_description), nameof(_lines)])" />
 
     @if (_error is not null)
     {
@@ -295,6 +295,8 @@ else
     [Parameter] public long? Id { get; set; }
 
     private List<VoucherTemplateListItemDto> _templates = [];
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _saveTemplateOpen;
     private int? _templateReplaceId;
     private string? _templateTitle, _templateDescription;
@@ -454,6 +456,7 @@ else
 
     private async Task LoadAsync(long id)
     {
+        _version = await Backend.VersionAsync("Voucher", id);
         var result = await Backend.Run<VoucherService, VoucherDto>(s => s.GetAsync(id, default));
         if (!result.Success) { _error = result.Error; return; }
         var v = result.Value!;
@@ -592,7 +595,7 @@ else
 
         if (Id is long id)
         {
-            var r = await Backend.Run<VoucherService>(s => s.UpdateAsync(id, request, default));
+            var r = await Backend.Run<VoucherService>(s => s.UpdateAsync(id, request, default), _version);
             if (!r.Success) { _error = r.Error; return null; }
             return id;
         }
@@ -638,7 +641,7 @@ else
         if (!await Dialogs.DeleteAsync($"سند پیش‌نویس {_tempNo}")) return;
         await Busy(async () =>
         {
-            var r = await Backend.Run<VoucherService>(s => s.DeleteAsync(Id!.Value, default));
+            var r = await Backend.Run<VoucherService>(s => s.DeleteAsync(Id!.Value, default), _version);
             if (!r.Success) { _error = r.Error; return; }
             Snackbar.Add("سند حذف شد.", Severity.Success);
             Tabs.CloseCurrentAndGo("/vouchers");
@@ -648,7 +651,7 @@ else
     private async Task Change(Func<VoucherService, Task> action, string message) => await Busy(async () =>
     {
         _error = null;
-        var r = await Backend.Run<VoucherService>(action);
+        var r = await Backend.Run<VoucherService>(action, _version);
         if (!r.Success) { _error = r.Error; return; }
         Snackbar.Add(message, Severity.Success);
         _listVersion++;

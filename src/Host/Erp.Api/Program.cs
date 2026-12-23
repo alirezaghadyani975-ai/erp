@@ -70,6 +70,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 // پیام‌ها پایین صفحه: روی تب‌ها، منو و نوار ابزار نمی‌افتند
 builder.Services.AddMudServices(o => o.SnackbarConfiguration.PositionClass = MudBlazor.Defaults.Classes.Position.BottomCenter);
+builder.Services.AddTransient<MudBlazor.MudLocalizer, Erp.Api.Components.Shared.PersianMudLocalizer>();
 builder.Services.AddScoped<Backend>();
 builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<Erp.SharedKernel.Security.IRecordAccess, RecordAccess>();

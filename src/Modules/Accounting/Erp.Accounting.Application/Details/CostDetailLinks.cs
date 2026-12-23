@@ -1,6 +1,7 @@
 using Erp.Accounting.Application.Abstractions;
 using Erp.Accounting.Domain.Details;
 using Erp.Costing.Contracts;
+using Erp.SharedKernel.Abstractions;
 using Erp.SharedKernel.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,7 +12,7 @@ namespace Erp.Accounting.Application.Details;
 /// یک تفصیلی در گروه «مراکز هزینه» دارد (SourceModule = costing). ماهیت عامل و وظیفه مرکز روی تفصیلی
 /// نگه داشته می‌شود تا در ثبت سند کنترل شود.
 /// </summary>
-public class CostDetailLinks(IAccountingDbContext db) : ICostDetailLinks
+public class CostDetailLinks(IAccountingDbContext db, IUnitOfWork uow) : ICostDetailLinks
 {
     public const string SourceModule = "costing";
 
@@ -23,7 +24,7 @@ public class CostDetailLinks(IAccountingDbContext db) : ICostDetailLinks
             var owner = Owner(item.Kind);
             var type = await db.DetailTypes.Where(t => t.IsActive && t.OwnerModule == owner).OrderBy(t => t.CodeFrom).FirstOrDefaultAsync(ct)
                        ?? throw new DomainException($"گروه تفصیلی فعال «{(item.Kind == CostDetailKind.Factor ? "عوامل هزینه" : "مراکز هزینه")}» تعریف نشده است (صفحه گروه‌های تفصیلی).");
-            var code = await DetailService.NextCodeAsync(db, type, ct);
+            var code = await DetailService.NextCodeAsync(db, uow, type, ct);
             detail = new DetailAccount(type, code, item.Title, null, SourceModule, item.Id);
             db.DetailAccounts.Add(detail);
         }

@@ -14,7 +14,7 @@
 }
 
 <FormToolbar Title="@(Id is null ? "انتقال بین انبارها" : $"انتقال {Format.No(_docNo)}")" Permission="inv.transfer" IsNew="Id is null" Editing="_editing" Busy="_busy"
-             OnNew="@(() => Tabs.Go("/inventory/transfers/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go("/inventory/transfers/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_receiptId is long rid)
         {
@@ -26,7 +26,7 @@
     </Extra>
 </FormToolbar>
 <FormDraft Owner="this" Title="@(Id is null ? "انتقال بین انبارها" : $"انتقال {Format.No(_docNo)}")" Restored="() => _editing = true"
-           Fields="@([nameof(_date), nameof(_fromWh), nameof(_toWh), nameof(_description), nameof(_lines)])" />
+           Fields="@([nameof(_version), nameof(_date), nameof(_fromWh), nameof(_toWh), nameof(_description), nameof(_lines)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm Spacing="0" ReadOnly="!_editing">
@@ -100,6 +100,8 @@
     private int? _fromWh, _toWh;
     private int _docNo, _receiptNo;
     private long? _receiptId;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _busy;
 
     private bool _editing;
@@ -124,6 +126,7 @@
         _items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, true, default))).Value ?? [];
         if (Id is long id)
         {
+            _version = await Backend.VersionAsync("StockDoc", id);
             var r = await Backend.Run<StockTransferService, StockTransferDto>(s => s.GetAsync(id, default));
             if (!r.Success) { _missing = r.Error; return; }
             var t = r.Value!;
@@ -159,8 +162,9 @@
         {
             if (Id is long id)
             {
-                var r = await Backend.Run<StockTransferService>(s => s.UpdateAsync(id, request, default));
+                var r = await Backend.Run<StockTransferService>(s => s.UpdateAsync(id, request, default), _version);
                 if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+                _version = await Backend.VersionAsync("StockDoc", id);
                 _editing = false;
                 Snackbar.Add("انتقال ذخیره شد.", Severity.Success);
             }
@@ -179,7 +183,7 @@
     {
         if (!await Dialogs.DeleteAsync($"انتقال {Format.No(_docNo)}", "حواله و رسید انتقال هر دو حذف می‌شوند.")) return;
         var id = Id!.Value;
-        var r = await Backend.Run<StockTransferService>(s => s.DeleteAsync(id, default));
+        var r = await Backend.Run<StockTransferService>(s => s.DeleteAsync(id, default), _version);
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
         Tabs.CloseCurrentAndGo("/inventory/transfers");
     }

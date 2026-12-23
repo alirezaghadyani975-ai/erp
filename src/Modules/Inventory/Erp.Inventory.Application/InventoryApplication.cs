@@ -122,6 +122,8 @@ public sealed class FiscalYearRef
     public short Id { get; init; }
     public DateOnly StartDate { get; init; }
     public DateOnly EndDate { get; init; }
+    /// <summary>1 باز، 2 قفل، 3 بسته (PeriodStatus حسابداری).</summary>
+    public byte Status { get; init; }
 }
 
 public sealed class FiscalPeriodRef
@@ -132,6 +134,8 @@ public sealed class FiscalPeriodRef
     public string Title { get; init; } = "";
     public DateOnly StartDate { get; init; }
     public DateOnly EndDate { get; init; }
+    /// <summary>1 باز، 2 قفل، 3 بسته.</summary>
+    public byte Status { get; init; }
 }
 
 /// <param name="Status">null = محاسبه نشده.</param>

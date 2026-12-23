@@ -50,6 +50,8 @@ public class SalaryPaymentService(IPayrollDbContext db, IAccessControl access, I
     public async Task<int> CreateAsync(SaveSalaryPaymentRequest r, CancellationToken ct)
     {
         access.Demand(PayrollPermissions.PaymentCreate);
+        await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("no:SalaryPayment", ct); // پیش از خواندن مانده‌ها تا یک حقوق هم‌زمان دو بار پرداخت نشود
         var run = await LoadRunAsync(r.RunId, ct);
         if (run.Status != PayRunStatus.Final) throw new DomainException($"حقوق {run.Title} هنوز قطعی نشده است؛ پرداخت بعد از قطعی کردن ممکن است.");
         var bank = await db.BankAccounts.FirstOrDefaultAsync(b => b.Id == r.BankAccountId, ct) ?? throw new DomainException("حساب بانکی پیدا نشد.");
@@ -68,7 +70,6 @@ public class SalaryPaymentService(IPayrollDbContext db, IAccessControl access, I
         payment.Update(PersianDate.Parse(r.PayDate), bank.Id, r.Description,
             r.Lines.Select(l => (l.EmployeeId, l.Amount, candidates.GetValueOrDefault(l.EmployeeId)?.Iban)));
 
-        await using var tx = await uow.BeginAsync(ct);
         db.Add(payment);
         await db.SaveChangesAsync(ct);
         await posting.PostAsync(await PostingRequestAsync(payment, run, bank.Title, ct), ct);

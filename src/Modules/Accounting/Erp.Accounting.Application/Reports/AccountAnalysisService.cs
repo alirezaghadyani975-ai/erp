@@ -63,7 +63,8 @@ public class AccountAnalysisService(IAccountingDbContext db, ReportService repor
     /// <summary>
     /// تحلیل سنی: برای هر تفصیلی سطح اول معین، گردش‌های طرف ماهیت (بدهکار برای مطالبات، بستانکار برای بدهی‌ها) اقلام باز می‌سازند
     /// و گردش طرف مقابل به ترتیب تاریخ از قدیمی‌ترین قلم کم می‌شود (FIFO). مانده هر قلم به سن (روز تا تاریخ گزارش) دسته‌بندی می‌شود.
-    /// مانده افتتاحیه یک قلم به تاریخ سند افتتاحیه است. اسناد موقت و دائم؛ سند اختتامیه حساب نمی‌شود.
+    /// اگر افتتاحیه سال از بستن سال قبل صادر شده باشد، به‌جای آن گردش خود سال قبل خوانده می‌شود تا سن هر قلم از تاریخ واقعی‌اش باشد؛
+    /// افتتاحیه دستی (مانده پیش از شروع کار با برنامه) یک قلم به تاریخ همان سند است. اسناد موقت و دائم.
     /// </summary>
     public async Task<ReportTable> AgingAsync(AgingRequest r, CancellationToken ct)
     {
@@ -74,14 +75,7 @@ public class AccountAnalysisService(IAccountingDbContext db, ReportService repor
         var asOf = PersianDate.TryParse(r.AsOf, out var d) ? d : DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         var creditNature = account.Nature == AccountNature.Credit;
 
-        var lines = await (from l in db.VoucherLines.AsNoTracking()
-                           join v in db.Vouchers.AsNoTracking() on l.VoucherId equals v.Id
-                           where l.AccountId == account.Id && v.FiscalYearId == r.FiscalYearId && v.VoucherDate <= asOf
-                                 && (v.Status == VoucherStatus.Temporary || v.Status == VoucherStatus.Permanent)
-                                 && v.Type != VoucherType.Closing && v.Type != VoucherType.ClosingTemporary
-                           orderby v.VoucherDate, v.TempNo, l.RowNo
-                           select new { l.Detail1Id, v.VoucherDate, v.VoucherNo, v.TempNo, l.Debit, l.Credit, l.Description })
-            .ToListAsync(ct);
+        var (lines, notes) = await AgingLinesAsync(account.Id, r.FiscalYearId, asOf, ct);
         var detailIds = lines.Select(l => l.Detail1Id).OfType<int>().Distinct().ToList();
         var details = await db.DetailAccounts.AsNoTracking().Where(x => detailIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => $"{x.Code} {x.Title}", ct);
@@ -96,34 +90,17 @@ public class AccountAnalysisService(IAccountingDbContext db, ReportService repor
         var rows = new List<ReportRow>();
         foreach (var g in lines.GroupBy(l => l.Detail1Id).OrderBy(g => g.Key is int k ? details.GetValueOrDefault(k) : ""))
         {
-            // اقلام طرف ماهیت (مبلغ مثبت = افزایش مانده) و گردش مقابل که FIFO تسویه می‌کند
+            // اقلام طرف ماهیت (مبلغ مثبت = افزایش مانده) به ترتیب تاریخ؛ جمع گردش مقابل از قدیمی‌ترین قلم کم می‌شود (FIFO)
+            // و اگر از همه بیشتر باشد باقی‌اش پیش‌دریافت/پیش‌پرداخت است.
+            var signed = g.Select(l => (Line: l, Amount: creditNature ? l.Credit - l.Debit : l.Debit - l.Credit)).ToList();
+            var advance = -signed.Where(x => x.Amount < 0).Sum(x => x.Amount);
             var open = new List<(DateOnly Date, string Doc, string? Text, decimal Left)>();
-            decimal advance = 0;
-            foreach (var l in g)
+            foreach (var (l, amount) in signed.Where(x => x.Amount > 0))
             {
-                var amount = creditNature ? l.Credit - l.Debit : l.Debit - l.Credit;
-                if (amount > 0) open.Add((l.VoucherDate, l.VoucherNo?.ToString() ?? $"موقت {l.TempNo}", l.Description, amount));
-                else
-                {
-                    var pay = -amount;
-                    for (var i = 0; i < open.Count && pay > 0; i++)
-                    {
-                        var take = Math.Min(open[i].Left, pay);
-                        open[i] = open[i] with { Left = open[i].Left - take };
-                        pay -= take;
-                    }
-                    advance += pay;
-                    open.RemoveAll(o => o.Left == 0);
-                }
-            }
-            // پیش‌دریافت/پیش‌پرداخت با اقلام بعدی تسویه می‌شود
-            for (var i = 0; i < open.Count && advance > 0; i++)
-            {
-                var take = Math.Min(open[i].Left, advance);
-                open[i] = open[i] with { Left = open[i].Left - take };
+                var take = Math.Min(amount, advance);
                 advance -= take;
+                if (amount > take) open.Add((l.VoucherDate, l.VoucherNo?.ToString() ?? $"موقت {l.TempNo}", l.Description, amount - take));
             }
-            open.RemoveAll(o => o.Left == 0);
             if (open.Count == 0 && advance == 0) continue;
 
             Dictionary<string, object?> Cells(string title, IEnumerable<(DateOnly Date, decimal Left)> items, decimal adv, string? doc = null, string? date = null)
@@ -154,7 +131,53 @@ public class AccountAnalysisService(IAccountingDbContext db, ReportService repor
             columns.Add(new($"b{i}", i == 0 ? $"تا {AgeBuckets[0]} روز" : i < AgeBuckets.Length ? $"{AgeBuckets[i - 1] + 1} تا {AgeBuckets[i]}" : $"بیش از {AgeBuckets[^1]}",
                 ReportColumnKind.Amount, "سن مانده"));
         return new ReportTable($"تحلیل سنی {account.Code} {account.Title}",
-            [$"تا تاریخ {PersianDate.ToPersian(asOf)}", creditNature ? "اقلام بستانکار باز؛ پرداخت‌ها از قدیمی‌ترین قلم کم شده است." : "اقلام بدهکار باز؛ دریافت‌ها از قدیمی‌ترین قلم کم شده است."],
+            [$"تا تاریخ {PersianDate.ToPersian(asOf)}", creditNature ? "اقلام بستانکار باز؛ پرداخت‌ها از قدیمی‌ترین قلم کم شده است." : "اقلام بدهکار باز؛ دریافت‌ها از قدیمی‌ترین قلم کم شده است.", .. notes],
             columns, rows, true, "اقلام باز");
+    }
+
+    private sealed record AgingLine(int? Detail1Id, DateOnly VoucherDate, int? VoucherNo, int TempNo, decimal Debit, decimal Credit, string? Description,
+        VoucherType Type);
+
+    /// <summary>
+    /// گردش معین تا تاریخ گزارش، با سال‌های قبلی که با «بستن سال» به هم وصل‌اند. سالی که کاربر به آن دسترسی ندارد یا مانده‌اش
+    /// با افتتاحیه سال بعد نمی‌خواند (تغییر بعد از صدور) دنبال نمی‌شود و همان افتتاحیه یک قلم می‌ماند.
+    /// </summary>
+    private async Task<(List<AgingLine> Lines, List<string> Notes)> AgingLinesAsync(int accountId, short yearId, DateOnly asOf, CancellationToken ct)
+    {
+        Task<List<AgingLine>> Load(short year) =>
+            (from l in db.VoucherLines.AsNoTracking()
+             join v in db.Vouchers.AsNoTracking() on l.VoucherId equals v.Id
+             where l.AccountId == accountId && v.FiscalYearId == year && v.VoucherDate <= asOf
+                   && (v.Status == VoucherStatus.Temporary || v.Status == VoucherStatus.Permanent)
+                   && v.Type != VoucherType.Closing && v.Type != VoucherType.ClosingTemporary
+             orderby v.VoucherDate, v.TempNo, l.RowNo
+             select new AgingLine(l.Detail1Id, v.VoucherDate, v.VoucherNo, v.TempNo, l.Debit, l.Credit, l.Description, v.Type)).ToListAsync(ct);
+        static Dictionary<int, decimal> Net(IEnumerable<AgingLine> lines) => lines.GroupBy(l => l.Detail1Id ?? 0)
+            .Select(g => (g.Key, Net: g.Sum(l => l.Debit - l.Credit))).Where(x => x.Net != 0).ToDictionary(x => x.Key, x => x.Net);
+
+        var years = await db.FiscalYears.AsNoTracking().OrderByDescending(y => y.StartDate).Select(y => new { y.Id, y.Title }).ToListAsync(ct);
+        var result = await Load(yearId);
+        var notes = new List<string>();
+        var current = yearId;
+        while (true)
+        {
+            var opening = await db.Vouchers.AsNoTracking()
+                .Where(v => v.FiscalYearId == current && v.Type == VoucherType.Opening && v.Status != VoucherStatus.Void)
+                .Select(v => new { v.SourceModule, v.SourceDocumentId }).FirstOrDefaultAsync(ct);
+            if (opening?.SourceModule != Closing.ClosingService.Module || opening.SourceDocumentId is not long source)
+            {
+                var previous = years.SkipWhile(y => y.Id != current).Skip(1).FirstOrDefault();
+                if (opening is null && previous is not null && access.CanUse(ScopeKind.FiscalYear, previous.Id) && Net(await Load(previous.Id)).Count > 0)
+                    notes.Add($"سال مالی {previous.Title} هنوز بسته نشده و مانده‌اش به این سال نیامده است؛ اقلام بازِ آن سال در این گزارش نیست.");
+                return (result, notes);
+            }
+            var previousId = (short)source;
+            if (!access.CanUse(ScopeKind.FiscalYear, previousId)) return (result, notes);
+            var older = await Load(previousId);
+            var (carried, computed) = (Net(result.Where(l => l.Type == VoucherType.Opening)), Net(older));
+            if (carried.Count != computed.Count || carried.Any(c => computed.GetValueOrDefault(c.Key) != c.Value)) return (result, notes);
+            result = [.. older, .. result.Where(l => l.Type != VoucherType.Opening)];
+            current = previousId;
+        }
     }
 }

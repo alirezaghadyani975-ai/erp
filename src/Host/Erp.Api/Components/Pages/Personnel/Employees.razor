@@ -40,7 +40,7 @@
         </MudSelect>
     </MudStack>
 
-    <MudTable SortLabel="مرتب‌سازی" T="EmployeeListItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="EmployeeListItemDto" Items="Visible" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => EditAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="EmployeeListItemDto" SortBy="@(x => x.PersonnelNo)">شماره پرسنلی</MudTableSortLabel></MudTh>
@@ -73,7 +73,7 @@
             </MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Class="pa-4">پرونده‌ای پیدا نشد.</MudText></NoRecordsContent>
-        <PagerContent><MudTablePager RowsPerPageString="ردیف در صفحه" InfoFormat="{first_item}-{last_item} از {all_items}" PageSizeOptions="[25, 50, 100]" /></PagerContent>
+        <PagerContent><ListPager Count="Visible.Count()" /></PagerContent>
     </MudTable>
 </MudPaper>
 
@@ -268,8 +268,12 @@
         return Task.CompletedTask;
     }
 
+    /// <summary>نسخه‌ای که پنجره اصلاح نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+
     private async Task EditAsync(int id)
     {
+        _version = await Backend.VersionAsync("Employee", id);
         var r = await Backend.Run<EmployeeService, EmployeeDto>(s => s.GetAsync(id, default));
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
         var e = r.Value!;
@@ -288,7 +292,7 @@
             _hireDate!, _insuranceNo, _insuranceStatus ?? InsuranceStatus.Insured, _children, _centerId!.Value, _iban, _taxExempt, _notes,
             _education, _jobCategory, _employmentType ?? 1, _taxExemption ?? 1, _serviceLocation ?? 1);
         var error = _editId is int id
-            ? (await Backend.Run<EmployeeService>(s => s.UpdateAsync(id, request, default))).Error
+            ? (await Backend.Run<EmployeeService>(s => s.UpdateAsync(id, request, default), _version)).Error
             : (await Backend.Run<EmployeeService, int>(s => s.CreateAsync(request, default))).Error;
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }
         _editOpen = false;

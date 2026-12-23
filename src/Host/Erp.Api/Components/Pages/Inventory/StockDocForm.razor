@@ -12,11 +12,11 @@
     return;
 }
 
-<FormWithList Title="@(Receipts ? "رسیدهای انبار" : "حواله‌های انبار")" Load="LoadSideAsync" NewUrl="@NewUrl(_type)" CurrentUrl="@SelfUrl"
+<FormWithList Title="@(Receipts ? "رسیدهای انبار" : "حواله‌های انبار")" Find="LoadSideAsync" NewUrl="@NewUrl(_type)" CurrentUrl="@SelfUrl"
               Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="@InventoryPermissions.Prefix(_type)" AuditEntity="StockDoc" AuditId="Id" IsNew="IsNew" Editing="_editing"
              CanEdit="LockReason is null" CanDelete="LockReason is null" Busy="_saving" LockReason="@LockReason"
-             OnNew="@(() => Tabs.Go(NewUrl(_type)))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go(NewUrl(_type)))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_dto is { SourceModule: "production", SourceId: long reportId })
         {
@@ -39,7 +39,7 @@
     </Chips>
 </FormToolbar>
 <FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
-           Fields="@([nameof(_type), nameof(_warehouseId), nameof(_partyId), nameof(_partyName), nameof(_date), nameof(_description), nameof(_lines)])" />
+           Fields="@([nameof(_version), nameof(_type), nameof(_warehouseId), nameof(_partyId), nameof(_partyName), nameof(_date), nameof(_description), nameof(_lines)])" />
 
 @if (_error is not null)
 {
@@ -315,6 +315,8 @@
     private string? _date = Format.Today(), _description, _partyName, _error;
     private int? _warehouseId, _partyId;
     private int _docNo, _listVersion;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _loading = true, _saving, _editing, _check;
 
     private List<ReturnSourceDto> _sources = [];
@@ -350,6 +352,7 @@
 
     private async Task LoadAsync(long id)
     {
+        _version = await Backend.VersionAsync("StockDoc", id);
         var r = await Backend.Run<StockDocService, StockDocDto>(s => s.GetAsync(id, default));
         if (!r.Success) { _error = r.Error; return; }
         var x = _dto = r.Value!;
@@ -379,9 +382,9 @@
 
     private void PartyChanged(int? id) => _partyId = id;
 
-    private async Task<List<SideItem>> LoadSideAsync()
+    private async Task<List<SideItem>> LoadSideAsync(string? term)
     {
-        var r = await Backend.Run<StockDocService, List<StockDocListItemDto>>(s => s.ListAsync(Receipts, null, null, null, null, default));
+        var r = await Backend.Run<StockDocService, List<StockDocListItemDto>>(s => s.ListAsync(Receipts, null, term, null, null, default, FormWithList.Latest(term)));
         return (r.Value ?? []).Select(x => new SideItem($"{Base}/{x.Id}", $"{x.Type.Title()} {Format.No(x.DocNo)}",
             $"{x.Date} · {x.PartyName ?? x.Warehouse}", x.TotalQuantity.ToString("#,0.######"))).ToList();
     }
@@ -486,7 +489,7 @@
         _saving = true;
         if (Id is long id)
         {
-            var r = await Backend.Run<StockDocService>(s => s.UpdateAsync(id, request, default));
+            var r = await Backend.Run<StockDocService>(s => s.UpdateAsync(id, request, default), _version);
             _saving = false;
             if (!r.Success) { _error = r.Error; return; }
             Snackbar.Add($"{_type.Title()} ذخیره شد.", Severity.Success);
@@ -509,7 +512,7 @@
     {
         if (Id is not long id) return;
         if (!await Dialogs.DeleteAsync($"{_type.Title()} شماره {Format.No(_docNo)}", "ردیف‌هایش از کاردکس حذف می‌شود.")) return;
-        var r = await Backend.Run<StockDocService>(s => s.DeleteAsync(id, default));
+        var r = await Backend.Run<StockDocService>(s => s.DeleteAsync(id, default), _version);
         if (!r.Success) { _error = r.Error; return; }
         Snackbar.Add($"{_type.Title()} حذف شد.", Severity.Success);
         Tabs.CloseCurrentAndGo(Base);

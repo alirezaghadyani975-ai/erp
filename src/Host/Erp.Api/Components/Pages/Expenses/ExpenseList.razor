@@ -30,7 +30,7 @@
         <DateRangePicks From="@_from" To="@_to" Picked="async r => { (_from, _to) = r; await LoadAsync(); }" />
     </MudStack>
 
-    <MudTable SortLabel="مرتب‌سازی" T="ExpenseInvoiceListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="ExpenseInvoiceListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/expenses/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="ExpenseInvoiceListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
@@ -67,6 +67,7 @@
             <MudTd />
         </FooterContent>
         <NoRecordsContent><MudText Class="pa-4">فرمی ثبت نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
     </MudTable>
 </MudPaper>
 

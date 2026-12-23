@@ -20,7 +20,7 @@
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable SortLabel="مرتب‌سازی" T="BomListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="BomListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/production/boms/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="BomListItemDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
@@ -45,6 +45,7 @@
             <MudTd Class="num">@context.ReportCount</MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Class="pa-4">فرمولی تعریف نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
     </MudTable>
 </MudPaper>
 

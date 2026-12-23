@@ -78,6 +78,7 @@ public class ChequeOperationService(ITreasuryDbContext db, IVoucherPosting posti
         if (r.ChequeIds.Count == 0) throw new DomainException("حداقل یک چک انتخاب کنید.");
         var side = ChequeRules.SideOf(r.Operation);
         await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync($"no:ChequeOperation:{side}", ct);
         var no = (await db.ChequeOperations.Where(o => o.Side == side).MaxAsync(o => (int?)o.DocNo, ct) ?? 0) + 1;
         var op = new ChequeOperation(r.Operation, no, user.UserId, clock.GetUtcNow().UtcDateTime);
         op.SetHeader(PersianDate.Parse(r.Date), r.CashBoxId, r.BankAccountId, r.Description);
@@ -271,6 +272,7 @@ public class GuaranteeService(ITreasuryDbContext db, IVoucherPosting posting, IU
     {
         access.Demand(TreasuryPermissions.GuaranteeCreate);
         await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("no:Guarantee", ct);
         var no = (await db.Guarantees.MaxAsync(g => (int?)g.DocNo, ct) ?? 0) + 1;
         var g = new Guarantee(r.Direction, no, user.UserId, clock.GetUtcNow().UtcDateTime);
         var person = await ApplyAsync(g, r, ct);

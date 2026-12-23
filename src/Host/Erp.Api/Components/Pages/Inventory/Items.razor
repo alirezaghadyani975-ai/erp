@@ -33,8 +33,8 @@
         <MudCheckBox T="bool" @bind-Value="_showInactive" Label="غیرفعال‌ها هم" Dense="true" />
     </MudStack>
 
-    <MudTable SortLabel="مرتب‌سازی" T="ItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
-              OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
+    <MudTable SortLabel="مرتب‌سازی" T="ItemDto" Items="Visible" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => EditAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="ItemDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ItemDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
@@ -75,8 +75,12 @@
             </MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Class="pa-4">کالایی پیدا نشد.</MudText></NoRecordsContent>
-        <PagerContent><MudTablePager RowsPerPageString="ردیف در صفحه" InfoFormat="{first_item}-{last_item} از {all_items}" PageSizeOptions="[25, 50, 100]" /></PagerContent>
+        <PagerContent><ListPager Count="Visible.Count()" /></PagerContent>
     </MudTable>
+    @if (_items.Count >= ItemService.MaxListed)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">فقط @ItemService.MaxListed مورد اول نشان داده شده است؛ برای بقیه جستجو کنید.</MudAlert>
+    }
 </MudPaper>
 
 <MudDialog @bind-Visible="_editOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
@@ -204,8 +208,15 @@
         return Task.CompletedTask;
     }
 
-    private void Edit(ItemDto i)
+    /// <summary>نسخه‌ای که پنجره اصلاح نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+
+    private async Task EditAsync(int id)
     {
+        _version = await Backend.VersionAsync("Item", id);
+        var r = await Backend.Run<ItemService, ItemDto>(s => s.GetAsync(id, default)); // فهرست ممکن است ساعت‌ها باز مانده باشد
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        var i = r.Value!;
         (_editId, _code, _title, _taxItemId, _barcode, _notes, _price, _exempt, _active, _groupEdit, _unit) =
             (i.Id, i.Code, i.Title, i.TaxItemId, i.Barcode, i.Notes, i.SalesPrice, i.VatExempt, i.IsActive, i.GroupId, i.UnitId);
         (_category, _min) = (i.CategoryId, i.MinStock);
@@ -216,7 +227,7 @@
     {
         var request = new SaveItemRequest(_code, _title!, _groupEdit!.Value, _unit!.Value, _taxItemId, _exempt, _barcode, _price, _active, _notes, IsGoods ? _category : null, IsGoods ? _min : null);
         var error = _editId is int id
-            ? (await Backend.Run<ItemService>(s => s.UpdateAsync(id, request, default))).Error
+            ? (await Backend.Run<ItemService>(s => s.UpdateAsync(id, request, default), _version)).Error
             : (await Backend.Run<ItemService, int>(s => s.CreateAsync(request, default))).Error;
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }
         _editOpen = false;

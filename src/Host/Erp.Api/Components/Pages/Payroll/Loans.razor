@@ -25,7 +25,7 @@
                          Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:300px" />
         <MudCheckBox T="bool" Value="_openOnly" ValueChanged="OnOpenOnlyChanged" Label="فقط دارای مانده" Dense="true" />
     </MudStack>
-    <MudTable SortLabel="مرتب‌سازی" T="LoanListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="LoanListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => EditAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="LoanListItemDto" SortBy="@(x => x.Kind)">نوع</MudTableSortLabel></MudTh>
@@ -57,7 +57,7 @@
             <MudTd Class="num"><b>@Format.Amount(_rows.Sum(x => x.Remaining))</b></MudTd>
         </FooterContent>
         <NoRecordsContent><MudText Class="pa-4">وام یا مساعده‌ای ثبت نشده است.</MudText></NoRecordsContent>
-        <PagerContent><MudTablePager RowsPerPageString="ردیف در صفحه" InfoFormat="{first_item}-{last_item} از {all_items}" PageSizeOptions="[25, 50, 100]" /></PagerContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
     </MudTable>
 </MudPaper>
 
@@ -195,8 +195,12 @@
         _editOpen = true;
     }
 
+    /// <summary>نسخه‌ای که پنجره اصلاح نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+
     private async Task EditAsync(int id)
     {
+        _version = await Backend.VersionAsync("Loan", id);
         var r = await Backend.Run<LoanService, LoanDto>(s => s.GetAsync(id, default));
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
         var l = r.Value!;
@@ -212,7 +216,7 @@
     {
         var request = new SaveLoanRequest(_employeeId!.Value, _kind, _date!, _amount, _installments, _installmentAmount, _startYear, _startMonth, _description);
         var error = _editId is int id
-            ? (await Backend.Run<LoanService>(s => s.UpdateAsync(id, request, default))).Error
+            ? (await Backend.Run<LoanService>(s => s.UpdateAsync(id, request, default), _version)).Error
             : (await Backend.Run<LoanService, int>(s => s.CreateAsync(request, default))).Error;
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }
         _editOpen = false;

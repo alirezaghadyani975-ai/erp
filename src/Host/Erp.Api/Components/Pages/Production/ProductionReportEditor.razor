@@ -14,7 +14,7 @@
 }
 
 <FormToolbar Title="@(Id is null ? "گزارش تولید جدید" : $"گزارش تولید {Format.No(_docNo)}")" Permission="prd.report" AttachEntity="ProductionReport" AttachId="Id" IsNew="Id is null" Editing="_editing" Busy="_busy"
-             OnNew="@(() => Tabs.Go("/production/reports/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go("/production/reports/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
     </Chips>
     <Extra>
@@ -25,7 +25,7 @@
     </Extra>
 </FormToolbar>
 <FormDraft Owner="this" Title="@(Id is null ? "گزارش تولید جدید" : $"گزارش تولید {Format.No(_docNo)}")" Restored="DraftRestoredAsync"
-           Fields="@([nameof(_date), nameof(_productId), nameof(_bomId), nameof(_quantity), nameof(_outWh), nameof(_description), nameof(_materials), nameof(_scraps), nameof(_ops), nameof(_operators)])" />
+           Fields="@([nameof(_version), nameof(_date), nameof(_productId), nameof(_bomId), nameof(_quantity), nameof(_outWh), nameof(_description), nameof(_materials), nameof(_scraps), nameof(_ops), nameof(_operators)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm Spacing="0" ReadOnly="!_editing">
@@ -281,6 +281,8 @@
     private int? _productId, _bomId, _outWh;
     private decimal _quantity;
     private int _docNo;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _busy, _timeOpen, _opOpen;
     private List<MaterialRow> _materials = [];
     private List<ScrapRow> _scraps = [];
@@ -315,6 +317,7 @@
         _employees = (await Backend.Run<ProductionReportService, List<LookupDto>>(s => s.OperatorsAsync(default))).Value ?? [];
         if (Id is long id)
         {
+            _version = await Backend.VersionAsync("ProductionReport", id);
             var r = await Backend.Run<ProductionReportService, ProductionReportDto>(s => s.GetAsync(id, default));
             if (!r.Success) { _missing = r.Error; return; }
             var p = r.Value!;
@@ -442,10 +445,11 @@
             var request = Request();
             if (Id is long id)
             {
-                var r = await Backend.Run<ProductionReportService>(s => s.UpdateAsync(id, request, default));
+                var r = await Backend.Run<ProductionReportService>(s => s.UpdateAsync(id, request, default), _version);
                 if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
                 var g = await Backend.Run<ProductionReportService, ProductionReportDto>(s => s.GetAsync(id, default));
                 if (g.Success) _stockDocs = g.Value!.StockDocs;
+                _version = await Backend.VersionAsync("ProductionReport", id);
                 _editing = false;
                 Snackbar.Add("گزارش تولید و سندهای انبار ذخیره شد.", Severity.Success);
             }
@@ -464,7 +468,7 @@
     {
         if (!await Dialogs.DeleteAsync($"گزارش تولید {Format.No(_docNo)}", "رسید تولید و حواله‌های مصرف آن هم حذف می‌شود.")) return;
         var id = Id!.Value;
-        var r = await Backend.Run<ProductionReportService>(s => s.DeleteAsync(id, default));
+        var r = await Backend.Run<ProductionReportService>(s => s.DeleteAsync(id, default), _version);
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
         Tabs.CloseCurrentAndGo("/production/reports");
     }

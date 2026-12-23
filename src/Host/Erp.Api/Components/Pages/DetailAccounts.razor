@@ -41,7 +41,7 @@ else
     </MudPaper>
 }
 
-<MudTable SortLabel="مرتب‌سازی" T="DetailAccountRowDto" Items="_rows" Dense="true" Hover="true" Elevation="1" Loading="_loading"
+<MudTable SortLabel="مرتب‌سازی" T="DetailAccountRowDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="1" Loading="_loading"
           RowStyle="@(IsPersonGroup ? "cursor:pointer" : null)" OnRowClick="RowClick">
     <HeaderContent>
         <MudTh><MudTableSortLabel T="DetailAccountRowDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
@@ -93,7 +93,12 @@ else
         </MudTd>
     </RowTemplate>
     <NoRecordsContent><MudText Class="pa-4">تفصیلی‌ای نیست.</MudText></NoRecordsContent>
+    <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
 </MudTable>
+@if (_rows.Count >= DetailService.MaxListed)
+{
+    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">فقط @DetailService.MaxListed مورد اول نشان داده شده است؛ برای بقیه جستجو کنید.</MudAlert>
+}
 <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-1 d-block">تفصیلی دارای ردیف سند حذف نمی‌شود؛ غیرفعالش کنید. حداکثر ۵۰۰ ردیف نمایش داده می‌شود.</MudText>
 
 @code {

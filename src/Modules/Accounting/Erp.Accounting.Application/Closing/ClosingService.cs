@@ -1,5 +1,6 @@
 using System.Globalization;
 using Erp.Accounting.Application.Abstractions;
+using Erp.Accounting.Application.Vouchers;
 using Erp.Accounting.Domain.ChartOfAccounts;
 using Erp.Accounting.Domain.FiscalYears;
 using Erp.Accounting.Domain.Vouchers;
@@ -69,6 +70,7 @@ public class ClosingService(IAccountingDbContext db, IAccessControl access, ICur
         var blockers = await BlockersAsync(year, next, ct);
         if (blockers.Count > 0) throw new DomainException(string.Join(" ", blockers));
 
+        await uow.LockAsync(VoucherLocks.TempNo(year.Id), ct);
         var chart = await ChartAsync(ct);
         var accounts = await db.Accounts.Where(a => a.Level == AccountLevel.Subsidiary).ToDictionaryAsync(a => a.Id, ct);
         var current = accounts.Values.Single(a => a.Code == CurrentProfitCode);
@@ -112,6 +114,7 @@ public class ClosingService(IAccountingDbContext db, IAccessControl access, ICur
                 .Aggregate(new List<Balance>(), (list, b) => Merge(list, b))
                 .Where(b => b.Net != 0).ToList();
             var nextYear = await db.FiscalYears.Include(f => f.Periods).FirstAsync(f => f.Id == next.Id, ct);
+            await uow.LockAsync(VoucherLocks.TempNo(next.Id), ct);
             var nextNo = await db.Vouchers.Where(v => v.FiscalYearId == next.Id).MaxAsync(v => (int?)v.TempNo, ct) ?? 0;
             var open = Voucher.Create(nextYear, nextNo + 1, nextYear.StartDate, $"سند افتتاحیه سال {nextYear.Title} (از بستن سال {year.Title})",
                 user.UserId, now, VoucherType.Opening, new SourceDocument(Module, OpeningDocType, year.Id));
@@ -176,6 +179,7 @@ public class ClosingService(IAccountingDbContext db, IAccessControl access, ICur
         await using var tx = await uow.BeginAsync(ct);
         year.Open(); // سند فقط در سال باز دائم می‌شود
         await db.SaveChangesAsync(ct);
+        await uow.LockAsync(VoucherLocks.VoucherNo(year.Id), ct);
         var lastNo = await db.Vouchers.Where(v => v.FiscalYearId == year.Id).MaxAsync(v => v.VoucherNo, ct) ?? 0;
         var now = clock.GetUtcNow().UtcDateTime;
         foreach (var v in vouchers) v.MarkPermanent(year, ++lastNo, user.UserId, now);

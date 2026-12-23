@@ -248,7 +248,7 @@ public class PersonService(
 
     /// <summary>جستجوی اشخاص با نام، کد ملی، موبایل یا کد تفصیلی؛ با فیلتر نقش و گروه.</summary>
     public async Task<List<PersonListItemDto>> SearchAsync(string? term, short? roleId, int? groupId, bool includeInactive,
-        CancellationToken ct)
+        CancellationToken ct, int max = 200)
     {
         var query = db.Persons.AsNoTracking().AsQueryable();
         if (!includeInactive) query = query.Where(p => p.IsActive);
@@ -268,7 +268,7 @@ public class PersonService(
                                      || p.Mobile!.StartsWith(term) || byCode.Contains(p.Id));
         }
 
-        var persons = await query.OrderBy(p => p.DisplayName).Take(200)
+        var persons = await query.OrderBy(p => p.DisplayName).Take(max)
             .Select(p => new { p.Id, p.Kind, p.DisplayName, p.NationalId, p.Mobile, p.IsActive, p.PersonGroupId,
                 Roles = p.Roles.Select(x => x.RoleId).ToList() })
             .ToListAsync(ct);
@@ -276,6 +276,7 @@ public class PersonService(
         var ids = persons.Select(p => p.Id).ToList();
         var personLinks = new List<PersonLinkInfo>();
         foreach (var link in links) personLinks.AddRange(await link.GetAsync(ids, ct));
+        var codes = personLinks.GroupBy(l => (l.PersonId, l.Kind)).ToDictionary(g => g.Key, g => g.First().Code);
         var roleTitles = await db.PersonRoleTypes.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Title, ct);
         var groupIdsUsed = persons.Select(p => p.PersonGroupId).OfType<int>().Distinct().ToList();
         var groups = await db.LookupItems.AsNoTracking().Where(i => groupIdsUsed.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => i.Title, ct);
@@ -283,8 +284,8 @@ public class PersonService(
         return persons.Select(p => new PersonListItemDto(p.Id, p.Kind, p.DisplayName, p.NationalId, p.Mobile, p.IsActive,
                 p.Roles.Select(x => roleTitles.GetValueOrDefault(x, "?")).ToList(),
                 p.PersonGroupId is int pg ? groups.GetValueOrDefault(pg) : null,
-                personLinks.FirstOrDefault(l => l.PersonId == p.Id && l.Kind == "party")?.Code,
-                personLinks.FirstOrDefault(l => l.PersonId == p.Id && l.Kind == "employee")?.Code))
+                codes.GetValueOrDefault((p.Id, "party")),
+                codes.GetValueOrDefault((p.Id, "employee"))))
             .ToList();
     }
 

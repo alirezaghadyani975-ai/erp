@@ -139,6 +139,14 @@
 - **نقطه سفارش** `inv.Items.MinStock` در برابر جمع موجودی همه انبارها (گزارش `reorder`)؛ کاربر محدود به چند انبار آن را نمی‌بیند.
 - **پشتیبان‌گیری** (اسکریپت مرکزی ۰۳، `BackupService`، `BackupWorker`، `/admin/backup`، مجوز `sec.backup.manage`): مرکزی + شرکت‌های فعال با COPY_ONLY و CHECKSUM؛
   خودکار پیش‌فرض خاموش، هفت فایل روز هفته و یک فایل هر ماه. بازگردانی در برنامه نیست.
+- **کار هم‌زمان چند کاربر**: «شماره/کد بعدی» همیشه داخل تراکنش و بعد از `uow.LockAsync("no:Entity")` (`sp_getapplock`؛ ترتیب: فرم، سند انبار، آخر سند حسابداری
+  `VoucherLocks`)؛ حلقه تلاش دوباره ننویس. بازنویسی بی‌صدا: نسخه رکورد = آخرین ردیفش در `audit.ChangeLog` (`RecordVersions`)؛ فرم تازه پیش از `GetAsync`
+  `_version = await Backend.VersionAsync("Entity", id)` بگیرد، به `Backend.Run(..., _version)` ذخیره و حذف بدهد، در `Fields` پیش‌نویس و در `FormToolbar Version` بیاورد.
+- **فهرست و گزارش بلند**: هر `MudTable` فهرست `RowsPerPage="ListPager.PageSize"` و `<PagerContent><ListPager Count=... /></PagerContent>` (تازه‌ترین در صفحه اول)؛
+  گزارش بی‌مرتب‌سازی با `PageSlice` + `<PageBar>` و چاپ با `_page.PrintAsync`. فهرست کنار فرم پرتعداد: `FormWithList Find=` (۲۰۰ مورد اول، جستجو در همه).
+  سقف تعداد هیچ فهرستی بی‌پیام نباشد.
+- **دوره قفل** برای سند انبار هم هست (اسکریپت ۴۰، `StockDocService.EnsurePeriodOpenAsync`؛ تریگر 50345). نوشتن بها آزاد است.
+- **تحلیل سنی** از سال‌های وصل‌شده با «بستن سال» می‌گذرد (`AgingLinesAsync`).
 - صفحه نخست شخصی: `HomeLayout` (ترجیح `/home/layout`) و `HomeSettings`؛ شاخص یا بخش تازه را در `Parts` بیاور.
 - پارامتر string کامپوننت را همیشه با `@` بده (`Value="@_date"`)؛ بدون `@` خود متن «_date» فرستاده می‌شود.
 - **بسته نصب** (`installer/`، راهنما `installer/README.md`): `build.ps1` (publish + Inno Setup 6) ← `ErpSetup-x.exe`؛ IIS، SQL نمونه ERP،
@@ -150,7 +158,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`40_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`41_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

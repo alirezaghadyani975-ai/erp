@@ -33,7 +33,7 @@
         <MudCheckBox T="bool" Value="_zero" ValueChanged="async v => { _zero = v; await LoadAsync(); }" Label="موجودی صفر هم" Dense="true" />
     </MudStack>
 
-    <MudTable SortLabel="مرتب‌سازی" T="StockBalanceDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="StockBalanceDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/inventory/kardex?item={a.Item!.ItemId}&warehouse={a.Item.WarehouseId}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.ItemCode)">کد</MudTableSortLabel></MudTh>
@@ -52,6 +52,7 @@
             <MudTd Class="num"><b>@context.Quantity.ToString("#,0.######")</b></MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Class="pa-4">موجودی‌ای نیست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
     </MudTable>
 </MudPaper>
 

@@ -60,7 +60,8 @@ internal static class TreasuryText
 public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user, TimeProvider clock,
     IAccessControl access)
 {
-    public async Task<List<ReceiptPaymentListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct)
+    /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
+    public async Task<List<ReceiptPaymentListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
     {
         access.Demand(TreasuryPermissions.ReceiptView);
         var query = db.Receipts.AsNoTracking().Own(access);
@@ -70,7 +71,7 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
             query = query.Where(r => r.Lines.All(l => l.BankAccountId == null || bankIds.Contains(l.BankAccountId.Value)));
         if (!string.IsNullOrWhiteSpace(fromDate)) { var f = PersianDate.Parse(fromDate); query = query.Where(r => r.DocDate >= f); }
         if (!string.IsNullOrWhiteSpace(toDate)) { var t = PersianDate.Parse(toDate); query = query.Where(r => r.DocDate <= t); }
-        var rows = await query.OrderByDescending(r => r.DocDate).ThenByDescending(r => r.DocNo)
+        var rows = await query.OrderByDescending(r => r.DocDate).ThenByDescending(r => r.DocNo).Take(latest ?? int.MaxValue)
             .Select(r => new
             {
                 r.Id, r.DocNo, r.DocDate, r.Description, r.IsOpening,
@@ -109,6 +110,7 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
     {
         access.Demand(TreasuryPermissions.ReceiptCreate);
         await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("no:Receipt", ct);
         var no = (await db.Receipts.MaxAsync(r => (int?)r.DocNo, ct) ?? 0) + 1;
         var receipt = new Receipt(no, user.UserId, clock.GetUtcNow().UtcDateTime);
         var (person, type) = await ApplyAsync(receipt, request, ct);
@@ -244,7 +246,8 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
 public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user, TimeProvider clock,
     IAccessControl access)
 {
-    public async Task<List<ReceiptPaymentListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct)
+    /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
+    public async Task<List<ReceiptPaymentListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
     {
         access.Demand(TreasuryPermissions.PaymentView);
         var query = db.Payments.AsNoTracking().Own(access);
@@ -254,7 +257,7 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
             query = query.Where(r => r.Lines.All(l => l.BankAccountId == null || bankIds.Contains(l.BankAccountId.Value)));
         if (!string.IsNullOrWhiteSpace(fromDate)) { var f = PersianDate.Parse(fromDate); query = query.Where(r => r.DocDate >= f); }
         if (!string.IsNullOrWhiteSpace(toDate)) { var t = PersianDate.Parse(toDate); query = query.Where(r => r.DocDate <= t); }
-        var rows = await query.OrderByDescending(r => r.DocDate).ThenByDescending(r => r.DocNo)
+        var rows = await query.OrderByDescending(r => r.DocDate).ThenByDescending(r => r.DocNo).Take(latest ?? int.MaxValue)
             .Select(r => new
             {
                 r.Id, r.DocNo, r.DocDate, r.Description, r.IsOpening,
@@ -309,6 +312,7 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
     {
         access.Demand(TreasuryPermissions.PaymentCreate);
         await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("no:Payment", ct);
         var no = (await db.Payments.MaxAsync(r => (int?)r.DocNo, ct) ?? 0) + 1;
         var payment = new Payment(no, user.UserId, clock.GetUtcNow().UtcDateTime);
         var (person, type, spent) = await ApplyAsync(payment, request, ct);

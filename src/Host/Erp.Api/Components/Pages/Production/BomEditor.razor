@@ -14,7 +14,7 @@
 }
 
 <FormToolbar Title="@(Id is null ? "فرمول ساخت جدید" : $"فرمول ساخت {_code}")" Permission="prd.bom" AttachEntity="Bom" AttachId="Id" IsNew="Id is null" Editing="_editing" Busy="_busy" CanDelete="_reportCount == 0"
-             OnNew="@(() => Tabs.Go("/production/boms/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go("/production/boms/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_reportCount > 0) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">در @_reportCount گزارش تولید</MudChip> }
     </Chips>
@@ -23,7 +23,7 @@
     </Extra>
 </FormToolbar>
 <FormDraft Owner="this" Title="@(Id is null ? "فرمول ساخت جدید" : $"فرمول ساخت {_code}")" Restored="() => _editing = true"
-           Fields="@([nameof(_code), nameof(_title), nameof(_productId), nameof(_baseQty), nameof(_outWh), nameof(_inWh), nameof(_from), nameof(_to), nameof(_default), nameof(_active), nameof(_notes), nameof(_materials), nameof(_scraps), nameof(_ops)])" />
+           Fields="@([nameof(_version), nameof(_code), nameof(_title), nameof(_productId), nameof(_baseQty), nameof(_outWh), nameof(_inWh), nameof(_from), nameof(_to), nameof(_default), nameof(_active), nameof(_notes), nameof(_materials), nameof(_scraps), nameof(_ops)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm Spacing="0" ReadOnly="!_editing">
@@ -233,6 +233,8 @@
     private string? _code, _title, _from, _to, _notes;
     private int? _productId, _outWh, _inWh;
     private decimal _baseQty = 1;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _default = true, _active = true, _busy, _subOpen, _timeOpen;
     private int _reportCount;
     private List<MaterialRow> _materials = [new()];
@@ -265,6 +267,7 @@
         _centers = (await Backend.Run<BomService, List<LookupDto>>(s => s.CentersAsync(default))).Value ?? [];
         if (Id is int id)
         {
+            _version = await Backend.VersionAsync("Bom", id);
             var r = await Backend.Run<BomService, BomDto>(s => s.GetAsync(id, default));
             if (!r.Success) { _missing = r.Error; return; }
             var b = r.Value!;
@@ -337,8 +340,9 @@
             var request = Request();
             if (Id is int id)
             {
-                var r = await Backend.Run<BomService>(s => s.UpdateAsync(id, request, default));
+                var r = await Backend.Run<BomService>(s => s.UpdateAsync(id, request, default), _version);
                 if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+                _version = await Backend.VersionAsync("Bom", id);
                 _editing = false;
                 Snackbar.Add("فرمول ساخت ذخیره شد.", Severity.Success);
             }
@@ -357,7 +361,7 @@
     {
         if (!await Dialogs.DeleteAsync($"فرمول {_code}", "فرمولی که در گزارش تولید آمده حذف نمی‌شود.")) return;
         var id = Id!.Value;
-        var r = await Backend.Run<BomService>(s => s.DeleteAsync(id, default));
+        var r = await Backend.Run<BomService>(s => s.DeleteAsync(id, default), _version);
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
         Tabs.CloseCurrentAndGo("/production/boms");
     }

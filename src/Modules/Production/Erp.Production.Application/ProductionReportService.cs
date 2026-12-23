@@ -87,6 +87,7 @@ public class ProductionReportService(IProductionDbContext db, IAccessControl acc
     {
         access.Demand(ProductionPermissions.ReportCreate);
         await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("no:ProductionReport", ct);
         var no = (await db.Reports.MaxAsync(x => (int?)x.DocNo, ct) ?? 0) + 1;
         var report = new ProductionReport(no, user.UserId, clock.GetUtcNow().UtcDateTime);
         await ApplyAsync(report, r, ct);

@@ -1,4 +1,5 @@
 using Erp.Accounting.Application.Abstractions;
+using Erp.Accounting.Application.Vouchers;
 using Erp.Accounting.Application.Details;
 using Erp.Accounting.Contracts;
 using Erp.Accounting.Domain.ChartOfAccounts;
@@ -52,6 +53,7 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
 
         if (voucher is null)
         {
+            await uow.LockAsync(VoucherLocks.TempNo(fiscalYear.Id), ct);
             var tempNo = (await db.Vouchers.Where(v => v.FiscalYearId == fiscalYear.Id).MaxAsync(v => (int?)v.TempNo, ct) ?? 0) + 1;
             voucher = Voucher.Create(fiscalYear, tempNo, request.Date, request.Description, user.UserId,
                 clock.GetUtcNow().UtcDateTime, VoucherType.Normal,

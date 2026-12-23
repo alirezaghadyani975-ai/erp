@@ -45,7 +45,7 @@
 else
 {
     <MudPaper Class="pa-3" Elevation="1">
-        <MudTable T="KardexRowDto" Items="_kardex.Rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+        <MudTable T="KardexRowDto" Items="_page.Of(_kardex.Rows)" Dense="true" Hover="true" Elevation="0" Loading="_loading"
                   OnRowClick="@(a => Open(a.Item!))" RowStyle="cursor:pointer">
             <HeaderContent>
                 <MudTh>تاریخ</MudTh>
@@ -91,10 +91,13 @@ else
                 <MudTd Class="num"><b>@(_kardex.ClosingAmount is { } c ? Format.Amount(c) : "")</b></MudTd>
             </FooterContent>
         </MudTable>
+        <PageBar State="_page" Changed="StateHasChanged" />
     </MudPaper>
 }
 
 @code {
+    private readonly PageSlice _page = new();
+
     [SupplyParameterFromQuery(Name = "item")] public int? ItemParam { get; set; }
     [SupplyParameterFromQuery(Name = "warehouse")] public int? WarehouseParam { get; set; }
 

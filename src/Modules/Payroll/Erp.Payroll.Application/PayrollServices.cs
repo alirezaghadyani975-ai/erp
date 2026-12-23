@@ -268,7 +268,7 @@ public class PaySettingsService(IPayrollDbContext db, IAccessControl access)
 /// حکم حقوقی: مقدار اقلام «حکمی» (مزد روزانه، پایه سنوات، ...) از تاریخ اجرا تا حکم بعدی.
 /// یک حکم در هر تاریخ برای هر کارمند؛ تاریخ اجرا از استخدام تا ترک کار.
 /// </summary>
-public class DecreeService(IPayrollDbContext db, IAccessControl access, ICurrentUser user, TimeProvider clock)
+public class DecreeService(IPayrollDbContext db, IAccessControl access, ICurrentUser user, TimeProvider clock, IUnitOfWork uow)
 {
     public const string DailyWageCode = "DAILY_WAGE";
 
@@ -318,11 +318,14 @@ public class DecreeService(IPayrollDbContext db, IAccessControl access, ICurrent
     public async Task<int> CreateAsync(SaveDecreeRequest r, CancellationToken ct)
     {
         access.Demand(PayrollPermissions.DecreeCreate);
+        await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("no:Decree", ct);
         var no = (await db.Decrees.MaxAsync(d => (int?)d.DocNo, ct) ?? 0) + 1;
         var d = new Decree(r.EmployeeId, no, user.UserId, clock.GetUtcNow().UtcDateTime);
         await ApplyAsync(d, r, ct);
         db.Add(d);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return d.Id;
     }
 

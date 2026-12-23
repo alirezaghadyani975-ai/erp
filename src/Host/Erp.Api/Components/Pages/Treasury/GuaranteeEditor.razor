@@ -16,7 +16,7 @@
 <FormWithList Title="اسناد تضمینی" Load="LoadSideAsync" NewUrl="/treasury/guarantees/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="trs.guarantee" AuditEntity="Guarantee" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!LockedForEdit" CanDelete="!LockedForEdit" Busy="_saving"
              SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")" VoucherId="_dto?.Voucher?.VoucherId" LockReason="@LockText"
-             OnNew="@(() => Tabs.Go("/treasury/guarantees/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go("/treasury/guarantees/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_dto?.Voucher is { } v)
         {
@@ -47,7 +47,7 @@
     </Extra>
 </FormToolbar>
 <FormDraft Owner="this" Title="@Heading" Restored="DraftRestoredAsync"
-           Fields="@([nameof(_direction), nameof(_kind), nameof(_date), nameof(_due), nameof(_number), nameof(_subject), nameof(_description), nameof(_personId), nameof(_personName), nameof(_bankAccountId), nameof(_bankGuaranteeId), nameof(_leafId), nameof(_amount)])" />
+           Fields="@([nameof(_version), nameof(_direction), nameof(_kind), nameof(_date), nameof(_due), nameof(_number), nameof(_subject), nameof(_description), nameof(_personId), nameof(_personName), nameof(_bankAccountId), nameof(_bankGuaranteeId), nameof(_leafId), nameof(_amount)])" />
 
 @if (_error is not null)
 {
@@ -173,6 +173,8 @@
     private int? _personId, _bankAccountId, _bankGuaranteeId;
     private long? _leafId;
     private decimal _amount;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _loading = true, _saving, _returnOpen, _editing;
     private int _listVersion;
     private string? _error;
@@ -216,6 +218,7 @@
 
     private async Task LoadAsync(long id)
     {
+        _version = await Backend.VersionAsync("Guarantee", id);
         var r = await Backend.Run<GuaranteeService, GuaranteeDto>(s => s.GetAsync(id, default));
         if (!r.Success) { _error = r.Error; return; }
         var x = _dto = r.Value!;
@@ -301,7 +304,7 @@
         _saving = true;
         if (Id is long id)
         {
-            var r = await Backend.Run<GuaranteeService>(s => s.UpdateAsync(id, request, default));
+            var r = await Backend.Run<GuaranteeService>(s => s.UpdateAsync(id, request, default), _version);
             _saving = false;
             if (!r.Success) { _error = r.Error; return; }
             Snackbar.Add("سند تضمینی ذخیره شد و سند انتظامی‌اش اصلاح شد.", Severity.Success);
@@ -348,7 +351,7 @@
     {
         if (Id is not long id) return;
         if (!await Dialogs.DeleteAsync($"سند تضمینی شماره {Format.No(_dto?.DocNo ?? 0)}", "سند انتظامی آن هم حذف می‌شود و برگ یا ضمانت‌نامه آزاد می‌شود.")) return;
-        var r = await Backend.Run<GuaranteeService>(s => s.DeleteAsync(id, default));
+        var r = await Backend.Run<GuaranteeService>(s => s.DeleteAsync(id, default), _version);
         if (!r.Success) { _error = r.Error; return; }
         Snackbar.Add("سند تضمینی حذف شد.", Severity.Success);
         Tabs.CloseCurrentAndGo("/treasury/guarantees");

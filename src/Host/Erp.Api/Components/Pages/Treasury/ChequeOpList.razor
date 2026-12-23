@@ -25,7 +25,7 @@
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable SortLabel="مرتب‌سازی" T="ChequeOperationListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="ChequeOperationListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/treasury/cheque-ops/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="ChequeOperationListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeOperationListItemDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeOperationListItemDto" SortBy="@(x => x.OperationTitle)">عملیات</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeOperationListItemDto" SortBy="@(x => x.TargetTitle)">صندوق / بانک</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeOperationListItemDto" SortBy="@(x => x.ChequeCount)">تعداد چک</MudTableSortLabel></MudTh>
@@ -47,6 +47,7 @@
             </MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Class="pa-4">عملیاتی ثبت نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
     </MudTable>
 </MudPaper>
 

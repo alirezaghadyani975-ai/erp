@@ -27,7 +27,7 @@
         <div style="width:170px"><PersianDateField Value="@_to" ValueChanged="async v => { _to = v; await LoadAsync(); }" Label="تا تاریخ" /></div>
         <DateRangePicks From="@_from" To="@_to" Picked="async r => { (_from, _to) = r; await LoadAsync(); }" />
     </MudStack>
-    <MudTable SortLabel="مرتب‌سازی" T="SalesReturnListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="SalesReturnListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/sales/returns/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="SalesReturnListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
@@ -57,6 +57,7 @@
             </MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Class="pa-4">برگشتی ثبت نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
     </MudTable>
 </MudPaper>
 

@@ -2,6 +2,7 @@ using Erp.Accounting.Application.Abstractions;
 using Erp.Accounting.Contracts;
 using Erp.Accounting.Domain.Details;
 using Erp.Accounting.Domain.Vouchers;
+using Erp.SharedKernel.Abstractions;
 using Erp.SharedKernel.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,7 +12,7 @@ namespace Erp.Accounting.Application.Details;
 /// تفصیلی صندوق‌ها، حساب‌های بانکی و تنخواه‌گردان‌ها برای ماژول خزانه‌داری (SourceModule = treasury).
 /// گروه هر نوع با کلید سیستمی (cash، bank، imprest) پیدا می‌شود.
 /// </summary>
-public class TreasuryDetailLinks(IAccountingDbContext db) : ITreasuryDetailLinks
+public class TreasuryDetailLinks(IAccountingDbContext db, IUnitOfWork uow) : ITreasuryDetailLinks
 {
     public const string SourceModule = "treasury";
 
@@ -39,7 +40,7 @@ public class TreasuryDetailLinks(IAccountingDbContext db) : ITreasuryDetailLinks
                        ?? throw new DomainException($"گروه تفصیلی «{TitleOf(kind)}» تعریف نشده است.");
             if (!type.IsActive)
                 throw new DomainException($"گروه تفصیلی «{type.Title}» غیرفعال است.");
-            var code = await DetailService.NextCodeAsync(db, type, ct);
+            var code = await DetailService.NextCodeAsync(db, uow, type, ct);
             detail = new DetailAccount(type, code, title, null, SourceModule, id);
             db.DetailAccounts.Add(detail);
         }

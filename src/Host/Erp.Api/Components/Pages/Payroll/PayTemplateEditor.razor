@@ -14,7 +14,7 @@
 }
 
 <FormToolbar Title="@(Id is null ? "الگوی محاسبه جدید" : $"الگوی محاسبه {_title}")" Permission="pay.template" IsNew="Id is null" Editing="_editing" Busy="_busy"
-             OnNew="@(() => Tabs.Go("/payroll/templates/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go("/payroll/templates/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_employeeCount > 0) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@_employeeCount کارمند</MudChip> }
     </Chips>
@@ -28,7 +28,7 @@
     </Extra>
 </FormToolbar>
 <FormDraft Owner="this" Title="@(Id is null ? "الگوی محاسبه جدید" : $"الگوی محاسبه {_title}")" Restored="() => _editing = true"
-           Fields="@([nameof(_code), nameof(_title), nameof(_notes), nameof(_groupId), nameof(_active), nameof(_rows)])" />
+           Fields="@([nameof(_version), nameof(_code), nameof(_title), nameof(_notes), nameof(_groupId), nameof(_active), nameof(_rows)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm Spacing="0" ReadOnly="!_editing">
@@ -136,6 +136,8 @@
     private List<Row> _rows = [];
     private string? _code, _title, _notes, _copyCode, _copyTitle;
     private int? _groupId;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _active = true, _busy, _copyOpen, _formulaOpen;
     private int _employeeCount;
     private List<FormulaVariableDto> _catalog = [];
@@ -185,6 +187,7 @@
         _rows = items.OrderBy(i => i.SortOrder).ThenBy(i => i.Code).Select(i => new Row(i) { Included = Id is null }).ToList();
         if (Id is int id)
         {
+            _version = await Backend.VersionAsync("CalcTemplate", id);
             var r = await Backend.Run<PayTemplateService, CalcTemplateDto>(s => s.TemplateAsync(id, default));
             if (!r.Success) { _missing = r.Error; return; }
             var t = r.Value!;
@@ -211,8 +214,9 @@
         {
             if (Id is int id)
             {
-                var r = await Backend.Run<PayTemplateService>(s => s.UpdateTemplateAsync(id, request, default));
+                var r = await Backend.Run<PayTemplateService>(s => s.UpdateTemplateAsync(id, request, default), _version);
                 if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+                _version = await Backend.VersionAsync("CalcTemplate", id);
                 _editing = false;
                 Snackbar.Add("الگو ذخیره شد.", Severity.Success);
             }
@@ -242,7 +246,7 @@
     {
         if (!await Dialogs.DeleteAsync($"الگوی «{_title}»", "الگویی که به کارکنان وصل است یا در حقوق آمده حذف نمی‌شود.")) return;
         var id = Id!.Value;
-        var r = await Backend.Run<PayTemplateService>(s => s.DeleteTemplateAsync(id, default));
+        var r = await Backend.Run<PayTemplateService>(s => s.DeleteTemplateAsync(id, default), _version);
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
         Tabs.CloseCurrentAndGo("/payroll/templates");
     }

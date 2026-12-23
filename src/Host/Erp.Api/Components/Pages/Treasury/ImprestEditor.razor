@@ -17,7 +17,7 @@
 <FormToolbar Title="@Heading" Permission="trs.imprest" AuditEntity="ImprestSettlement" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!Locked" CanDelete="!Locked" Busy="_saving"
              SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")"
              LockReason="@(Locked ? "سند حسابداری این فرم دائم شده است؛ فرم فقط قابل مشاهده است." : null)"
-             OnNew="@(() => Tabs.Go("/treasury/imprest/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go("/treasury/imprest/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_voucher is not null)
         {
@@ -26,7 +26,7 @@
     </Chips>
 </FormToolbar>
 <FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
-           Fields="@([nameof(_fundId), nameof(_date), nameof(_description), nameof(_lines)])" />
+           Fields="@([nameof(_version), nameof(_fundId), nameof(_date), nameof(_description), nameof(_lines)])" />
 
 @if (_error is not null)
 {
@@ -222,6 +222,8 @@
     private string? _description;
     private int _docNo;
     private TreasuryVoucherDto? _voucher;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _loading = true, _saving, _editing;
     private int _listVersion;
     private string? _error;
@@ -249,6 +251,7 @@
 
     private async Task LoadAsync(long id)
     {
+        _version = await Backend.VersionAsync("ImprestSettlement", id);
         var r = await Backend.Run<ImprestSettlementService, ImprestSettlementDto>(s => s.GetAsync(id, default));
         if (!r.Success) { _error = r.Error; return; }
         var x = r.Value!;
@@ -328,7 +331,7 @@
         _saving = true;
         if (Id is long id)
         {
-            var r = await Backend.Run<ImprestSettlementService>(s => s.UpdateAsync(id, request, default));
+            var r = await Backend.Run<ImprestSettlementService>(s => s.UpdateAsync(id, request, default), _version);
             _saving = false;
             if (!r.Success) { _error = r.Error; return; }
             Snackbar.Add("صورت‌هزینه ذخیره شد و سند حسابداری‌اش اصلاح شد.", Severity.Success);
@@ -350,7 +353,7 @@
     {
         if (Id is not long id) return;
         if (!await Dialogs.DeleteAsync($"صورت‌هزینه تنخواه شماره {Format.No(_docNo)}", "سند حسابداری آن هم حذف می‌شود.")) return;
-        var r = await Backend.Run<ImprestSettlementService>(s => s.DeleteAsync(id, default));
+        var r = await Backend.Run<ImprestSettlementService>(s => s.DeleteAsync(id, default), _version);
         if (!r.Success) { _error = r.Error; return; }
         Snackbar.Add("صورت‌هزینه و سند حسابداری‌اش حذف شد.", Severity.Success);
         Tabs.CloseCurrentAndGo("/treasury/imprest");

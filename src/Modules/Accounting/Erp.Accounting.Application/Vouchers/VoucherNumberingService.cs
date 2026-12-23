@@ -51,6 +51,7 @@ public class VoucherNumberingService(IAccountingDbContext db, IAccessControl acc
         if (vouchers.Count == 0) return 0;
 
         await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync(VoucherLocks.VoucherNo(year.Id), ct);
         var lastNo = await db.Vouchers.Where(v => v.FiscalYearId == year.Id).MaxAsync(v => v.VoucherNo, ct) ?? 0;
         var now = clock.GetUtcNow().UtcDateTime;
         foreach (var v in vouchers.OrderBy(v => v.VoucherDate).ThenBy(v => TypeOrder(v.Type)).ThenBy(v => v.TempNo))

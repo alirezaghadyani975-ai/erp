@@ -1,0 +1,24 @@
+@* نوار صفحه‌های گزارش بلند؛ بعد از جدول گذاشته شود (PageSlice). *@
+
+@if (State.Active)
+{
+    <div class="page-bar no-print">
+        <span>ردیف <span class="code">@N(State.Page * State.Size + 1)</span> تا <span class="code">@N(Math.Min((State.Page + 1) * State.Size, State.Count))</span> از <span class="code">@N(State.Count)</span></span>
+        <MudPagination Count="State.Pages" Selected="State.Page + 1" SelectedChanged="GoAsync" BoundaryCount="1" MiddleCount="3" Size="Size.Small" />
+    </div>
+    <div class="print-only">فقط ردیف‌های همین صفحه چاپ شده است؛ برای چاپ همه، دکمه «چاپ» بالای گزارش را بزنید.</div>
+}
+
+@code {
+    [Parameter, EditorRequired] public PageSlice State { get; set; } = null!;
+    /// <summary>گزارش دوباره کشیده شود (StateHasChanged خود گزارش).</summary>
+    [Parameter, EditorRequired] public EventCallback Changed { get; set; }
+
+    private static string N(int value) => value.ToString("#,0");
+
+    private Task GoAsync(int page)
+    {
+        State.Go(page - 1);
+        return Changed.InvokeAsync();
+    }
+}

@@ -1,6 +1,7 @@
 using Erp.Accounting.Application.Abstractions;
 using Erp.Accounting.Domain.Details;
 using Erp.BaseData.Contracts;
+using Erp.SharedKernel.Abstractions;
 using Erp.SharedKernel.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,7 +12,7 @@ namespace Erp.Accounting.Application.Details;
 /// هر شخص با نقش طرف‌حسابی یک تفصیلی مشترک در گروه «اشخاص» نوع خودش، و با نقش کارمند یک تفصیلی کارکنان می‌گیرد.
 /// تفصیلی‌ها با تغییر نام شخص هم‌نام و با غیرفعال شدنش غیرفعال می‌شوند. نقش که برداشته شود تفصیلی می‌ماند.
 /// </summary>
-public class PersonDetailLinks(IAccountingDbContext db) : IPersonLinks
+public class PersonDetailLinks(IAccountingDbContext db, IUnitOfWork uow) : IPersonLinks
 {
     public async Task SyncAsync(PersonSnapshot person, CancellationToken ct)
     {
@@ -83,7 +84,7 @@ public class PersonDetailLinks(IAccountingDbContext db) : IPersonLinks
                        ? "گروه تفصیلی کارکنان تعریف نشده است (صفحه گروه‌های تفصیلی)."
                        : $"گروه تفصیلی اشخاص {(person.Kind == PersonKind.Natural ? "حقیقی" : "حقوقی")} تعریف نشده است (صفحه گروه‌های تفصیلی).");
 
-        var code = await DetailService.NextCodeAsync(db, type, ct);
+        var code = await DetailService.NextCodeAsync(db, uow, type, ct);
         var detail = new DetailAccount(type, code, person.DisplayName, person.Id, ownerModule, person.Id);
         db.DetailAccounts.Add(detail);
         await db.SaveChangesAsync(ct); // کد بعدی برای تفصیلی بعدی همین تراکنش دیده شود

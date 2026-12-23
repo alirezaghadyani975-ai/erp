@@ -50,6 +50,7 @@ public class TransferService(ITreasuryDbContext db, IVoucherPosting posting, IUn
     {
         access.Demand(TreasuryPermissions.TransferCreate);
         await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("no:Transfer", ct);
         var no = (await db.Transfers.MaxAsync(t => (int?)t.DocNo, ct) ?? 0) + 1;
         var transfer = new Transfer(no, user.UserId, clock.GetUtcNow().UtcDateTime);
         await ApplyAsync(transfer, r, ct);
@@ -228,6 +229,7 @@ public class ImprestSettlementService(ITreasuryDbContext db, IVoucherPosting pos
     {
         access.Demand(TreasuryPermissions.ImprestCreate);
         await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("no:ImprestSettlement", ct);
         var no = (await db.ImprestSettlements.MaxAsync(s => (int?)s.DocNo, ct) ?? 0) + 1;
         var s = new ImprestSettlement(no, user.UserId, clock.GetUtcNow().UtcDateTime);
         var fund = await ApplyAsync(s, r, ct);

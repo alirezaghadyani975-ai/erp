@@ -22,7 +22,7 @@
         <div style="width:170px"><PersianDateField Value="@_to" ValueChanged="async v => { _to = v; await LoadAsync(); }" Label="تا تاریخ" /></div>
         <DateRangePicks From="@_from" To="@_to" Picked="async r => { (_from, _to) = r; await LoadAsync(); }" />
     </MudStack>
-    <MudTable SortLabel="مرتب‌سازی" T="TransferDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="TransferDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/treasury/transfers/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="TransferDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="TransferDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="TransferDto" SortBy="@(x => x.FromTitle)">از</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="TransferDto" SortBy="@(x => x.ToTitle)">به</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="TransferDto" SortBy="@(x => x.Description)">شرح</MudTableSortLabel></MudTh>
@@ -44,6 +44,7 @@
             </MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Class="pa-4">انتقالی ثبت نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
     </MudTable>
 </MudPaper>
 

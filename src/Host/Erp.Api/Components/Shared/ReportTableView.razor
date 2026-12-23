@@ -28,7 +28,7 @@
                 }
                 <ExcelButton Build="BuildExcel" Disabled="r.Rows.Count == 0" />
                 <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" Disabled="r.Rows.Count == 0"
-                           OnClick="@(() => JS.InvokeVoidAsync("print").AsTask())">چاپ</MudButton>
+                           OnClick="@(() => _page.PrintAsync(JS, StateHasChanged))">چاپ</MudButton>
             </div>
         </div>
         @if (r.Rows.Count == 0)
@@ -71,7 +71,7 @@
                         }
                     </thead>
                     <tbody>
-                        @foreach (var row in r.Rows)
+                        @foreach (var row in _page.Of(r.Rows))
                         {
                             var hasChildren = row.Children is { Count: > 0 };
                             var open = hasChildren && _open.Contains(row);
@@ -117,6 +117,7 @@
                     }
                 </table>
             </div>
+            <PageBar State="_page" Changed="StateHasChanged" />
         }
     </div>
 }
@@ -128,6 +129,7 @@
     [Parameter] public string? Kind { get; set; }
     [CascadingParameter] public TabContext? Context { get; set; }
 
+    private readonly PageSlice _page = new(300);
     private readonly HashSet<ReportRow> _open = new(ReferenceEqualityComparer.Instance);
     private ReportTable? _shown;
     private bool _allOpen;

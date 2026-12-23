@@ -18,7 +18,7 @@
                 <MudTooltip Text="به‌روزرسانی"><MudIconButton Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" OnClick="LoadAsync" aria-label="به‌روزرسانی" /></MudTooltip>
                 <MudTooltip Text="بستن فهرست"><MudIconButton Icon="@Icons.Material.Outlined.KeyboardDoubleArrowRight" Size="Size.Small" OnClick="Toggle" aria-label="بستن فهرست" /></MudTooltip>
             </div>
-            <MudTextField T="string" @bind-Value="_term" Immediate="true" Placeholder="جستجو در فهرست" Clearable="true"
+            <MudTextField T="string" Value="_term" ValueChanged="TermChanged" Immediate="true" DebounceInterval="300" Placeholder="جستجو در فهرست" Clearable="true"
                           Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
             @if (_loading)
@@ -49,7 +49,7 @@
                 {
                     <MudText Typo="Typo.caption" Color="Color.Secondary" Class="pa-2">رکوردی ثبت نشده است.</MudText>
                 }
-                @if (_items.Count > MaxShown && Visible.Count() == MaxShown)
+                @if (_items.Count >= MaxShown && Visible.Count() >= MaxShown)
                 {
                     <MudText Typo="Typo.caption" Color="Color.Secondary" Class="pa-2">@MaxShown مورد اول؛ برای بقیه جستجو کنید.</MudText>
                 }
@@ -69,7 +69,12 @@
     private const int MaxShown = 200;
 
     [Parameter, EditorRequired] public string Title { get; set; } = "";
-    [Parameter, EditorRequired] public Func<Task<List<SideItem>>> Load { get; set; } = null!;
+    /// <summary>همه رکوردها (فرم‌هایی که کم‌تعدادند)؛ جستجو در همان‌ها.</summary>
+    [Parameter] public Func<Task<List<SideItem>>>? Load { get; set; }
+    /// <summary>
+    /// فرم‌های پرتعداد، به‌جای Load: با null فقط <see cref="MaxShown"/> مورد اول (<see cref="Latest"/>) و با عبارت، جستجو در همه رکوردها.
+    /// </summary>
+    [Parameter] public Func<string?, Task<List<SideItem>>>? Find { get; set; }
     [Parameter] public string? NewUrl { get; set; }
     /// <summary>نشانی رکورد جاری برای پررنگ کردن.</summary>
     [Parameter] public string? CurrentUrl { get; set; }
@@ -78,7 +83,10 @@
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [CascadingParameter] public TabContext? Context { get; set; }
 
-    private List<SideItem> _items = [];
+    /// <summary>تعداد رکورد برای خواندن فهرست بدون جستجو؛ با جستجو همه.</summary>
+    public static int? Latest(string? term) => term is null ? MaxShown : null;
+
+    private List<SideItem> _items = [], _found = [];
     private string? _term;
     private bool _loading;
     private int _loadedVersion = -1;
@@ -88,8 +96,8 @@
         get
         {
             var term = PersianText.NormalizeOrNull(_term);
-            var q = term is null ? _items : _items.Where(i => i.SearchText.Contains(term));
-            return q.Take(MaxShown);
+            if (term is null) return _items.Take(MaxShown);
+            return _items.Where(i => i.SearchText.Contains(term)).Concat(_found).DistinctBy(i => i.Url).Take(MaxShown);
         }
     }
 
@@ -103,9 +111,20 @@
     private async Task LoadAsync()
     {
         _loading = true;
-        try { _items = await Load(); }
+        try { _items = Find is not null ? await Find(null) : Load is not null ? await Load() : []; }
         catch { _items = []; }
         _loading = false;
+    }
+
+    /// <summary>اول در همان‌هایی که هست، و اگر رکوردهای بیشتری در کار است در همه آن‌ها.</summary>
+    private async Task TermChanged(string? value)
+    {
+        (_term, _found) = (value, []);
+        if (Find is null || _items.Count < MaxShown || PersianText.NormalizeOrNull(value) is not { Length: > 1 } term) return;
+        _loading = true;
+        var found = await Find(term);
+        if (_term != value) return; // عبارت تازه‌تری نوشته شده
+        (_found, _loading) = (found, false);
     }
 
     private bool IsCurrent(SideItem item) => CurrentUrl is not null && item.Url == CurrentUrl;

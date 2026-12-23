@@ -34,7 +34,7 @@
     <MudAlert Severity="Severity.Error" Class="mb-2">@_error</MudAlert>
 }
 <MudPaper Elevation="1">
-    <MudTable SortLabel="مرتب‌سازی" T="SecurityLogDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading" FixedHeader="true" Height="65vh">
+    <MudTable SortLabel="مرتب‌سازی" T="SecurityLogDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading" FixedHeader="true" Height="65vh">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="SecurityLogDto" SortBy="@(x => x.At)">زمان</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="SecurityLogDto" SortBy="@(x => x.EventType)">رویداد</MudTableSortLabel></MudTh>
@@ -54,6 +54,7 @@
             <MudTd>@context.Details</MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Typo="Typo.body2">رویدادی پیدا نشد.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
     </MudTable>
 </MudPaper>
 

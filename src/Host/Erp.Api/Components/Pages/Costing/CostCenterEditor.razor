@@ -16,7 +16,7 @@
 
 <FormWithList Title="مراکز هزینه" Load="LoadSideAsync" NewUrl="/costing/centers/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@(IsNew ? "مرکز هزینه جدید" : _model.Title)" Permission="cost.center" AuditEntity="CostCenter" AuditId="Id" IsNew="IsNew" Editing="_editing" Busy="_saving"
-             OnNew="@(() => Tabs.Go("/costing/centers/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="OnParametersSetAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go("/costing/centers/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="OnParametersSetAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_model.Code is not null)
         {
@@ -26,7 +26,7 @@
     </Chips>
 </FormToolbar>
 <FormDraft Owner="this" Title="@(IsNew ? "مرکز هزینه جدید" : _model.Title)" Restored="() => _editing = true"
-           Fields="@([nameof(_model), nameof(_manager)])" />
+           Fields="@([nameof(_version), nameof(_model), nameof(_manager)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm Spacing="0" ReadOnly="!_editing">
@@ -182,6 +182,8 @@
     private List<CostCenterListItemDto> _centers = [];
     private List<CostBaseDto> _bases = [];
     private PersonListItemDto? _manager;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _loading = true;
     private bool _saving;
     private bool _editing;
@@ -198,6 +200,7 @@
         _bases = (await Backend.Run<CostSetupService, List<CostBaseDto>>(s => s.GetCostBasesAsync(default))).Value ?? [];
         if (Id is int id)
         {
+            _version = await Backend.VersionAsync("CostCenter", id);
             var r = await Backend.Run<CostCenterService, CostCenterDetailsDto>(s => s.GetAsync(id, default));
             if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); Tabs.CloseCurrentAndGo("/costing/centers"); return; }
             _model = r.Value!;
@@ -260,7 +263,7 @@
             }
             else
             {
-                var r = await Backend.Run<CostCenterService>(s => s.UpdateAsync(Id!.Value, _model, default));
+                var r = await Backend.Run<CostCenterService>(s => s.UpdateAsync(Id!.Value, _model, default), _version);
                 if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
                 Snackbar.Add("تغییرات ذخیره شد.", Severity.Success);
                 _listVersion++;
@@ -276,7 +279,7 @@
     private async Task DeleteAsync()
     {
         if (!await Dialogs.DeleteAsync($"مرکز «{_model.Title}»", "تفصیلی آن هم حذف می‌شود؛ اگر در سند آمده باشد فقط غیرفعال‌کردن ممکن است.")) return;
-        var r = await Backend.Run<CostCenterService>(s => s.DeleteAsync(Id!.Value, default));
+        var r = await Backend.Run<CostCenterService>(s => s.DeleteAsync(Id!.Value, default), _version);
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
         Snackbar.Add("مرکز حذف شد.", Severity.Success);
         Tabs.CloseCurrentAndGo("/costing/centers");

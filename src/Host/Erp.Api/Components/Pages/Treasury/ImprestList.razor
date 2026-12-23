@@ -24,7 +24,7 @@
         <div style="width:170px"><PersianDateField Value="@_to" ValueChanged="async v => { _to = v; await LoadAsync(); }" Label="تا تاریخ" /></div>
         <DateRangePicks From="@_from" To="@_to" Picked="async r => { (_from, _to) = r; await LoadAsync(); }" />
     </MudStack>
-    <MudTable SortLabel="مرتب‌سازی" T="ImprestSettlementListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="ImprestSettlementListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/treasury/imprest/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="ImprestSettlementListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ImprestSettlementListItemDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ImprestSettlementListItemDto" SortBy="@(x => x.FundTitle)">تنخواه‌گردان</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ImprestSettlementListItemDto" SortBy="@(x => x.Description)">شرح</MudTableSortLabel></MudTh>
@@ -49,6 +49,7 @@
             <MudTd />
         </FooterContent>
         <NoRecordsContent><MudText Class="pa-4">صورت‌هزینه‌ای ثبت نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
     </MudTable>
 </MudPaper>
 

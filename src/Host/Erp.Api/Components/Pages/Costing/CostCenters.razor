@@ -29,7 +29,7 @@
         <MudCheckBox T="bool" @bind-Value="_showInactive" Label="غیرفعال‌ها هم" Dense="true" />
     </MudStack>
 
-    <MudTable SortLabel="مرتب‌سازی" T="CostCenterListItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="CostCenterListItemDto" Items="Visible" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Nav.NavigateTo($"/costing/centers/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="CostCenterListItemDto" SortBy="@(x => x.Code)">کد تفصیلی</MudTableSortLabel></MudTh>
@@ -77,6 +77,7 @@
         <NoRecordsContent>
             <MudText Class="pa-4">مرکزی تعریف نشده است. ثبت سند در معین‌های هزینه به مرکز هزینه نیاز دارد.</MudText>
         </NoRecordsContent>
+        <PagerContent><ListPager Count="Visible.Count()" /></PagerContent>
     </MudTable>
 </MudPaper>
 

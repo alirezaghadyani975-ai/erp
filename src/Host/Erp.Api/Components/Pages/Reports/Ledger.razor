@@ -59,7 +59,7 @@ else
         <b class="code">@Format.Amount(Math.Abs(_result.OpeningBalance))</b> @Nature(_result.OpeningBalance)
     </MudText>
 
-    <MudTable T="LedgerRow" Items="_result.Rows" Dense="true" Hover="true" Bordered="true" Elevation="1"
+    <MudTable T="LedgerRow" Items="_page.Of(_result.Rows)" Dense="true" Hover="true" Bordered="true" Elevation="1"
               Loading="_running" OnRowClick="RowClicked" RowStyle="cursor:pointer" Class="report-table"
               CustomFooter="true" HorizontalScrollbar="true">
         <HeaderContent>
@@ -114,6 +114,7 @@ else
         </FooterContent>
         <NoRecordsContent><MudText Class="pa-4">در این بازه گردشی نیست.</MudText></NoRecordsContent>
     </MudTable>
+    <PageBar State="_page" Changed="StateHasChanged" />
 
     <MudText Typo="Typo.caption" Color="Color.Secondary" Class="no-print">برای دیدن سند روی ردیف بزنید.</MudText>
 }
@@ -206,7 +207,9 @@ else
 
     private void RowClicked(TableRowClickEventArgs<LedgerRow> args) => Nav.NavigateTo($"/vouchers/{args.Item!.VoucherId}");
 
-    private async Task Print() => await JS.InvokeVoidAsync("print");
+    private readonly PageSlice _page = new();
+
+    private Task Print() => _page.PrintAsync(JS, StateHasChanged);
 
     private ExcelFile? BuildExcel()
     {

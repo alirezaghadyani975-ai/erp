@@ -38,7 +38,7 @@
         <MudCheckBox T="bool" Value="_includeInactive" ValueChanged="InactiveChanged" Label="غیرفعال‌ها هم" Dense="true" />
     </MudStack>
 
-    <MudTable SortLabel="مرتب‌سازی" T="PersonListItemDto" Items="_persons" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="PersonListItemDto" Items="_persons" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Nav.NavigateTo($"/persons/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="PersonListItemDto" SortBy="@(x => x.DetailCode)">تفصیلی</MudTableSortLabel></MudTh>
@@ -79,6 +79,7 @@
             </MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Class="pa-4">شخصی پیدا نشد.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_persons.Count" /></PagerContent>
     </MudTable>
 </MudPaper>
 
@@ -110,7 +111,7 @@
     {
         _loading = true;
         var r = await Backend.Run<PersonService, List<PersonListItemDto>>(s =>
-            s.SearchAsync(_search, _roleFilter, _groupFilter, _includeInactive, default));
+            s.SearchAsync(_search, _roleFilter, _groupFilter, _includeInactive, default, int.MaxValue));
         if (r.Success) _persons = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
         _loading = false;
     }

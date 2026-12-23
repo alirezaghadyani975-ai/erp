@@ -13,11 +13,11 @@
     return;
 }
 
-<FormWithList Title="فاکتور فروش" Load="LoadSideAsync" NewUrl="/sales/new" CurrentUrl="@SelfUrl" Version="_listVersion">
+<FormWithList Title="فاکتور فروش" Find="LoadSideAsync" NewUrl="/sales/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="sls.invoice" AuditEntity="SalesInvoice" AuditId="Id" IsNew="IsNew" Editing="_editing"
              CanEdit="LockReason is null" CanDelete="LockReason is null" Busy="_saving"
              SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")" LockReason="@LockReason"
-             OnNew="@(() => Tabs.Go("/sales/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go("/sales/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_voucher is not null)
         {
@@ -43,7 +43,7 @@
     </Extra>
 </FormToolbar>
 <FormDraft Owner="this" Title="@Heading" Locked="@(LockReason is not null)" Restored="() => _editing = true"
-           Fields="@([nameof(_customerId), nameof(_customerName), nameof(_date), nameof(_description), nameof(_type), nameof(_settlement), nameof(_cash), nameof(_project), nameof(_lines)])" />
+           Fields="@([nameof(_version), nameof(_customerId), nameof(_customerName), nameof(_date), nameof(_description), nameof(_type), nameof(_settlement), nameof(_cash), nameof(_project), nameof(_lines)])" />
 
 @if (_error is not null)
 {
@@ -141,6 +141,8 @@
     private TaxStatus _taxStatus;
     private int _docNo, _returnCount;
     private SalesVoucherDto? _voucher;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _loading = true, _saving, _editing, _check;
     private int _listVersion;
     private string? _error;
@@ -157,6 +159,7 @@
 
     private async Task LoadAsync(long id)
     {
+        _version = await Backend.VersionAsync("SalesInvoice", id);
         var r = await Backend.Run<SalesInvoiceService, SalesInvoiceDto>(s => s.GetAsync(id, default));
         if (!r.Success) { _error = r.Error; return; }
         var x = r.Value!;
@@ -173,9 +176,9 @@
         _returned = x.Lines.Where(l => l.ReturnedQuantity > 0).ToList();
     }
 
-    private async Task<List<SideItem>> LoadSideAsync()
+    private async Task<List<SideItem>> LoadSideAsync(string? term)
     {
-        var r = await Backend.Run<SalesInvoiceService, List<SalesInvoiceListItemDto>>(s => s.ListAsync(null, null, null, default));
+        var r = await Backend.Run<SalesInvoiceService, List<SalesInvoiceListItemDto>>(s => s.ListAsync(term, null, null, default, FormWithList.Latest(term)));
         return (r.Value ?? []).Select(x => new SideItem($"/sales/{x.Id}", $"{Format.No(x.DocNo)} — {x.CustomerName}", x.Date,
             Format.Amount(x.Total))).ToList();
     }
@@ -220,7 +223,7 @@
         _saving = true;
         if (Id is long id)
         {
-            var r = await Backend.Run<SalesInvoiceService>(s => s.UpdateAsync(id, request, default));
+            var r = await Backend.Run<SalesInvoiceService>(s => s.UpdateAsync(id, request, default), _version);
             _saving = false;
             if (!r.Success) { _error = r.Error; return; }
             Snackbar.Add("فاکتور ذخیره شد و سند حسابداری‌اش اصلاح شد.", Severity.Success);
@@ -242,7 +245,7 @@
     {
         if (Id is not long id) return;
         if (!await Dialogs.DeleteAsync($"فاکتور فروش شماره {Format.No(_docNo)}", "سند حسابداری آن هم حذف می‌شود.")) return;
-        var r = await Backend.Run<SalesInvoiceService>(s => s.DeleteAsync(id, default));
+        var r = await Backend.Run<SalesInvoiceService>(s => s.DeleteAsync(id, default), _version);
         if (!r.Success) { _error = r.Error; return; }
         Snackbar.Add("فاکتور و سند حسابداری‌اش حذف شد.", Severity.Success);
         Tabs.CloseCurrentAndGo("/sales");

@@ -8,6 +8,13 @@ namespace Erp.SharedKernel.Abstractions;
 public interface IUnitOfWork
 {
     Task<IUnitOfWorkTransaction> BeginAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// نوبت گرفتن برای کاری که نباید هم‌زمان انجام شود (مثل «شماره بعدی = بزرگ‌ترین شماره + ۱»). تا پایان تراکنش جاری
+    /// نگه داشته می‌شود و کاربر بعدی منتظر می‌ماند؛ خواندن بعد از آن، ثبت نفر قبلی را می‌بیند. فقط داخل تراکنش.
+    /// ترتیب گرفتن در همه جا یکی است: اول فرم، بعد سند انبار، آخر سند حسابداری.
+    /// </summary>
+    Task LockAsync(string resource, CancellationToken ct = default);
 }
 
 public interface IUnitOfWorkTransaction : IAsyncDisposable

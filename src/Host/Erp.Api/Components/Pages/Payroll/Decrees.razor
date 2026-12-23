@@ -24,7 +24,7 @@
                          Label="کارمند" Clearable="true" ResetValueOnEmptyText="true" Dense="true" MaxItems="null"
                          Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:300px" />
     </MudStack>
-    <MudTable SortLabel="مرتب‌سازی" T="DecreeListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="DecreeListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => EditAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="DecreeListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
@@ -45,7 +45,7 @@
             <MudTd>@context.Description</MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Class="pa-4">حکمی ثبت نشده است.</MudText></NoRecordsContent>
-        <PagerContent><MudTablePager RowsPerPageString="ردیف در صفحه" InfoFormat="{first_item}-{last_item} از {all_items}" PageSizeOptions="[25, 50, 100]" /></PagerContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
     </MudTable>
 </MudPaper>
 
@@ -177,8 +177,12 @@
         Fill(r.Value!);
     }
 
+    /// <summary>نسخه‌ای که پنجره اصلاح نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+
     private async Task EditAsync(int id)
     {
+        _version = await Backend.VersionAsync("Decree", id);
         var r = await Backend.Run<DecreeService, DecreeDto>(s => s.GetAsync(id, default));
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
         Fill(r.Value!);
@@ -198,7 +202,7 @@
         var request = new SaveDecreeRequest(_model!.EmployeeId, _date!, _type ?? DecreeType.Other, _description,
             _amounts.Select(a => new DecreeItemInput(a.PayItemId, a.Amount)).ToList());
         var error = _model.Id is int id and > 0
-            ? (await Backend.Run<DecreeService>(s => s.UpdateAsync(id, request, default))).Error
+            ? (await Backend.Run<DecreeService>(s => s.UpdateAsync(id, request, default), _version)).Error
             : (await Backend.Run<DecreeService, int>(s => s.CreateAsync(request, default))).Error;
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }
         _editOpen = false;

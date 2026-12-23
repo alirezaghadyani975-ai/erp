@@ -72,8 +72,9 @@ public class WarehouseService(IInventoryDbContext db, IAccessControl access)
 /// </summary>
 public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access)
 {
+    /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<StockDocListItemDto>> ListAsync(bool receipts, StockDocType? type, string? term, string? fromDate, string? toDate,
-        CancellationToken ct)
+        CancellationToken ct, int? latest = null)
     {
         access.Demand(receipts ? InventoryPermissions.ReceiptView : InventoryPermissions.IssueView);
         var query = db.StockDocs.AsNoTracking().Where(d => receipts ? (byte)d.DocType < 10 : (byte)d.DocType > 10);
@@ -93,7 +94,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
                 Qty = d.Lines.Sum(l => l.Quantity)
             })
             .OrderByDescending(d => d.DocDate).ThenByDescending(d => d.Id)
-            .ToListAsync(ct);
+            .Take(latest ?? int.MaxValue).ToListAsync(ct);
 
         term = PersianText.NormalizeOrNull(term);
         if (term is not null)
@@ -155,6 +156,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
     internal async Task<long> CreateCoreAsync(SaveStockDocRequest request, (string Module, long Id)? source, CancellationToken ct)
     {
         await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync($"no:StockDoc:{(byte)request.Type:00}", ct);
         var docNo = (await db.StockDocs.Where(d => d.DocType == request.Type).MaxAsync(d => (int?)d.DocNo, ct) ?? 0) + 1;
         var doc = new StockDoc(request.Type, docNo, user.UserId, clock.GetUtcNow().UtcDateTime);
         await ApplyAsync(doc, request, ct);
@@ -181,6 +183,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
             EnsureNotSourced(doc);
         }
         if (doc.DocType != request.Type) throw new DomainException("نوع سند انبار عوض نمی‌شود.");
+        await EnsurePeriodOpenAsync(doc.DocDate, $"{doc.DocType.Title()} {doc.DocNo:000000} اصلاح نمی‌شود", ct);
         await EnsureUnlockedAsync(doc, "اصلاح", ct);
 
         var before = doc.Lines.Select(l => (l.ItemId, doc.WarehouseId)).ToList();
@@ -206,6 +209,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
             access.DemandScope(ScopeKind.Warehouse, doc.WarehouseId);
             EnsureNotSourced(doc);
         }
+        await EnsurePeriodOpenAsync(doc.DocDate, $"{doc.DocType.Title()} {doc.DocNo:000000} حذف نمی‌شود", ct);
         await EnsureUnlockedAsync(doc, "حذف", ct);
         if (doc.IsReceipt)
             await EnsureBalancesAsync(doc.Id, doc.Lines.Select(l => (l.ItemId, doc.WarehouseId)), [], ct);
@@ -220,8 +224,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
     {
         var type = request.Type;
         var date = PersianDate.Parse(request.Date);
-        if (!await db.FiscalYears.AnyAsync(y => y.StartDate <= date && y.EndDate >= date, ct))
-            throw new DomainException($"تاریخ {request.Date} در هیچ سال مالی تعریف‌شده‌ای نیست.");
+        await EnsurePeriodOpenAsync(date, null, ct);
 
         var warehouse = await db.Warehouses.FirstOrDefaultAsync(w => w.Id == request.WarehouseId, ct)
                         ?? throw new DomainException("انبار انتخاب نشده یا پیدا نشد.");
@@ -271,6 +274,18 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
         doc.SetHeader(date, warehouse.Id, party?.Id, request.Description);
         doc.SetLines(request.Lines.Select(l => new StockLineInput(l.ItemId, l.Quantity, l.SourceLineId, l.CostFactorId, l.CostCenterId,
             l.EnteredPrice, l.Description)));
+    }
+
+    /// <summary>سال و ماه مالی تاریخ سند باید باز باشد، مثل سند حسابداری (پشتیبان: تریگرهای trg_StockDocs_Period و trg_StockDocLines_Period).</summary>
+    private async Task EnsurePeriodOpenAsync(DateOnly date, string? action, CancellationToken ct)
+    {
+        const byte open = 1;
+        var suffix = action is null ? "" : $"؛ {action}";
+        var year = await db.FiscalYears.FirstOrDefaultAsync(y => y.StartDate <= date && y.EndDate >= date, ct)
+                   ?? throw new DomainException($"تاریخ {PersianDate.ToPersian(date)} در هیچ سال مالی تعریف‌شده‌ای نیست.");
+        if (year.Status != open) throw new DomainException($"سال مالی {PersianDate.PersianYear(date)} باز نیست{suffix}.");
+        var period = await db.FiscalPeriods.FirstOrDefaultAsync(p => p.FiscalYearId == year.Id && p.StartDate <= date && p.EndDate >= date, ct);
+        if (period is not null && period.Status != open) throw new DomainException($"دوره «{period.Title}» باز نیست{suffix}.");
     }
 
     /// <summary>موجودی اول دوره: روز اول یک سال مالی، یکی برای هر انبار و قبل از همه سندهای آن انبار.</summary>

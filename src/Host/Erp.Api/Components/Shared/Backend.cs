@@ -1,6 +1,8 @@
 using Erp.Api.Infrastructure;
+using Erp.Database;
 using Erp.Security.Application;
 using Erp.Security.Domain;
+using Erp.SharedKernel.Abstractions;
 using Erp.SharedKernel.Security;
 using Microsoft.AspNetCore.Components;
 
@@ -17,7 +19,8 @@ public sealed class Backend(IServiceScopeFactory scopes, AppSession session, Nav
     /// <summary>عملیات کندتر از این (میلی‌ثانیه) در لاگ هشدار می‌گیرد؛ تنظیم: Diagnostics:SlowOperationMs.</summary>
     private int SlowMs => config.GetValue("Diagnostics:SlowOperationMs", 700);
 
-    public async Task<Result<T>> Run<TService, T>(Func<TService, Task<T>> operation) where TService : notnull
+    /// <param name="expected">نسخه‌ای که فرم موقع باز شدن دیده (<see cref="VersionAsync"/>)؛ اگر از آن به بعد کس دیگری رکورد را تغییر داده باشد، ذخیره نمی‌شود.</param>
+    public async Task<Result<T>> Run<TService, T>(Func<TService, Task<T>> operation, RecordVersion? expected = null) where TService : notnull
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         TimeSpan sessionTime = default;
@@ -27,6 +30,7 @@ public sealed class Backend(IServiceScopeFactory scopes, AppSession session, Nav
             sessionTime = System.Diagnostics.Stopwatch.GetElapsedTime(started);
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<AppSession>().Adopt(session);
+            if (expected is not null) scope.ServiceProvider.GetRequiredService<RecordVersions>().Expect(expected);
             return Result<T>.Ok(await operation(scope.ServiceProvider.GetRequiredService<TService>()));
         }
         catch (SessionExpiredException ex)
@@ -76,8 +80,16 @@ public sealed class Backend(IServiceScopeFactory scopes, AppSession session, Nav
         return false;
     }
 
-    public Task<Result<bool>> Run<TService>(Func<TService, Task> operation) where TService : notnull =>
-        Run<TService, bool>(async s => { await operation(s); return true; });
+    public Task<Result<bool>> Run<TService>(Func<TService, Task> operation, RecordVersion? expected = null) where TService : notnull =>
+        Run<TService, bool>(async s => { await operation(s); return true; }, expected);
+
+    /// <summary>نسخه فعلی رکورد برای کنترل هنگام ذخیره؛ پیش از خواندن خود فرم گرفته شود. نام = موجودیت در لاگ تغییرات.</summary>
+    public async Task<RecordVersion?> VersionAsync(string entity, long id) =>
+        (await Run<RecordVersions, RecordVersion>(v => v.ReadAsync(entity, id, default))).Value;
+
+    /// <summary>از وقتی فرم باز شده کس دیگری رکورد را تغییر داده است؟ (تب‌ها ساعت‌ها باز می‌مانند؛ پیش از شروع اصلاح پرسیده می‌شود.)</summary>
+    public async Task<bool> IsStaleAsync(RecordVersion? version) =>
+        version is not null && (await Run<RecordVersions, bool>(v => v.IsStaleAsync(version, default))).Value;
 
     /// <summary>ثبت تلاش بدون مجوز در لاگ امنیتی (اگر ثبت نشد، کار کاربر متوقف نمی‌شود).</summary>
     private async Task LogDeniedAsync(string message)

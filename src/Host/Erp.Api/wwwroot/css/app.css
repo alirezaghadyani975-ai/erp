@@ -94,7 +94,11 @@ html, body {
 .temp-no { color: var(--mud-palette-info); }
 .temp-no::before { content: "م "; font-size: .75em; }
 
+.print-only { display: none; }
+.page-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px; font-size: .85rem; }
+
 @media print {
+    .print-only { display: block; font-size: 9pt; }
     .no-print, .mud-appbar, .mud-drawer, .mud-snackbar-provider { display: none !important; }
     .mud-main-content { padding: 0 !important; margin: 0 !important; }
     .mud-container { max-width: none !important; padding: 0 !important; }

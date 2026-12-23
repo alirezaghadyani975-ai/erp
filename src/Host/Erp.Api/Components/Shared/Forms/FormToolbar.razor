@@ -4,6 +4,8 @@
 @inject Shortcuts Keys
 @inject TabService Tabs
 @inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject Backend Backend
 @inject Erp.Api.Infrastructure.AppSession Session
 
 <div class="form-toolbar no-print" data-editing="@(Editing ? "true" : null)">
@@ -25,7 +27,7 @@
         @if (!IsNew && !Editing && OnEdit.HasDelegate && EditAllowed)
         {
             <MudTooltip Text="اصلاح (F2)">
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" OnClick="OnEdit" Disabled="Busy">اصلاح</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" OnClick="BeginEditAsync" Disabled="Busy">اصلاح</MudButton>
             </MudTooltip>
         }
         @if (!IsNew && !Editing && OnDelete.HasDelegate && CanDelete && Allowed("delete"))
@@ -118,6 +120,12 @@
     /// <summary>سند خودکار پیوست نمی‌گیرد (فایل به فرم مبدأ).</summary>
     [Parameter] public bool CanAttach { get; set; } = true;
 
+    /// <summary>
+    /// نسخه‌ای که فرم نشان می‌دهد (Backend.VersionAsync). اگر تا زدن «اصلاح» کس دیگری رکورد را عوض کرده باشد، اول نسخه تازه
+    /// خوانده می‌شود (با OnCancel) تا کاربر روی اطلاعات کهنه کار نکند.
+    /// </summary>
+    [Parameter] public RecordVersion? Version { get; set; }
+
     private long? RecordId => AttachId ?? AuditId;
 
     private bool _historyOpen;
@@ -152,7 +160,7 @@
                 await OnSave.InvokeAsync();
                 break;
             case "edit" when !IsNew && !Editing && EditAllowed && OnEdit.HasDelegate:
-                await OnEdit.InvokeAsync();
+                await BeginEditAsync();
                 break;
             case "cancel" when Editing && OnCancel.HasDelegate:
                 if (await ConfirmDiscardAsync()) await CancelAsync();
@@ -161,6 +169,17 @@
                 await NewAsync();
                 break;
         }
+    }
+
+    private async Task BeginEditAsync()
+    {
+        if (OnCancel.HasDelegate && await Backend.IsStaleAsync(Version))
+        {
+            await OnCancel.InvokeAsync();
+            Snackbar.Add("این فرم از وقتی بازش کرده‌اید تغییر کرده بود؛ نسخه تازه خوانده شد.", Severity.Info);
+            if (!EditAllowed) return; // نسخه تازه قفل است (مثلاً سندش دائم شده)
+        }
+        await OnEdit.InvokeAsync();
     }
 
     private async Task NewAsync()

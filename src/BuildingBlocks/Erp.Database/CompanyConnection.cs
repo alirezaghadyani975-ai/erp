@@ -41,6 +41,9 @@ public sealed class CompanyConnection(ICompanyContext company) : IUnitOfWork, IA
         return new Scope(this, outer: true);
     }
 
+    public Task LockAsync(string resource, CancellationToken ct = default) =>
+        AppLock.TakeAsync(Connection, _transaction ?? throw new InvalidOperationException("قفل نوبت فقط داخل تراکنش گرفته می‌شود."), resource, ct);
+
     private async Task EndAsync(bool commit, CancellationToken ct)
     {
         var tx = _transaction!;

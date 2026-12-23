@@ -17,7 +17,8 @@ namespace Erp.Purchases.Application;
 public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user,
     TimeProvider clock, IAccessControl access)
 {
-    public async Task<List<PurchaseInvoiceListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct)
+    /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
+    public async Task<List<PurchaseInvoiceListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
     {
         access.Demand(PurchasePermissions.InvoiceView);
         var query = db.PurchaseInvoices.AsNoTracking();
@@ -32,7 +33,7 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
                 Supplier = db.Parties.Where(s => s.Id == i.SupplierId).Select(s => s.DisplayName).FirstOrDefault()
             })
             .OrderByDescending(i => i.DocDate).ThenByDescending(i => i.DocNo)
-            .ToListAsync(ct);
+            .Take(latest ?? int.MaxValue).ToListAsync(ct);
 
         term = PersianText.NormalizeOrNull(term);
         if (term is not null)
@@ -98,6 +99,7 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
     {
         access.Demand(PurchasePermissions.InvoiceCreate);
         await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("no:PurchaseInvoice", ct);
         var docNo = (await db.PurchaseInvoices.MaxAsync(i => (int?)i.DocNo, ct) ?? 0) + 1;
         var invoice = new PurchaseInvoice(docNo, user.UserId, clock.GetUtcNow().UtcDateTime);
         var (supplier, items) = await ApplyAsync(invoice, request, ct);
@@ -242,7 +244,8 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
 public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user,
     TimeProvider clock, IAccessControl access)
 {
-    public async Task<List<PurchaseReturnListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct)
+    /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
+    public async Task<List<PurchaseReturnListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
     {
         access.Demand(PurchasePermissions.ReturnView);
         var query = db.PurchaseReturns.AsNoTracking();
@@ -261,7 +264,7 @@ public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posti
                 }).First()
             })
             .OrderByDescending(r => r.DocDate).ThenByDescending(r => r.DocNo)
-            .ToListAsync(ct);
+            .Take(latest ?? int.MaxValue).ToListAsync(ct);
 
         term = PersianText.NormalizeOrNull(term);
         if (term is not null)
@@ -348,6 +351,7 @@ public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posti
     {
         access.Demand(PurchasePermissions.ReturnCreate);
         await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("no:PurchaseReturn", ct);
         var docNo = (await db.PurchaseReturns.MaxAsync(r => (int?)r.DocNo, ct) ?? 0) + 1;
         var ret = new PurchaseReturn(docNo, request.InvoiceId, user.UserId, clock.GetUtcNow().UtcDateTime);
         var (invoice, supplier, items) = await ApplyAsync(ret, request, ct);

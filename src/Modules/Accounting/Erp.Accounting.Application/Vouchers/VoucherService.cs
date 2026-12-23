@@ -11,10 +11,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Accounting.Application.Vouchers;
 
+/// <summary>نام نوبت شماره‌گذاری سند در هر سال مالی (IUnitOfWork.LockAsync).</summary>
+internal static class VoucherLocks
+{
+    public static string TempNo(short fiscalYearId) => $"no:Voucher:{fiscalYearId}";
+    public static string VoucherNo(short fiscalYearId) => $"no:VoucherFinal:{fiscalYearId}";
+}
+
 public class VoucherService(IAccountingDbContext db, ICurrentUser user, TimeProvider clock, IUnitOfWork uow, IAccessControl access)
 {
-    private const int NumberingRetries = 3;
-
     /// <param name="latest">فقط این تعداد سند آخر (بر اساس شماره موقت)؛ برای فهرست کنار فرم روی داده سنگین.</param>
     public async Task<List<VoucherSummaryDto>> ListAsync(short fiscalYearId, VoucherStatus? status, CancellationToken ct, int? latest = null)
     {
@@ -90,30 +95,18 @@ public class VoucherService(IAccountingDbContext db, ICurrentUser user, TimeProv
         access.Demand(AccountingPermissions.VoucherCreate);
         var fiscalYear = await GetFiscalYearAsync(request.FiscalYearId, ct);
         var date = PersianDate.Parse(request.Date);
+
+        await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync(VoucherLocks.TempNo(fiscalYear.Id), ct);
         await EnsureTypeAllowedAsync(request.Type, fiscalYear, date, ct);
-
-        for (var attempt = 1; ; attempt++)
-        {
-            var tempNo = await db.Vouchers.Where(v => v.FiscalYearId == fiscalYear.Id)
-                .MaxAsync(v => (int?)v.TempNo, ct) ?? 0;
-
-            var voucher = Voucher.Create(fiscalYear, tempNo + 1, date, request.Description, user.UserId,
-                clock.GetUtcNow().UtcDateTime, request.Type);
-            await AddLinesAsync(voucher, request.Lines, ct);
-            db.Vouchers.Add(voucher);
-
-            try
-            {
-                await db.SaveChangesAsync(ct);
-                return voucher.Id;
-            }
-            catch (DbUpdateException ex) when (attempt < NumberingRetries && IsNumberConflict(ex))
-            {
-                // کاربر دیگری همزمان همین شماره را گرفته؛ دوباره با شماره بعدی
-                db.Vouchers.Entry(voucher).State = EntityState.Detached;
-                foreach (var line in voucher.Lines) db.VoucherLines.Entry(line).State = EntityState.Detached;
-            }
-        }
+        var tempNo = await db.Vouchers.Where(v => v.FiscalYearId == fiscalYear.Id).MaxAsync(v => (int?)v.TempNo, ct) ?? 0;
+        var voucher = Voucher.Create(fiscalYear, tempNo + 1, date, request.Description, user.UserId,
+            clock.GetUtcNow().UtcDateTime, request.Type);
+        await AddLinesAsync(voucher, request.Lines, ct);
+        db.Vouchers.Add(voucher);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return voucher.Id;
     }
 
     /// <summary>
@@ -218,24 +211,16 @@ public class VoucherService(IAccountingDbContext db, ICurrentUser user, TimeProv
     public async Task<int> MarkPermanentAsync(long id, CancellationToken ct)
     {
         access.Demand(AccountingPermissions.VoucherPermanent);
-        for (var attempt = 1; ; attempt++)
-        {
-            var voucher = await LoadAsync(id, ct);
-            var fiscalYear = await GetFiscalYearAsync(voucher.FiscalYearId, ct);
-            var lastNo = await db.Vouchers.Where(v => v.FiscalYearId == voucher.FiscalYearId && v.VoucherNo != null)
-                .MaxAsync(v => v.VoucherNo, ct) ?? 0;
-
-            voucher.MarkPermanent(fiscalYear, lastNo + 1, user.UserId, clock.GetUtcNow().UtcDateTime);
-            try
-            {
-                await db.SaveChangesAsync(ct);
-                return lastNo + 1;
-            }
-            catch (DbUpdateException ex) when (attempt < NumberingRetries && IsNumberConflict(ex))
-            {
-                db.Vouchers.Entry(voucher).State = EntityState.Detached;
-            }
-        }
+        await using var tx = await uow.BeginAsync(ct);
+        var voucher = await LoadAsync(id, ct);
+        var fiscalYear = await GetFiscalYearAsync(voucher.FiscalYearId, ct);
+        await uow.LockAsync(VoucherLocks.VoucherNo(fiscalYear.Id), ct);
+        var no = (await db.Vouchers.Where(v => v.FiscalYearId == voucher.FiscalYearId && v.VoucherNo != null)
+            .MaxAsync(v => v.VoucherNo, ct) ?? 0) + 1;
+        voucher.MarkPermanent(fiscalYear, no, user.UserId, clock.GetUtcNow().UtcDateTime);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return no;
     }
 
     private async Task ChangeAsync(long id, Action<Voucher> change, CancellationToken ct, bool manualOnly = false)
@@ -332,7 +317,4 @@ public class VoucherService(IAccountingDbContext db, ICurrentUser user, TimeProv
         access.DemandOwner(voucher.CreatedBy);
         return voucher;
     }
-
-    private static bool IsNumberConflict(DbUpdateException ex) =>
-        ex.InnerException?.Message is { } m && (m.Contains("UQ_Vouchers_YearTempNo") || m.Contains("UX_Vouchers_No"));
 }

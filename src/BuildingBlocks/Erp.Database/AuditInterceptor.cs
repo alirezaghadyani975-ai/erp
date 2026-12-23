@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -27,7 +28,7 @@ public sealed class AuditScope
 /// ParentEntity/ParentId به فرم اصلی (ریشه تجمیع) وصل می‌شوند تا تاریخچه فرم کامل باشد.
 /// لاگ در همان تراکنش ذخیره نوشته می‌شود؛ اگر ذخیره برگردد، لاگ هم برمی‌گردد.
 /// </summary>
-public sealed class AuditInterceptor(ICurrentUser user, AuditScope scope, IServiceProvider services) : SaveChangesInterceptor
+public sealed class AuditInterceptor(ICurrentUser user, AuditScope scope, RecordVersions versions, IServiceProvider services) : SaveChangesInterceptor
 {
     private const int RowsPerBatch = 150;
 
@@ -40,21 +41,39 @@ public sealed class AuditInterceptor(ICurrentUser user, AuditScope scope, IServi
     private readonly Dictionary<DbContext, List<Pending>> _pending = [];
 
     // اگر ذخیره بیرون از تراکنش واحد کار باشد، برای همین ذخیره تراکنش باز می‌شود تا داده و لاگش با هم ثبت یا با هم برگردانده شوند
-    private readonly Dictionary<DbContext, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> _owned = [];
+    private readonly Dictionary<DbContext, IDbContextTransaction> _owned = [];
 
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
-        if (Capture(eventData.Context) && eventData.Context!.Database.CurrentTransaction is null)
-            _owned[eventData.Context] = eventData.Context.Database.BeginTransaction();
+        if (!Capture(eventData.Context)) return result;
+        var context = eventData.Context!;
+        if (context.Database.CurrentTransaction is null) _owned[context] = context.Database.BeginTransaction();
+        CheckVersionAsync(context, CancellationToken.None).GetAwaiter().GetResult();
         return result;
     }
 
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
         InterceptionResult<int> result, CancellationToken cancellationToken = default)
     {
-        if (Capture(eventData.Context) && eventData.Context!.Database.CurrentTransaction is null)
-            _owned[eventData.Context] = await eventData.Context.Database.BeginTransactionAsync(cancellationToken);
+        if (!Capture(eventData.Context)) return result;
+        var context = eventData.Context!;
+        if (context.Database.CurrentTransaction is null) _owned[context] = await context.Database.BeginTransactionAsync(cancellationToken);
+        await CheckVersionAsync(context, cancellationToken);
         return result;
+    }
+
+    /// <summary>اگر فرم نسخه‌ای را که دیده همراه ذخیره فرستاده، پیش از نوشتن کنترل می‌شود که کس دیگری تغییرش نداده باشد.</summary>
+    private async Task CheckVersionAsync(DbContext context, CancellationToken ct)
+    {
+        try
+        {
+            await versions.DemandAsync(context.Database.GetDbConnection(), context.Database.CurrentTransaction!.GetDbTransaction(), ct);
+        }
+        catch
+        {
+            Abandon(context); // خطا پیش از ذخیره است و SaveChangesFailed صدا نمی‌شود
+            throw;
+        }
     }
 
     public override int SavedChanges(SaveChangesCompletedEventData eventData, int result)
@@ -291,6 +310,7 @@ public static class CompanyDatabaseExtensions
         services.TryAddScoped<CompanyConnection>();
         services.TryAddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CompanyConnection>());
         services.TryAddScoped<AuditScope>();
+        services.TryAddScoped<RecordVersions>();
         services.TryAddScoped<AuditInterceptor>();
         return services;
     }

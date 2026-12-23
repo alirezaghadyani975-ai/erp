@@ -13,11 +13,11 @@
     return;
 }
 
-<FormWithList Title="@Noun" Load="LoadSideAsync" NewUrl="@($"{BaseUrl}/new")" CurrentUrl="@SelfUrl" Version="_listVersion">
+<FormWithList Title="@Noun" Find="LoadSideAsync" NewUrl="@($"{BaseUrl}/new")" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="@(IsPayment ? "trs.payment" : "trs.receipt")" AuditEntity="@(IsPayment ? "Payment" : "Receipt")" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!Locked" CanDelete="!Locked" Busy="_saving"
              SaveText="@(_opening ? "ذخیره" : IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")"
              LockReason="@(Locked ? _lockReason ?? "سند حسابداری این فرم دائم شده است؛ فرم فقط قابل مشاهده است." : null)"
-             OnNew="@(() => Tabs.Go($"{BaseUrl}/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go($"{BaseUrl}/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_opening)
         {
@@ -30,7 +30,7 @@
     </Chips>
 </FormToolbar>
 <FormDraft Owner="this" Title="@Heading" Restored="DraftRestoredAsync"
-           Fields="@([nameof(_personId), nameof(_personName), nameof(_typeId), nameof(_date), nameof(_description), nameof(_opening), nameof(_lines)])" />
+           Fields="@([nameof(_version), nameof(_personId), nameof(_personName), nameof(_typeId), nameof(_date), nameof(_description), nameof(_opening), nameof(_lines)])" />
 
 @if (_editing && (_boxes.All(b => !b.IsActive) || _banks.All(b => !b.IsActive) || _types.All(t => !t.IsActive)))
 {
@@ -288,6 +288,8 @@
     private string? _personName;
     private short? _typeId;
     private string? _description;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _opening;
     private int _docNo;
     private TreasuryVoucherDto? _voucher;
@@ -329,6 +331,7 @@
 
     private async Task LoadAsync(long id)
     {
+        _version = await Backend.VersionAsync(IsPayment ? "Payment" : "Receipt", id);
         var r = IsPayment
             ? await Backend.Run<PaymentService, ReceiptPaymentDto>(s => s.GetAsync(id, default))
             : await Backend.Run<ReceiptService, ReceiptPaymentDto>(s => s.GetAsync(id, default));
@@ -357,11 +360,11 @@
             if (_spendable.All(s => s.Id != c.Id)) _spendable.Add(c);
     }
 
-    private async Task<List<SideItem>> LoadSideAsync()
+    private async Task<List<SideItem>> LoadSideAsync(string? term)
     {
         var r = IsPayment
-            ? await Backend.Run<PaymentService, List<ReceiptPaymentListItemDto>>(s => s.ListAsync(null, null, null, default))
-            : await Backend.Run<ReceiptService, List<ReceiptPaymentListItemDto>>(s => s.ListAsync(null, null, null, default));
+            ? await Backend.Run<PaymentService, List<ReceiptPaymentListItemDto>>(s => s.ListAsync(term, null, null, default, FormWithList.Latest(term)))
+            : await Backend.Run<ReceiptService, List<ReceiptPaymentListItemDto>>(s => s.ListAsync(term, null, null, default, FormWithList.Latest(term)));
         return (r.Value ?? []).Select(x => new SideItem($"{BaseUrl}/{x.Id}", $"{Format.No(x.DocNo)} — {x.PersonName}",
             $"{x.Date} · {x.TypeTitle}", Format.Amount(x.Total))).ToList();
     }
@@ -481,8 +484,8 @@
         if (Id is long id)
         {
             var r = IsPayment
-                ? await Backend.Run<PaymentService>(s => s.UpdateAsync(id, request, default))
-                : await Backend.Run<ReceiptService>(s => s.UpdateAsync(id, request, default));
+                ? await Backend.Run<PaymentService>(s => s.UpdateAsync(id, request, default), _version)
+                : await Backend.Run<ReceiptService>(s => s.UpdateAsync(id, request, default), _version);
             _saving = false;
             if (!r.Success) { _error = r.Error; return; }
             Snackbar.Add("فرم ذخیره شد و سند حسابداری‌اش اصلاح شد.", Severity.Success);
@@ -508,8 +511,8 @@
         if (Id is not long id) return;
         if (!await Dialogs.DeleteAsync($"{Noun} شماره {Format.No(_docNo)}", "سند حسابداری و چک‌های آن هم حذف می‌شود.")) return;
         var r = IsPayment
-            ? await Backend.Run<PaymentService>(s => s.DeleteAsync(id, default))
-            : await Backend.Run<ReceiptService>(s => s.DeleteAsync(id, default));
+            ? await Backend.Run<PaymentService>(s => s.DeleteAsync(id, default), _version)
+            : await Backend.Run<ReceiptService>(s => s.DeleteAsync(id, default), _version);
         if (!r.Success) { _error = r.Error; return; }
         Snackbar.Add("فرم و سند حسابداری‌اش حذف شد.", Severity.Success);
         Tabs.CloseCurrentAndGo(BaseUrl);

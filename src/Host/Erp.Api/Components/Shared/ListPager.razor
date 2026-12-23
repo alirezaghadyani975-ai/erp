@@ -1,0 +1,27 @@
+@* صفحه‌بندی فهرست‌ها: داخل <PagerContent> هر MudTable با RowsPerPage="50". با ردیف کم دیده نمی‌شود.
+   همیشه ساخته می‌شود (نه فقط با داده زیاد) تا جدول از همان اول بداند صفحه‌بندی دارد و یک بار همه ردیف‌ها را نسازد. *@
+
+<div class="list-pager no-print @(Count <= PageSize && (Context?.Table?.RowsPerPage ?? PageSize) >= PageSize ? "d-none" : null)">
+    <MudTablePager RowsPerPageString="ردیف در صفحه" InfoFormat="{first_item} تا {last_item} از {all_items}" PageSizeOptions="Sizes" />
+</div>
+
+@code {
+    public const int PageSize = 50;
+    private static readonly int[] Sizes = [PageSize, 100, 250, 500];
+
+    [CascadingParameter] public TableContext? Context { get; set; }
+
+    /// <summary>تعداد همه ردیف‌های فهرست (نه این صفحه).</summary>
+    [Parameter, EditorRequired] public int Count { get; set; }
+
+    private int _count;
+
+    /// <summary>با جستجو یا فیلتر تازه به صفحه اول برمی‌گردد (وگرنه صفحه‌ای که دیگر نیست خالی می‌ماند)؛ با حذف یک ردیف در همان صفحه می‌ماند.</summary>
+    protected override void OnParametersSet()
+    {
+        if (Count == _count) return;
+        var jumped = Math.Abs(Count - _count) > 1;
+        _count = Count;
+        if (Context?.Table is { CurrentPage: > 0 } table && (jumped || table.CurrentPage * table.RowsPerPage >= Count)) table.NavigateTo(Page.First);
+    }
+}

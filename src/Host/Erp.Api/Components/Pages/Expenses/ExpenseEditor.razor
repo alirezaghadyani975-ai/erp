@@ -13,11 +13,11 @@
     return;
 }
 
-<FormWithList Title="شناسایی هزینه" Load="LoadSideAsync" NewUrl="/expenses/new" CurrentUrl="@SelfUrl" Version="_listVersion">
+<FormWithList Title="شناسایی هزینه" Find="LoadSideAsync" NewUrl="/expenses/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="exp.invoice" AuditEntity="ExpenseInvoice" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!Locked" CanDelete="!Locked" Busy="_saving"
              SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")"
              LockReason="@(Locked ? "سند حسابداری این فرم دائم شده است؛ فرم فقط قابل مشاهده است (اصلاح فقط با سند اصلاحی)." : null)"
-             OnNew="@(() => Tabs.Go("/expenses/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             OnNew="@(() => Tabs.Go("/expenses/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_voucher is not null)
         {
@@ -26,7 +26,7 @@
     </Chips>
 </FormToolbar>
 <FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
-           Fields="@([nameof(_supplierId), nameof(_supplierName), nameof(_date), nameof(_invoiceNo), nameof(_invoiceDate), nameof(_description), nameof(_payable), nameof(_lines)])" />
+           Fields="@([nameof(_version), nameof(_supplierId), nameof(_supplierName), nameof(_date), nameof(_invoiceNo), nameof(_invoiceDate), nameof(_description), nameof(_payable), nameof(_lines)])" />
 
 @if (_error is not null)
 {
@@ -178,6 +178,8 @@
     private PayableKind _payable = PayableKind.Trade;
     private int _docNo;
     private ExpenseVoucherDto? _voucher;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
     private bool _loading = true, _saving, _editing;
     private int _listVersion;
     private string? _error;
@@ -195,6 +197,7 @@
 
     private async Task LoadAsync(long id)
     {
+        _version = await Backend.VersionAsync("ExpenseInvoice", id);
         var r = await Backend.Run<ExpenseInvoiceService, ExpenseInvoiceDto>(s => s.GetAsync(id, default));
         if (!r.Success) { _error = r.Error; return; }
         var x = r.Value!;
@@ -210,9 +213,9 @@
         }).ToList();
     }
 
-    private async Task<List<SideItem>> LoadSideAsync()
+    private async Task<List<SideItem>> LoadSideAsync(string? term)
     {
-        var r = await Backend.Run<ExpenseInvoiceService, List<ExpenseInvoiceListItemDto>>(s => s.ListAsync(null, null, null, default));
+        var r = await Backend.Run<ExpenseInvoiceService, List<ExpenseInvoiceListItemDto>>(s => s.ListAsync(term, null, null, default, FormWithList.Latest(term)));
         return (r.Value ?? []).Select(x => new SideItem($"/expenses/{x.Id}", $"{Format.No(x.DocNo)} — {x.SupplierName}",
             $"{x.Date}{(x.InvoiceNo is null ? "" : $" · فاکتور {x.InvoiceNo}")}", Format.Amount(x.Total))).ToList();
     }
@@ -287,7 +290,7 @@
         _saving = true;
         if (Id is long id)
         {
-            var r = await Backend.Run<ExpenseInvoiceService>(s => s.UpdateAsync(id, request, default));
+            var r = await Backend.Run<ExpenseInvoiceService>(s => s.UpdateAsync(id, request, default), _version);
             _saving = false;
             if (!r.Success) { _error = r.Error; return; }
             Snackbar.Add("فرم ذخیره شد و سند حسابداری‌اش اصلاح شد.", Severity.Success);
@@ -309,7 +312,7 @@
     {
         if (Id is not long id) return;
         if (!await Dialogs.DeleteAsync($"شناسایی هزینه شماره {Format.No(_docNo)}", "سند حسابداری آن هم حذف می‌شود.")) return;
-        var r = await Backend.Run<ExpenseInvoiceService>(s => s.DeleteAsync(id, default));
+        var r = await Backend.Run<ExpenseInvoiceService>(s => s.DeleteAsync(id, default), _version);
         if (!r.Success) { _error = r.Error; return; }
         Snackbar.Add("فرم و سند حسابداری‌اش حذف شد.", Severity.Success);
         Tabs.CloseCurrentAndGo("/expenses");
