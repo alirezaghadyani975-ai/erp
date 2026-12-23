@@ -261,6 +261,8 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
             var match = details.FirstOrDefault(d => !used.Contains(d.Id) && account.AcceptsDetail(level.LevelNo, d.DetailTypeId));
             if (match is null)
             {
+                if (level.IsRequired && details.Count == 0 && tl.DetailHint is { } field)
+                    throw new DomainException($"«{field}» را در فرم انتخاب کنید؛ معین «{account.Code} - {account.Title}» بدون آن ثبت نمی‌شود.");
                 if (level.IsRequired)
                     throw new DomainException(
                         $"معین «{account.Code} - {account.Title}» (ردیف «{tl.Title}» الگو) در سطح {level.LevelNo} تفصیلی‌ای می‌خواهد که این فرم ندارد" +

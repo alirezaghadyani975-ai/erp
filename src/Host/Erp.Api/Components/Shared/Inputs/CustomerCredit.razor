@@ -1,0 +1,44 @@
+@* وضعیت مشتری کنار فرم فروش: بدهی، چک‌های وصول‌نشده و جای خالی تا سقف اعتبار. وضعیت را به صفحه هم می‌دهد (مهلت پرداخت، لیست قیمت). *@
+@inject Backend Backend
+
+@if (_status is { } s)
+{
+    <div class="customer-credit">
+        <span>بدهی @(s.Balance < 0 ? "(بستانکار)" : "") <b class="code">@Format.Amount(Math.Abs(s.Balance))</b></span>
+        @if (s.OpenCheques > 0) { <span>چک وصول‌نشده <b class="code">@Format.Amount(s.OpenCheques)</b></span> }
+        @if (s.BouncedCheques > 0) { <span class="diff-bad">چک برگشتی <b class="code">@Format.Amount(s.BouncedCheques)</b></span> }
+        @if (s.CreditLimit is { } limit)
+        {
+            var room = s.Room!.Value - Pending;
+            <span>سقف اعتبار <b class="code">@Format.Amount(limit)</b></span>
+            <span class="@(room < 0 ? "diff-bad" : "diff-ok")">@(room < 0 ? "بیشتر از سقف" : "جای خالی") <b class="code">@Format.Amount(Math.Abs(room))</b></span>
+        }
+        @if (s.PriceList is not null) { <span>لیست قیمت «@s.PriceList»</span> }
+        @if (s.TermDays is { } days) { <span>مهلت پرداخت @days روز</span> }
+        @if (s.Notes is not null) { <span class="select-hint">@s.Notes</span> }
+    </div>
+}
+
+@code {
+    [Parameter] public int? PersonId { get; set; }
+    /// <summary>مبلغ همین فرم که هنوز در بدهی نیامده (فاکتور تازه)؛ از جای خالی کم می‌شود.</summary>
+    [Parameter] public decimal Pending { get; set; }
+    [Parameter] public EventCallback<CustomerStatusDto?> Loaded { get; set; }
+
+    private CustomerStatusDto? _status;
+    private int? _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PersonId == _loaded) return;
+        _loaded = PersonId;
+        _status = null;
+        if (PersonId is int id)
+        {
+            var status = (await Backend.Run<CustomerTermsService, CustomerStatusDto?>(s => s.StatusAsync(id, default))).Value;
+            if (_loaded != id) return;
+            _status = status;
+        }
+        await Loaded.InvokeAsync(_status);
+    }
+}

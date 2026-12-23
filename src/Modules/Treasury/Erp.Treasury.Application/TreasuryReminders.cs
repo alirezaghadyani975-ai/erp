@@ -9,7 +9,7 @@ namespace Erp.Treasury.Application;
 public class TreasuryReminders(ITreasuryDbContext db, IAccessControl access, TimeProvider clock) : IReminderSource
 {
     public const int ChequeDays = 7, GuaranteeDays = 30;
-    private const string ChequesIn = "trs.cheques-in", ChequesOut = "trs.cheques-out", Guarantees = "trs.guarantees";
+    private const string ChequesIn = "trs.cheques-in", ChequesOut = "trs.cheques-out", Guarantees = "trs.guarantees", Overdue = "trs.overdue";
 
     private bool CanSeeGuarantees => access.Has(TreasuryPermissions.GuaranteeView) || access.Has(TreasuryPermissions.InstrumentView);
 
@@ -22,6 +22,7 @@ public class TreasuryReminders(ITreasuryDbContext db, IAccessControl access, Tim
                 yield return new(ChequesIn, "سررسید چک‌های دریافتنی");
                 yield return new(ChequesOut, "سررسید چک‌های پرداختنی");
             }
+            if (access.Has(TreasuryPermissions.SettleView)) yield return new(Overdue, "فاکتورهای فروش سررسیدگذشته");
             if (CanSeeGuarantees) yield return new(Guarantees, "اعتبار ضمانت‌نامه‌ها و سندهای تضمینی");
         }
     }
@@ -31,6 +32,7 @@ public class TreasuryReminders(ITreasuryDbContext db, IAccessControl access, Tim
         var result = new List<Reminder>();
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         if (access.Has(TreasuryPermissions.Reports)) await ChequesAsync(result, today, ct);
+        if (access.Has(TreasuryPermissions.SettleView)) await OverdueAsync(result, today, ct);
         if (CanSeeGuarantees) await GuaranteesAsync(result, today, ct);
         return result;
     }
@@ -59,6 +61,13 @@ public class TreasuryReminders(ITreasuryDbContext db, IAccessControl access, Tim
         var outRows = await issued.Select(c => new { c.DueDate, c.Amount }).ToListAsync(ct);
         Add(ChequesOut, outUrl, true, outRows.Where(c => c.DueDate < today).Select(c => c.Amount), "چک پرداختنی سررسیدش گذشته و پاس شدنش ثبت نشده است");
         Add(ChequesOut, outUrl, false, outRows.Where(c => c.DueDate >= today).Select(c => c.Amount), $"چک پرداختنی تا {ChequeDays} روز آینده سررسید می‌شود؛ موجودی بانک را کنترل کنید");
+    }
+
+    /// <summary>فقط فاکتوری که سررسید دارد؛ فاکتور بی‌سررسید در صفحه تسویه دیده می‌شود.</summary>
+    private async Task OverdueAsync(List<Reminder> result, DateOnly today, CancellationToken ct)
+    {
+        var left = await db.Invoices.Where(i => i.Kind == 1 && i.DueDate < today && i.Total - i.Returned > i.Settled).Select(i => i.Total - i.Returned - i.Settled).ToListAsync(ct);
+        if (left.Count > 0) result.Add(new Reminder(Overdue, $"{left.Count} فاکتور فروش سررسیدش گذشته و تسویه نشده است (جمع {left.Sum():#,0} ریال).", "/treasury/settlements", true));
     }
 
     private async Task GuaranteesAsync(List<Reminder> result, DateOnly today, CancellationToken ct)

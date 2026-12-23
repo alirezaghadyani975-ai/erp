@@ -6,6 +6,7 @@ using Erp.SharedKernel.Calendar;
 using Erp.SharedKernel.Domain;
 using Erp.SharedKernel.Security;
 using Erp.SharedKernel.Text;
+using Erp.Treasury.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Sales.Application;
@@ -15,7 +16,7 @@ namespace Erp.Sales.Application;
 /// مودیان ارسال شده اصلاح و حذف نمی‌شود. دریافت وجه از خزانه‌داری ثبت می‌شود.
 /// </summary>
 public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user,
-    TimeProvider clock, IAccessControl access)
+    TimeProvider clock, IAccessControl access, IInvoiceSettlements settlements, CustomerTermsService credit)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<SalesInvoiceListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
@@ -29,7 +30,7 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
         var rows = await query
             .Select(i => new
             {
-                i.Id, i.DocNo, i.DocDate, i.CustomerId, i.GrossAmount, i.DiscountAmount, i.VatAmount, i.SettlementMethod, i.Description,
+                i.Id, i.DocNo, i.DocDate, i.CustomerId, i.GrossAmount, i.DiscountAmount, i.VatAmount, i.SettlementMethod, i.Description, i.DueDate,
                 Customer = db.Customers.Where(c => c.Id == i.CustomerId).Select(c => c.DisplayName).FirstOrDefault()
             })
             .OrderByDescending(i => i.DocDate).ThenByDescending(i => i.DocNo)
@@ -40,9 +41,11 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
             rows = rows.Where(r => (r.Customer ?? "").Contains(term) || (r.Description ?? "").Contains(term) || r.DocNo.ToString() == term).ToList();
 
         var vouchers = await posting.FindAsync(SalesInvoice.Module, SalesInvoice.DocType, rows.Select(r => r.Id).ToList(), ct);
+        var status = await settlements.StatusAsync(InvoiceKind.Sales, rows.Select(r => r.Id).ToList(), ct);
         return rows.Select(r => new SalesInvoiceListItemDto(r.Id, r.DocNo, PersianDate.ToPersian(r.DocDate), r.CustomerId, r.Customer ?? "?",
             r.GrossAmount, r.DiscountAmount, r.VatAmount, r.GrossAmount - r.DiscountAmount + r.VatAmount, r.SettlementMethod, r.Description,
-            SalesVoucherDto.Of(vouchers.GetValueOrDefault(r.Id)))).ToList();
+            SalesVoucherDto.Of(vouchers.GetValueOrDefault(r.Id)),
+            r.DueDate is { } due ? PersianDate.ToPersian(due) : null, status.GetValueOrDefault(r.Id)?.Remaining ?? 0)).ToList();
     }
 
     public async Task<SalesInvoiceDto> GetAsync(long id, CancellationToken ct)
@@ -63,6 +66,8 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
         var issueIds = invoice.Lines.Where(l => l.IssueLineId is not null).Select(l => l.IssueLineId!.Value).ToList();
         var issues = await db.StockLines.Where(s => issueIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Title, ct);
 
+        var status = (await settlements.StatusAsync(InvoiceKind.Sales, [id], ct)).GetValueOrDefault(id);
+        var quoteNo = invoice.QuoteId is long q ? await db.Quotes.Where(x => x.Id == q).Select(x => (int?)x.DocNo).FirstOrDefaultAsync(ct) : null;
         return new SalesInvoiceDto(invoice.Id, invoice.DocNo, PersianDate.ToPersian(invoice.DocDate), invoice.CustomerId, customer ?? "?",
             invoice.InvoiceType, invoice.SettlementMethod, invoice.CashAmount, invoice.ProjectDetailId, project, invoice.Description,
             invoice.GrossAmount, invoice.DiscountAmount, invoice.NetAmount, invoice.VatAmount, invoice.Total, invoice.TaxStatus,
@@ -73,7 +78,8 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
                     l.Quantity, l.UnitPrice, l.Discount, l.Amount, l.VatAmount, l.Description, returned.GetValueOrDefault(l.Id),
                     l.IssueLineId, l.IssueLineId is long s ? issues.GetValueOrDefault(s) : null);
             }).ToList(),
-            SalesVoucherDto.Of(vouchers.GetValueOrDefault(id)), returnCount);
+            SalesVoucherDto.Of(vouchers.GetValueOrDefault(id)), returnCount, invoice.DueDate is { } due ? PersianDate.ToPersian(due) : null, invoice.QuoteId, quoteNo,
+            status?.Due ?? invoice.Total, status?.Settled ?? 0);
     }
 
     /// <summary>ردیف‌های حواله فروش مشتری که هنوز فاکتور نشده‌اند (ردیف‌های همین فاکتور در حال اصلاح هم می‌آیند).</summary>
@@ -106,6 +112,7 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
         db.Add(invoice);
         await db.SaveChangesAsync(ct);
         await posting.PostAsync(PostingRequest(invoice, customer, items), ct);
+        await credit.DemandCreditAsync(customer, ct);
         await tx.CommitAsync(ct);
         return invoice.Id;
     }
@@ -117,6 +124,7 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
         await using var tx = await uow.BeginAsync(ct);
         var invoice = await LoadAsync(id, tracking: true, ct);
         await EnsureChangeableAsync(invoice, "اصلاح", ct);
+        var totalBefore = invoice.Total;
 
         invoice.ClearLines();
         await db.SaveChangesAsync(ct);
@@ -124,6 +132,8 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
         invoice.Touch(clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);
         await posting.PostAsync(PostingRequest(invoice, customer, items), ct);
+        if (invoice.Total > totalBefore) await credit.DemandCreditAsync(customer, ct);
+        await settlements.FitAsync(InvoiceKind.Sales, id, ct);
         await tx.CommitAsync(ct);
     }
 
@@ -133,6 +143,7 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
         await using var tx = await uow.BeginAsync(ct);
         var invoice = await LoadAsync(id, tracking: true, ct);
         await EnsureChangeableAsync(invoice, "حذف", ct);
+        await settlements.RemoveAsync(InvoiceKind.Sales, id, ct);
         await posting.UnpostAsync(SalesInvoice.Module, SalesInvoice.DocType, id, ct);
         db.Remove(invoice);
         await db.SaveChangesAsync(ct);
@@ -201,6 +212,9 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
 
         invoice.SetHeader(PersianDate.Parse(request.Date), customer.Id, request.InvoiceType, request.Settlement, request.ProjectDetailId,
             request.Description);
+        if (request.QuoteId is long quoteId && await db.Quotes.Where(q => q.Id == quoteId).Select(q => (int?)q.CustomerId).FirstOrDefaultAsync(ct) != customer.Id)
+            throw new DomainException("پیش‌فاکتور مال مشتری این فاکتور نیست.");
+        invoice.SetTerms(string.IsNullOrWhiteSpace(request.DueDate) ? null : PersianDate.Parse(request.DueDate), request.QuoteId);
         invoice.SetLines(request.Lines.Select(l => new SalesLineInput(l.ItemId, l.Quantity, l.UnitPrice, l.Discount, l.VatAmount, l.Description,
                 items[l.ItemId].Kind == ItemKind.Goods ? l.IssueLineId : null)),
             request.CashAmount);
@@ -242,7 +256,7 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
 /// حساب می‌شود (آخرین برگشت یک ردیف باقی مبلغ را می‌گیرد).
 /// </summary>
 public class SalesReturnService(ISalesDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user,
-    TimeProvider clock, IAccessControl access)
+    TimeProvider clock, IAccessControl access, IInvoiceSettlements settlements)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<SalesReturnListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
@@ -359,6 +373,7 @@ public class SalesReturnService(ISalesDbContext db, IVoucherPosting posting, IUn
         db.Add(ret);
         await db.SaveChangesAsync(ct);
         await posting.PostAsync(PostingRequest(ret, invoice, customer, items), ct);
+        await settlements.FitAsync(InvoiceKind.Sales, ret.InvoiceId, ct);
         await tx.CommitAsync(ct);
         return ret.Id;
     }
@@ -377,6 +392,7 @@ public class SalesReturnService(ISalesDbContext db, IVoucherPosting posting, IUn
         ret.Touch(clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);
         await posting.PostAsync(PostingRequest(ret, invoice, customer, items), ct);
+        await settlements.FitAsync(InvoiceKind.Sales, ret.InvoiceId, ct);
         await tx.CommitAsync(ct);
     }
 

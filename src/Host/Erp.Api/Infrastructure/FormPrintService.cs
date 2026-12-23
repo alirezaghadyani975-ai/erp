@@ -51,7 +51,7 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
 {
     public static readonly IReadOnlySet<string> Entities = new HashSet<string>
     {
-        "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice",
+        "Quote", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice",
     };
 
     private T S<T>() where T : notnull => services.GetRequiredService<T>();
@@ -86,11 +86,23 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                 {
                     Title = "صورتحساب فروش کالا و خدمات", No = Format.No(f.DocNo), Date = f.Date, Invoice = true, Landscape = true,
                     PartyTitle = "خریدار", Party = await PartyAsync(f.CustomerId, ct),
-                    Info = [("روش تسویه", f.Settlement == SettlementMethod.Mixed ? $"نقد {M(f.CashAmount ?? 0)} ریال و باقی نسیه" : Titles.Of(f.Settlement)), ("پروژه", f.ProjectTitle)],
+                    Info = [("روش تسویه", f.Settlement == SettlementMethod.Mixed ? $"نقد {M(f.CashAmount ?? 0)} ریال و باقی نسیه" : Titles.Of(f.Settlement)), ("سررسید پرداخت", f.DueDate), ("پروژه", f.ProjectTitle)],
                     Columns = TradeColumns("شرح کالا یا خدمت"),
                     Rows = f.Lines.Select(l => TradeRow(l.RowNo, l.ItemCode, l.ItemTitle, l.Description, l.Quantity, l.UnitTitle, l.UnitPrice, l.Discount, l.Amount, l.VatAmount)).ToList(),
                     Footer = TradeFooter(f.GrossAmount, f.DiscountAmount, f.NetAmount, f.VatAmount, f.Total),
                     Total = f.Total, Description = f.Description, Signs = ["مهر و امضای فروشنده", "مهر و امضای خریدار"],
+                };
+            }
+            case "Quote":
+            {
+                var f = await S<QuoteService>().GetAsync(id, ct);
+                return new PrintDoc
+                {
+                    Title = "پیش‌فاکتور", No = Format.No(f.DocNo), Date = f.Date, Invoice = true, Landscape = true, PartyTitle = "خریدار", Party = await PartyAsync(f.CustomerId, ct),
+                    Info = [("اعتبار تا", f.ValidUntil)], Columns = TradeColumns("شرح کالا یا خدمت"),
+                    Rows = f.Lines.Select(l => TradeRow(l.RowNo, l.ItemCode, l.ItemTitle, l.Description, l.Quantity, l.UnitTitle, l.UnitPrice, l.Discount, l.Amount, l.VatAmount)).ToList(),
+                    Footer = TradeFooter(f.GrossAmount, f.DiscountAmount, f.GrossAmount - f.DiscountAmount, f.VatAmount, f.Total),
+                    Total = f.Total, Description = f.Description, Note = f.Terms, Signs = ["مهر و امضای فروشنده", "تأیید خریدار"],
                 };
             }
             case "PurchaseInvoice":

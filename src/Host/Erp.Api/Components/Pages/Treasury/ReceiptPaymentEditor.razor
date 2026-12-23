@@ -30,7 +30,7 @@
     </Chips>
 </FormToolbar>
 <FormDraft Owner="this" Title="@Heading" Restored="DraftRestoredAsync"
-           Fields="@([nameof(_version), nameof(_personId), nameof(_personName), nameof(_typeId), nameof(_date), nameof(_description), nameof(_opening), nameof(_lines)])" />
+           Fields="@([nameof(_version), nameof(_personId), nameof(_personName), nameof(_typeId), nameof(_date), nameof(_description), nameof(_opening), nameof(_lines), nameof(_shares)])" />
 
 @if (_editing && (_boxes.All(b => !b.IsActive) || _banks.All(b => !b.IsActive) || _types.All(t => !t.IsActive)))
 {
@@ -226,6 +226,12 @@
     <MudDivider Class="my-3" />
     <TotalsBar Items="@(_lines.GroupBy(l => l.Instrument).OrderBy(g => g.Key).Select(g => (InstrumentTitle(g.Key), g.Sum(l => l.Amount))).ToList())"
                Total="_lines.Sum(l => l.Amount)" TotalLabel="@($"جمع {Noun}")" />
+    @if (!_opening)
+    {
+        <SettlementBox @key="_version" Kind="@(IsPayment ? SettlementSource.Payment : SettlementSource.Receipt)" PersonId="_personId" TypeId="_typeId" SourceId="Id"
+                       Amount="_lines.Sum(l => l.Amount)" ReadOnly="ReadOnly" Shares="_shares" Changed="StateHasChanged" Ready="() => _sharesReady = true" Suggested="@(IsNew ? NewInvoice : null)"
+                       SuggestedAmount="amount => { if (_lines is [{ Amount: 0 } only]) only.Amount = amount; }" />
+    }
 </MudPaper>
 </div>
 </FormWithList>
@@ -239,6 +245,10 @@
     }
 
     [Parameter] public bool IsPayment { get; set; }
+    /// <summary>فرم تازه از روی فاکتور: طرف حساب و فاکتوری که تسویه می‌شود.</summary>
+    [Parameter] public int? NewPerson { get; set; }
+    [Parameter] public string? NewPersonName { get; set; }
+    [Parameter] public long? NewInvoice { get; set; }
     [Parameter] public long? Id { get; set; }
 
     private sealed class LineModel
@@ -291,6 +301,10 @@
     /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
     private RecordVersion? _version;
     private bool _opening;
+    /// <summary>سهم هر فاکتور از این فرم (SettlementBox).</summary>
+    private Dictionary<string, decimal> _shares = [];
+    private bool _sharesReady;
+    private (long?, long?)? _loadedFor;
     private int _docNo;
     private TreasuryVoucherDto? _voucher;
     private string? _lockReason;
@@ -306,6 +320,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        if (_loadedFor is { } done && done.Item1 == Id && (Id is not null || NewInvoice is null || done.Item2 == NewInvoice)) return; // فقط تب عوض شده است
+        _loadedFor = (Id, NewInvoice);
         _loading = true;
         _error = null;
         _leaves.Clear();
@@ -327,6 +343,8 @@
         _lines = [];
         _lines.Add(NewLine(Instrument.Cash));
         _typeId = _types.FirstOrDefault(t => t.IsActive)?.Id;
+        (_shares, _sharesReady) = ([], false);
+        if (NewPerson is int person) (_personId, _personName) = (person, NewPersonName);
     }
 
     private async Task LoadAsync(long id)
@@ -348,6 +366,7 @@
             Status = l.Instrument == Instrument.Cheque ? l.Cheque?.StatusTitle : null,
             LeafId = l.Cheque?.LeafId
         }).ToList();
+        (_shares, _sharesReady) = ([], false);
         _ownLeaves.Clear();
         if (IsPayment)
             foreach (var l in _lines.Where(l => l.Instrument == Instrument.Cheque && l.LeafId is not null))
@@ -478,7 +497,7 @@
                 l.Instrument is Instrument.Bank || (l.Instrument == Instrument.Cheque && IsPayment) ? l.BankAccountId : null,
                 l.Amount, l.Instrument is Instrument.Cash or Instrument.Bank ? l.RefNo : null, l.Description,
                 l.Instrument == Instrument.Cheque ? new ChequeInput(l.Serial!.Trim(), l.Sayad, l.Due!, l.ChequeBankId, l.Branch, l.Drawer, l.AccountNo, IsPayment ? l.LeafId : null) : null,
-                l.Instrument == Instrument.SpendCheque ? l.ReceivedChequeId : null)).ToList(), _opening);
+                l.Instrument == Instrument.SpendCheque ? l.ReceivedChequeId : null)).ToList(), _opening, _opening || !_sharesReady ? null : SettlementBox.Inputs(_shares));
 
         _saving = true;
         if (Id is long id)

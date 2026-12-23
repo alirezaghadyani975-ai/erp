@@ -151,6 +151,11 @@
 - **فهرست و گزارش بلند**: هر `MudTable` فهرست `RowsPerPage="ListPager.PageSize"` و `<PagerContent><ListPager Count=... /></PagerContent>` (تازه‌ترین در صفحه اول)؛
   گزارش بی‌مرتب‌سازی با `PageSlice` + `<PageBar>` و چاپ با `_page.PrintAsync`. فهرست کنار فرم پرتعداد: `FormWithList Find=` (۲۰۰ مورد اول، جستجو در همه).
   سقف تعداد هیچ فهرستی بی‌پیام نباشد.
+- **چرخه فروش** (اسکریپت ۴۲): تسویه فاکتور در `trs.InvoiceSettlements` (`SettlementService`، صفحه `/treasury/settlements`، جزء `SettlementBox` در فرم دریافت/پرداخت)
+  سند ندارد؛ فقط دریافتی که معین نوعش با معین فاکتور یکی است. فروش، خرید و هزینه با `IInvoiceSettlements` (`Erp.Treasury.Contracts`: `Fit` بعد از ذخیره،
+  `Remove` در حذف) تسویه اضافی را آزاد می‌کنند؛ زیرسیستم فاکتوری تازه همین را صدا بزند و به ویوی `trs.vInvoices` اضافه شود. تسویه `null` در درخواست = دست نزن.
+  سقف اعتبار (`CustomerTermsService`، ویوی `sls.vCustomerExposure`) در ثبت فاکتور با `Confirmations`؛ فی پیشنهادی: پیش‌فاکتور، لیست مشتری، لیست پیش‌فرض، قیمت کالا.
+  پیش‌فاکتور (`QuoteService`) سند و اثر انباری ندارد. فرمی که با پارامتر آدرس پر می‌شود (`?quote=`، `?invoice=`) با `_loadedFor` فقط یک بار بخواند (تب عوض شدن دوباره صدا می‌زند).
 - **دوره قفل** برای سند انبار هم هست (اسکریپت ۴۰، `StockDocService.EnsurePeriodOpenAsync`؛ تریگر 50345). نوشتن بها آزاد است.
 - **تحلیل سنی** از سال‌های وصل‌شده با «بستن سال» می‌گذرد (`AgingLinesAsync`).
 - صفحه نخست شخصی: `HomeLayout` (ترجیح `/home/layout`) و `HomeSettings`؛ شاخص یا بخش تازه را در `Parts` بیاور.
@@ -164,7 +169,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`42_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`43_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

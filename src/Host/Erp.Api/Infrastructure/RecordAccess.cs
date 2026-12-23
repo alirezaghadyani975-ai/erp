@@ -45,6 +45,8 @@ public sealed class RecordAccess(IAccessControl access, IServiceProvider service
             case "Guarantee": await S<Erp.Treasury.Application.GuaranteeService>().GetAsync(id, ct); return ("trs.guarantee", null);
             case "ExpenseInvoice": await S<Erp.Expenses.Application.ExpenseInvoiceService>().GetAsync(id, ct); return ("exp.invoice", null);
             case "SalesInvoice": await S<Erp.Sales.Application.SalesInvoiceService>().GetAsync(id, ct); return ("sls.invoice", null);
+            case "Quote": await S<Erp.Sales.Application.QuoteService>().GetAsync(id, ct); return ("sls.quote", null);
+            case "PriceList": await S<Erp.Sales.Application.PriceListService>().GetAsync((int)id, ct); return ("sls.pricelist", null);
             case "SalesReturn": await S<Erp.Sales.Application.SalesReturnService>().GetAsync(id, ct); return ("sls.return", null);
             case "PurchaseInvoice": await S<Erp.Purchases.Application.PurchaseInvoiceService>().GetAsync(id, ct); return ("pur.invoice", null);
             case "PurchaseReturn": await S<Erp.Purchases.Application.PurchaseReturnService>().GetAsync(id, ct); return ("pur.return", null);

@@ -24,8 +24,9 @@ public sealed record TreasuryLineRequest(Instrument Instrument, int? CashBoxId, 
     string? RefNo = null, string? Description = null, ChequeInput? Cheque = null, long? ReceivedChequeId = null);
 
 /// <param name="IsOpening">فرم اول دوره: فقط چک، بدون سند حسابداری (مانده در سند افتتاحیه است).</param>
+/// <param name="Settlements">فاکتورهایی که این فرم تسویه می‌کند؛ null = تسویه‌های قبلی بمانند (تا جایی که جا دارند).</param>
 public sealed record SaveReceiptPaymentRequest(string Date, int PersonId, short TypeId, string? Description, List<TreasuryLineRequest> Lines,
-    bool IsOpening = false);
+    bool IsOpening = false, List<SettlementInput>? Settlements = null);
 
 public sealed record TreasuryLineDto(short RowNo, Instrument Instrument, int? CashBoxId, int? BankAccountId, long? ReceivedChequeId,
     decimal Amount, string? RefNo, string? Description, ChequeDto? Cheque);
@@ -58,7 +59,7 @@ internal static class TreasuryText
 /// فرمی که چکش عملیات خورده (واگذاری، خرج، ...) دیگر اصلاح یا حذف نمی‌شود.
 /// </summary>
 public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user, TimeProvider clock,
-    IAccessControl access)
+    IAccessControl access, SettlementService settlements)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<ReceiptPaymentListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
@@ -117,6 +118,7 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         db.Add(receipt);
         await db.SaveChangesAsync(ct);
         if (!receipt.IsOpening) await posting.PostAsync(PostingRequest(receipt, person, type), ct);
+        if (request.Settlements is { Count: > 0 } lines) await settlements.ApplyAsync(SettlementSource.Receipt, receipt.Id, lines, ct);
         await tx.CommitAsync(ct);
         return receipt.Id;
     }
@@ -135,6 +137,8 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         await db.SaveChangesAsync(ct);
         if (receipt.IsOpening) await posting.UnpostAsync(TreasuryModule.Name, Receipt.DocType, id, ct);
         else await posting.PostAsync(PostingRequest(receipt, person, type), ct);
+        if (request.Settlements is { } lines) await settlements.ApplyAsync(SettlementSource.Receipt, id, lines, ct);
+        else await settlements.FitSourceAsync(SettlementSource.Receipt, id, ct);
         await tx.CommitAsync(ct);
     }
 
@@ -144,6 +148,7 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         await using var tx = await uow.BeginAsync(ct);
         var receipt = await LoadAsync(id, tracking: true, ct);
         if (await LockReasonAsync(receipt, ct) is { } reason) throw new DomainException(reason);
+        await settlements.RemoveSourceAsync(SettlementSource.Receipt, id, ct);
         await posting.UnpostAsync(TreasuryModule.Name, Receipt.DocType, id, ct);
         db.Remove(receipt);
         await db.SaveChangesAsync(ct);
@@ -244,7 +249,7 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
 /// از صندوق بیرون می‌رود؛ با حذف یا اصلاح فرم، چک خرج‌شده به صندوق برمی‌گردد.
 /// </summary>
 public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user, TimeProvider clock,
-    IAccessControl access)
+    IAccessControl access, SettlementService settlements)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<ReceiptPaymentListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
@@ -319,6 +324,7 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         db.Add(payment);
         await db.SaveChangesAsync(ct);
         if (!payment.IsOpening) await posting.PostAsync(PostingRequest(payment, person, type, spent), ct);
+        if (request.Settlements is { Count: > 0 } lines) await settlements.ApplyAsync(SettlementSource.Payment, payment.Id, lines, ct);
         await tx.CommitAsync(ct);
         return payment.Id;
     }
@@ -339,6 +345,8 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         await db.SaveChangesAsync(ct);
         if (payment.IsOpening) await posting.UnpostAsync(TreasuryModule.Name, Payment.DocType, id, ct);
         else await posting.PostAsync(PostingRequest(payment, person, type, spent), ct);
+        if (request.Settlements is { } lines) await settlements.ApplyAsync(SettlementSource.Payment, id, lines, ct);
+        else await settlements.FitSourceAsync(SettlementSource.Payment, id, ct);
         await tx.CommitAsync(ct);
     }
 
@@ -348,6 +356,7 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         await using var tx = await uow.BeginAsync(ct);
         var payment = await LoadAsync(id, tracking: true, ct);
         if (await LockReasonAsync(payment, ct) is { } reason) throw new DomainException(reason);
+        await settlements.RemoveSourceAsync(SettlementSource.Payment, id, ct);
         await posting.UnpostAsync(TreasuryModule.Name, Payment.DocType, id, ct);
         await ReleaseSpentAsync(payment, ct);
         await ReleaseLeavesAsync(payment, ct);

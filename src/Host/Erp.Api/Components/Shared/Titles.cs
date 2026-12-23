@@ -47,6 +47,8 @@ public static class Titles
         [Erp.Payroll.Domain.PayRunStatus.Final] = "قطعی",
         [Erp.Payroll.Domain.LoanKind.Loan] = "وام", [Erp.Payroll.Domain.LoanKind.Advance] = "مساعده",
         [Erp.Payroll.Domain.MonthDaysMode.Thirty] ="همیشه ۳۰ روز", [Erp.Payroll.Domain.MonthDaysMode.Actual] = "روز واقعی ماه (۲۹ تا ۳۱)",
+        [Erp.Sales.Domain.QuoteStatus.Open] = "منتظر پاسخ مشتری", [Erp.Sales.Domain.QuoteStatus.Accepted] = "تأیید مشتری",
+        [Erp.Sales.Domain.QuoteStatus.Rejected] = "ردشده",
         [Erp.Sales.Domain.TaxInvoiceType.WithBuyer] = "نوع اول (با مشخصات خریدار)",
         [Erp.Sales.Domain.TaxInvoiceType.WithoutBuyer] = "نوع دوم (بدون مشخصات خریدار)",
         [Erp.Sales.Domain.TaxStatus.NotSent] = "ارسال‌نشده به مودیان",

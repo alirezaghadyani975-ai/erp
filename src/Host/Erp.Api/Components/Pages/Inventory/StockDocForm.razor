@@ -259,6 +259,7 @@
     [Parameter] public bool Receipts { get; set; }
     [Parameter] public long? Id { get; set; }
     /// <summary>نوع سند تازه (از آدرس، مثلاً ?type=11).</summary>
+    [Parameter] public long? NewQuote { get; set; }
     [Parameter] public StockDocType? NewType { get; set; }
 
     private sealed class LineModel
@@ -323,8 +324,13 @@
     private HashSet<ReturnSourceDto> _picked = [];
     private bool _sourcesOpen;
 
+    private (long?, StockDocType?, long?)? _loadedFor;
+
     protected override async Task OnParametersSetAsync()
     {
+        // عوض شدن تب پارامترهای آدرس را خالی می‌کند؛ فرم نباید از نو خوانده شود
+        if (_loadedFor is { } done && done.Item1 == Id && (Id is not null || (NewType is null && NewQuote is null) || (done.Item2 == NewType && done.Item3 == NewQuote))) return;
+        _loadedFor = (Id, NewType, NewQuote);
         _loading = true;
         _error = null;
         _check = false;
@@ -337,10 +343,21 @@
             _dto = null;
             _warehouseId ??= _warehouses.FirstOrDefault(w => w.IsActive)?.Id;
             Reset();
+            if (NewQuote is long quote && _type == StockDocType.SalesIssue) await FromQuoteAsync(quote);
         }
         if (_type == StockDocType.Consumption) await LoadCostingAsync();
         _editing = IsNew;
         _loading = false;
+    }
+
+    /// <summary>مشتری و کالاهای پیش‌فاکتور؛ مقدار قابل تغییر است (تحویل در چند نوبت).</summary>
+    private async Task FromQuoteAsync(long id)
+    {
+        var r = await Backend.Run<QuoteService, QuoteDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var q = r.Value!;
+        (_partyId, _partyName, _description) = (q.CustomerId, q.CustomerName, $"پیش‌فاکتور {Format.No(q.DocNo)}");
+        _lines = q.Lines.Where(l => l.ItemKind == ItemKind.Goods).Select(l => new LineModel { Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, Description = l.Description }).ToList();
     }
 
     private async Task LoadCostingAsync()

@@ -33,6 +33,11 @@
     <MudAlert Severity="Severity.Error" Class="mb-3" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
 }
 
+@if (Id is long invoiceId && !_editing)
+{
+    <InvoicePayments Kind="InvoiceKind.Expense" Id="invoiceId" PersonId="_supplierId" PersonName="@_supplierName" Version="_version" />
+}
+
 <div class="@(ReadOnly ? "view-mode" : null)">
 <MudPaper Class="pa-4 mb-3" Elevation="1">
     <MudGrid Spacing="2">

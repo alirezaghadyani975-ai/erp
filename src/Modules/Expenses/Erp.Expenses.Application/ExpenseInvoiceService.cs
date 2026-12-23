@@ -6,6 +6,7 @@ using Erp.SharedKernel.Abstractions;
 using Erp.SharedKernel.Calendar;
 using Erp.SharedKernel.Domain;
 using Erp.SharedKernel.Text;
+using Erp.Treasury.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Expenses.Application;
@@ -43,7 +44,7 @@ public sealed record ExpenseInvoiceDto(
 /// اگر صدور سند خطا بدهد (مثلاً قاعده تفصیلی یا دوره بسته)، فرم هم ذخیره نمی‌شود.
 /// </summary>
 public class ExpenseInvoiceService(IExpensesDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user,
-    TimeProvider clock, IAccessControl access)
+    TimeProvider clock, IAccessControl access, IInvoiceSettlements settlements)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<ExpenseInvoiceListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
@@ -128,6 +129,7 @@ public class ExpenseInvoiceService(IExpensesDbContext db, IVoucherPosting postin
         await db.SaveChangesAsync(ct);
 
         await posting.PostAsync(await PostingRequestAsync(invoice, supplier, ct), ct);
+        await settlements.FitAsync(InvoiceKind.Expense, id, ct);
         await tx.CommitAsync(ct);
     }
 
@@ -137,6 +139,7 @@ public class ExpenseInvoiceService(IExpensesDbContext db, IVoucherPosting postin
         access.Demand(ExpensePermissions.Delete);
         await using var tx = await uow.BeginAsync(ct);
         var invoice = await LoadAsync(id, tracking: true, ct);
+        await settlements.RemoveAsync(InvoiceKind.Expense, id, ct);
         await posting.UnpostAsync(ExpenseInvoice.Module, ExpenseInvoice.DocType, id, ct);
         db.Remove(invoice);
         await db.SaveChangesAsync(ct);

@@ -1,0 +1,57 @@
+@page "/sales/price-lists"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="لیست‌های قیمت" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">لیست‌های قیمت</MudText>
+    <MudSpacer />
+    <IfAllowed Permission="@SalesPermissions.PriceListEdit">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/sales/price-lists/new"))">لیست قیمت جدید</MudButton>
+    </IfAllowed>
+</MudStack>
+<PageHelp>
+    قیمت فروش در پیش‌فاکتور و فاکتور به این ترتیب پیشنهاد می‌شود: لیست خود مشتری، بعد لیست پیش‌فرض، بعد قیمت فروش تعریف‌شده در کالا. کاربر می‌تواند فی را در فرم عوض کند.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable SortLabel="مرتب‌سازی" T="PriceListDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => Tabs.Go($"/sales/price-lists/{a.Item!.Id}"))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="PriceListDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PriceListDto" SortBy="@(x => x.StartDate)">از</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PriceListDto" SortBy="@(x => x.EndDate)">تا</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="PriceListDto" SortBy="@(x => x.ItemCount)">کالا</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="PriceListDto" SortBy="@(x => x.CustomerCount)">مشتری</MudTableSortLabel></MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Title</MudTd>
+            <MudTd><span class="code">@context.StartDate</span></MudTd>
+            <MudTd><span class="code">@(context.EndDate ?? "بی‌پایان")</span></MudTd>
+            <MudTd Class="num">@context.ItemCount</MudTd>
+            <MudTd Class="num">@context.CustomerCount</MudTd>
+            <MudTd>
+                @if (context.IsDefault) { <MudChip T="string" Size="Size.Small" Color="Color.Primary">پیش‌فرض</MudChip> }
+                @if (!context.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">لیست قیمتی تعریف نشده است؛ فعلاً قیمت فروش خود کالا به کار می‌رود.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private List<PriceListDto> _rows = [];
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var r = await Backend.Run<PriceListService, List<PriceListDto>>(s => s.ListAsync(true, default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+}

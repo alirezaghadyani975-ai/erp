@@ -47,6 +47,10 @@ public sealed class FormSearchService(IServiceProvider services, IAccessControl 
                 foreach (var f in await sales.SalesInvoices.AsNoTracking().Where(f => f.DocNo == n)
                              .Select(f => new { f.Id, f.DocDate, Party = sales.Customers.Where(c => c.Id == f.CustomerId).Select(c => c.DisplayName).FirstOrDefault() }).ToListAsync(ct))
                     Add($"فاکتور فروش {No(n)}", f.DocDate, f.Party, "/sales", "SalesInvoice", f.Id);
+            if (access.Has(SalesPermissions.QuoteView))
+                foreach (var f in await sales.Quotes.AsNoTracking().Where(f => f.DocNo == n)
+                             .Select(f => new { f.Id, f.DocDate, Party = sales.Customers.Where(c => c.Id == f.CustomerId).Select(c => c.DisplayName).FirstOrDefault() }).ToListAsync(ct))
+                    Add($"پیش‌فاکتور {No(n)}", f.DocDate, f.Party, "/sales/quotes", "Quote", f.Id);
             if (access.Has(SalesPermissions.ReturnView))
                 foreach (var f in await sales.SalesReturns.AsNoTracking().Where(f => f.DocNo == n).Select(f => new { f.Id, f.DocDate }).ToListAsync(ct))
                     Add($"برگشت از فروش {No(n)}", f.DocDate, null, "/sales/returns", "SalesReturn", f.Id);

@@ -55,6 +55,7 @@
   </Folder>
   <Folder Name="/src/Modules/Treasury/">
     <Project Path="src/Modules/Treasury/Erp.Treasury.Application/Erp.Treasury.Application.csproj" />
+    <Project Path="src/Modules/Treasury/Erp.Treasury.Contracts/Erp.Treasury.Contracts.csproj" />
     <Project Path="src/Modules/Treasury/Erp.Treasury.Domain/Erp.Treasury.Domain.csproj" />
     <Project Path="src/Modules/Treasury/Erp.Treasury.Infrastructure/Erp.Treasury.Infrastructure.csproj" />
   </Folder>

@@ -18,6 +18,10 @@ public class SalesDbContext : DbContext, ISalesDbContext
 
     public IQueryable<SalesInvoice> SalesInvoices => Set<SalesInvoice>();
     public IQueryable<SalesReturn> SalesReturns => Set<SalesReturn>();
+    public IQueryable<Quote> Quotes => Set<Quote>();
+    public IQueryable<PriceList> PriceLists => Set<PriceList>();
+    public IQueryable<CustomerTerms> CustomerTerms => Set<CustomerTerms>();
+    public IQueryable<ExposureRef> Exposures => Set<ExposureRef>().AsNoTracking();
     public IQueryable<CustomerRef> Customers => Set<CustomerRef>().AsNoTracking();
     public IQueryable<SalesItemRef> Items => Set<SalesItemRef>().AsNoTracking();
     public IQueryable<StockLineRef> StockLines => Set<StockLineRef>().AsNoTracking();
@@ -89,6 +93,65 @@ public class SalesDbContext : DbContext, ISalesDbContext
             e.Property(l => l.Discount).HasPrecision(24, 4);
             e.Property(l => l.Amount).HasPrecision(24, 4);
             e.Property(l => l.VatAmount).HasPrecision(24, 4);
+        });
+        b.Entity<Quote>(e =>
+        {
+            e.ToTable("Quotes", "sls");
+            e.HasKey(q => q.Id);
+            e.Property(q => q.GrossAmount).HasPrecision(24, 4);
+            e.Property(q => q.DiscountAmount).HasPrecision(24, 4);
+            e.Property(q => q.VatAmount).HasPrecision(24, 4);
+            e.Property(q => q.Description).HasMaxLength(500);
+            e.Property(q => q.Terms).HasMaxLength(1000);
+            e.Property(q => q.CreatedAt).HasColumnType("datetime2(0)");
+            e.Property(q => q.UpdatedAt).HasColumnType("datetime2(0)");
+            e.HasMany(q => q.Lines).WithOne().HasForeignKey(l => l.QuoteId).OnDelete(DeleteBehavior.Cascade);
+            e.Navigation(q => q.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+            e.Ignore(q => q.DomainEvents);
+            e.Ignore(q => q.Total);
+        });
+        b.Entity<QuoteLine>(e =>
+        {
+            e.ToTable("QuoteLines", "sls");
+            e.HasKey(l => l.Id);
+            e.Property(l => l.Quantity).HasPrecision(24, 6);
+            e.Property(l => l.UnitPrice).HasPrecision(24, 4);
+            e.Property(l => l.Discount).HasPrecision(24, 4);
+            e.Property(l => l.Amount).HasPrecision(24, 4);
+            e.Property(l => l.VatAmount).HasPrecision(24, 4);
+            e.Property(l => l.Description).HasMaxLength(500);
+        });
+        b.Entity<PriceList>(e =>
+        {
+            e.ToTable("PriceLists", "sls");
+            e.HasKey(l => l.Id);
+            e.Property(l => l.Title).HasMaxLength(100);
+            e.Property(l => l.Notes).HasMaxLength(500);
+            e.HasMany(l => l.Items).WithOne().HasForeignKey(i => i.PriceListId).OnDelete(DeleteBehavior.Cascade);
+            e.Navigation(l => l.Items).UsePropertyAccessMode(PropertyAccessMode.Field);
+            e.Ignore(l => l.DomainEvents);
+        });
+        b.Entity<PriceListItem>(e =>
+        {
+            e.ToTable("PriceListItems", "sls");
+            e.HasKey(i => i.Id);
+            e.Property(i => i.Price).HasPrecision(24, 4);
+        });
+        b.Entity<CustomerTerms>(e =>
+        {
+            e.ToTable("CustomerTerms", "sls");
+            e.HasKey(t => t.PersonId);
+            e.Property(t => t.PersonId).ValueGeneratedNever();
+            e.Property(t => t.CreditLimit).HasPrecision(24, 4);
+            e.Property(t => t.Notes).HasMaxLength(500);
+        });
+        b.Entity<ExposureRef>(e =>
+        {
+            e.ToView("vCustomerExposure", "sls");
+            e.HasKey(x => x.PersonId);
+            e.Property(x => x.Balance).HasPrecision(24, 4);
+            e.Property(x => x.OpenCheques).HasPrecision(24, 4);
+            e.Property(x => x.BouncedCheques).HasPrecision(24, 4);
         });
         b.Entity<StockLineRef>(e =>
         {

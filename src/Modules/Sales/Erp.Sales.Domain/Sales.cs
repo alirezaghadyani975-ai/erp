@@ -59,6 +59,10 @@ public class SalesInvoice : AggregateRoot<long>
     public SettlementMethod SettlementMethod { get; private set; } = SettlementMethod.Credit;
     public decimal? CashAmount { get; private set; }
     public int? ProjectDetailId { get; private set; }
+    /// <summary>سررسید پرداخت مشتری؛ خالی = بدون سررسید.</summary>
+    public DateOnly? DueDate { get; private set; }
+    /// <summary>پیش‌فاکتور مبدأ.</summary>
+    public long? QuoteId { get; private set; }
     public decimal GrossAmount { get; private set; }
     public decimal DiscountAmount { get; private set; }
     public decimal VatAmount { get; private set; }
@@ -87,6 +91,12 @@ public class SalesInvoice : AggregateRoot<long>
         SettlementMethod = settlement;
         ProjectDetailId = projectDetailId;
         Description = Lines3.Optional(description, "شرح", 500);
+    }
+
+    public void SetTerms(DateOnly? dueDate, long? quoteId)
+    {
+        if (dueDate < DocDate) throw new DomainException("سررسید پرداخت پیش از تاریخ فاکتور است.");
+        (DueDate, QuoteId) = (dueDate, quoteId);
     }
 
     /// <summary>جایگزینی کامل ردیف‌ها؛ مبلغ = مقدار × فی − تخفیف (به ریال). سهم نقد بعد از ردیف‌ها کنترل می‌شود.</summary>

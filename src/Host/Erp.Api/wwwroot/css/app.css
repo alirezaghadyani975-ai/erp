@@ -95,6 +95,8 @@ html, body {
 .temp-no::before { content: "م "; font-size: .75em; }
 
 .print-only { display: none; }
+.customer-credit { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: .85rem; padding: 6px 10px; border-radius: 6px; background: var(--mud-palette-background-gray); }
+.settle-box { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--mud-palette-lines-default); }
 .page-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px; font-size: .85rem; }
 
 @media print {

@@ -27,6 +27,10 @@
         {
             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.CloudOff">@Titles.Of(_taxStatus)</MudChip>
         }
+        @if (_quoteId is long q)
+        {
+            <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/sales/quotes/{q}"))">از پیش‌فاکتور @Format.No(_quoteNo ?? 0)</MudLink>
+        }
         @if (_returnCount > 0)
         {
             <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">@_returnCount برگشت</MudChip>
@@ -42,19 +46,24 @@
         }
     </Extra>
 </FormToolbar>
-<FormDraft Owner="this" Title="@Heading" Locked="@(LockReason is not null)" Restored="() => _editing = true"
-           Fields="@([nameof(_version), nameof(_customerId), nameof(_customerName), nameof(_date), nameof(_description), nameof(_type), nameof(_settlement), nameof(_cash), nameof(_project), nameof(_lines)])" />
+<FormDraft Owner="this" Title="@Heading" Locked="@(LockReason is not null)" Restored="RestoredAsync"
+           Fields="@([nameof(_version), nameof(_customerId), nameof(_customerName), nameof(_date), nameof(_due), nameof(_quoteId), nameof(_quoteNo), nameof(_description), nameof(_type), nameof(_settlement), nameof(_cash), nameof(_project), nameof(_lines)])" />
 
 @if (_error is not null)
 {
     <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
 }
 
+@if (Id is long invoiceId && !_editing)
+{
+    <InvoicePayments Kind="InvoiceKind.Sales" Id="invoiceId" PersonId="_customerId" PersonName="@_customerName" Version="_version" />
+}
+
 <div class="@(ReadOnly ? "view-mode" : null)">
 <MudPaper Class="pa-4 mb-3" Elevation="1">
     <MudGrid Spacing="2">
         <MudItem xs="12" sm="6" md="3">
-            <PersianDateField @bind-Value="_date" Label="تاریخ" Required="true" Disabled="ReadOnly" ShowErrors="_check" />
+            <PersianDateField Value="@_date" ValueChanged="DateChanged" Label="تاریخ" Required="true" Disabled="ReadOnly" ShowErrors="_check" />
         </MudItem>
         <MudItem xs="12" sm="6" md="5">
             <PersonPicker @bind-PersonId="_customerId" PersonName="@_customerName" NewRole="customer" Label="مشتری" Required="true" ShowErrors="_check"
@@ -67,6 +76,8 @@
                 <MudSelectItem T="TaxInvoiceType" Value="TaxInvoiceType.WithoutBuyer">@Titles.Of(TaxInvoiceType.WithoutBuyer)</MudSelectItem>
             </MudSelect>
         </MudItem>
+        <MudItem xs="12"><CustomerCredit PersonId="_customerId" Pending="@(IsNew ? Net + Vat : 0)" Loaded="CustomerLoaded" /></MudItem>
+        <MudItem xs="12" sm="6" md="3"><PersianDateField @bind-Value="_due" Label="سررسید پرداخت" Disabled="ReadOnly" /></MudItem>
         <MudItem xs="12" sm="6" md="3">
             <MudSelect T="SettlementMethod" @bind-Value="_settlement" Label="روش تسویه" Disabled="ReadOnly"
                        HelperText="دریافت وجه از خزانه‌داری ثبت می‌شود" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
@@ -85,7 +96,7 @@
         <MudItem xs="12" sm="6" md="3">
             <DetailPicker @bind-Value="_project" AllowedTypeIds="null" Label="پروژه (برای درآمد خدمات)" Disabled="ReadOnly" />
         </MudItem>
-        <MudItem xs="12" md="@(_settlement == SettlementMethod.Mixed ? 4 : 6)">
+        <MudItem xs="12" md="@(_settlement == SettlementMethod.Mixed ? 12 : 3)">
             <MudTextField @bind-Value="_description" Label="شرح" MaxLength="500" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
     </MudGrid>
@@ -97,7 +108,7 @@
         <MudSpacer />
         <VatRateHint Date="@_date" />
     </MudStack>
-    <TradeLines Lines="_lines" Items="_items" Date="@_date" ReadOnly="ReadOnly" UseSalesPrice="true" WarnTaxId="true" ShowErrors="_check" Changed="() => { }"
+    <TradeLines Lines="_lines" Items="_items" Date="@_date" ReadOnly="ReadOnly" UseSalesPrice="true" Defaults="Prices" WarnTaxId="true" ShowErrors="_check" Changed="() => { }"
                 LoadPending="LoadPendingAsync" StockTitle="حواله فروش" />
     @if (_returned.Count > 0)
     {
@@ -113,6 +124,8 @@
 
 @code {
     [Parameter] public long? Id { get; set; }
+    /// <summary>صدور از روی پیش‌فاکتور.</summary>
+    [SupplyParameterFromQuery(Name = "quote")] public long? QuoteParam { get; set; }
 
     private bool IsNew => Id is null;
     private string? SelfUrl => Id is long id ? $"/sales/{id}" : null;
@@ -138,6 +151,12 @@
     private SettlementMethod _settlement = SettlementMethod.Credit;
     private decimal? _cash;
     private DetailAccountDto? _project;
+    private string? _due;
+    private long? _quoteId;
+    private int? _quoteNo;
+    private QuoteDto? _quote;
+    private Dictionary<int, decimal> _prices = [];
+    private (long?, long?)? _loadedFor;
     private TaxStatus _taxStatus;
     private int _docNo, _returnCount;
     private SalesVoucherDto? _voucher;
@@ -149,10 +168,14 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        if (_loadedFor is { } done && done.Item1 == Id && (Id is not null || QuoteParam is null || done.Item2 == QuoteParam)) return; // فقط تب عوض شده است
+        _loadedFor = (Id, QuoteParam);
         _loading = true;
         _error = null;
         _items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, true, default))).Value ?? [];
         if (Id is long id) await LoadAsync(id);
+        else if (QuoteParam is long quote) await FromQuoteAsync(quote);
+        await LoadPricesAsync();
         _editing = IsNew;
         _loading = false;
     }
@@ -165,6 +188,7 @@
         var x = r.Value!;
         (_docNo, _date, _description, _type, _settlement, _cash, _voucher, _customerId, _customerName, _returnCount, _taxStatus) =
             (x.DocNo, x.Date, x.Description, x.InvoiceType, x.Settlement, x.CashAmount, x.Voucher, x.CustomerId, x.CustomerName, x.ReturnCount, x.TaxStatus);
+        (_due, _quoteId, _quoteNo) = (x.DueDate, x.QuoteId, x.QuoteNo);
         _project = x.ProjectDetailId is int pid && x.ProjectTitle is { } pt
             ? new DetailAccountDto(pid, pt.Split(" - ", 2)[0], pt.Split(" - ", 2).ElementAtOrDefault(1) ?? "", 0, null, true)
             : null;
@@ -174,6 +198,60 @@
             Discount = l.Discount, Vat = l.VatAmount, Description = l.Description, StockLineId = l.IssueLineId, StockRef = l.Issue
         }).ToList();
         _returned = x.Lines.Where(l => l.ReturnedQuantity > 0).ToList();
+    }
+
+    /// <summary>مشتری و خدمات پیش‌فاکتور؛ کالا از حواله فروش همان مشتری با فی و تخفیف پیش‌فاکتور می‌آید.</summary>
+    private async Task FromQuoteAsync(long id)
+    {
+        var r = await Backend.Run<QuoteService, QuoteDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var q = _quote = r.Value!;
+        (_quoteId, _quoteNo, _customerId, _customerName, _description) = (q.Id, q.DocNo, q.CustomerId, q.CustomerName, q.Description);
+        _lines = q.Lines.Where(l => l.ItemKind == ItemKind.Service).Select(l => new TradeLines.LineModel
+        {
+            Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, UnitPrice = l.UnitPrice, Discount = l.Discount, Description = l.Description
+        }).ToList();
+        var goods = q.Lines.Where(l => l.ItemKind == ItemKind.Goods).Select(l => l.ItemId).ToHashSet();
+        if (goods.Count == 0) return;
+        var pending = (await Backend.Run<SalesInvoiceService, List<PendingStockLineDto>>(s => s.PendingIssuesAsync(q.CustomerId, null, default))).Value ?? [];
+        foreach (var p in pending.Where(p => goods.Contains(p.ItemId)))
+        {
+            var line = new TradeLines.LineModel { Item = _items.FirstOrDefault(i => i.Id == p.ItemId), Quantity = p.Quantity, StockLineId = p.LineId, StockRef = p.Title };
+            Prices(line);
+            _lines.Add(line);
+        }
+        if (_lines.All(l => l.StockLineId is null)) Snackbar.Add("کالاهای این پیش‌فاکتور هنوز حواله فروش ندارند؛ اول از روی پیش‌فاکتور «حواله فروش» بزنید.", Severity.Warning);
+    }
+
+    private async Task RestoredAsync()
+    {
+        _editing = true;
+        // فی پیشنهادی ردیف‌های بعدی هم از همان پیش‌فاکتور بیاید
+        if (_quoteId is long id) _quote = (await Backend.Run<QuoteService, QuoteDto>(s => s.GetAsync(id, default))).Value;
+    }
+
+    private async Task DateChanged(string? date) { _date = date; await LoadPricesAsync(); }
+
+    private async Task CustomerLoaded(CustomerStatusDto? c)
+    {
+        if (ReadOnly) return;
+        if (IsNew && _due is null && c?.TermDays is short days && PersianDate.TryParse(_date, out var day)) _due = PersianDate.ToPersian(day.AddDays(days));
+        await LoadPricesAsync();
+    }
+
+    private async Task LoadPricesAsync()
+    {
+        var (customer, date) = (_customerId, _date);
+        _prices = (await Backend.Run<PriceListService, Dictionary<int, decimal>>(s => s.PricesAsync(customer, date, default))).Value ?? [];
+    }
+
+    /// <summary>فی پیشنهادی: پیش‌فاکتور (با تخفیف به نسبت مقدار)، بعد لیست قیمت، بعد قیمت خود کالا.</summary>
+    private void Prices(TradeLines.LineModel line)
+    {
+        if (line.Item is not { } item) return;
+        if (_quote?.Lines.FirstOrDefault(l => l.ItemId == item.Id) is { } q)
+            (line.UnitPrice, line.Discount) = (q.UnitPrice, Math.Round(q.Discount * line.Quantity / q.Quantity, 0, MidpointRounding.AwayFromZero));
+        else line.UnitPrice = _prices.TryGetValue(item.Id, out var p) ? p : item.SalesPrice ?? 0;
     }
 
     private async Task<List<SideItem>> LoadSideAsync(string? term)
@@ -201,7 +279,7 @@
         {
             (_customerId, _customerName, _description, _cash, _project) = (null, null, null, null, null);
             (_type, _settlement) = (TaxInvoiceType.WithBuyer, SettlementMethod.Credit);
-            _lines = [];
+            (_lines, _due, _quoteId, _quote) = ([], null, null, null);
         }
     }
 
@@ -218,7 +296,7 @@
 
         var request = new SaveSalesInvoiceRequest(_date!, _customerId!.Value, _type, _settlement,
             _settlement == SettlementMethod.Mixed ? _cash : null, _project?.Id, _description,
-            _lines.Select(l => new SalesLineRequest(l.Item!.Id, l.Quantity, l.UnitPrice, l.Discount, l.Vat, l.Description, l.StockLineId)).ToList());
+            _lines.Select(l => new SalesLineRequest(l.Item!.Id, l.Quantity, l.UnitPrice, l.Discount, l.Vat, l.Description, l.StockLineId)).ToList(), _due, _quoteId);
 
         _saving = true;
         if (Id is long id)

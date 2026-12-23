@@ -35,6 +35,9 @@ public class TreasuryDbContext : DbContext, ITreasuryDbContext
     public IQueryable<BankGuarantee> BankGuarantees => Set<BankGuarantee>();
     public IQueryable<BankStatement> BankStatements => Set<BankStatement>();
     public IQueryable<BankMatch> BankMatches => Set<BankMatch>();
+    public IQueryable<InvoiceSettlement> InvoiceSettlements => Set<InvoiceSettlement>();
+    public IQueryable<InvoiceRef> Invoices => Set<InvoiceRef>().AsNoTracking();
+    public IQueryable<SettlementSourceRef> SettlementSources => Set<SettlementSourceRef>().AsNoTracking();
     public IQueryable<PersonRef> Persons => Set<PersonRef>().AsNoTracking();
     public IQueryable<BankRef> Banks => Set<BankRef>().AsNoTracking();
     public IQueryable<AccountRef> Accounts => Set<AccountRef>().AsNoTracking();
@@ -63,6 +66,41 @@ internal static class Doc
 
     public static PropertyBuilder<decimal> Money<T>(this EntityTypeBuilder<T> b, System.Linq.Expressions.Expression<Func<T, decimal>> p)
         where T : class => b.Property(p).HasPrecision(24, 4);
+}
+
+internal class InvoiceSettlementConfiguration : IEntityTypeConfiguration<InvoiceSettlement>
+{
+    public void Configure(EntityTypeBuilder<InvoiceSettlement> b)
+    {
+        b.ToTable("InvoiceSettlements", "trs", t => t.HasTrigger("trg_InvoiceSettlements_Check"));
+        b.HasKey(x => x.Id);
+        b.Money(x => x.Amount);
+        b.Property(x => x.CreatedAt).HasColumnType("datetime2(0)");
+    }
+}
+
+internal class InvoiceRefConfiguration : IEntityTypeConfiguration<InvoiceRef>
+{
+    public void Configure(EntityTypeBuilder<InvoiceRef> b)
+    {
+        b.ToView("vInvoices", "trs");
+        b.HasKey(x => new { x.Kind, x.Id });
+        b.Money(x => x.Total);
+        b.Money(x => x.Returned);
+        b.Money(x => x.Settled);
+    }
+}
+
+internal class SettlementSourceRefConfiguration : IEntityTypeConfiguration<SettlementSourceRef>
+{
+    public void Configure(EntityTypeBuilder<SettlementSourceRef> b)
+    {
+        b.ToView("vSettlementSources", "trs");
+        b.HasKey(x => new { x.Kind, x.Id });
+        b.Money(x => x.Total);
+        b.Money(x => x.Voided);
+        b.Money(x => x.Settled);
+    }
 }
 
 internal class CashBoxConfiguration : IEntityTypeConfiguration<CashBox>

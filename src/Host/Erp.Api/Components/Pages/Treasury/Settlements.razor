@@ -1,0 +1,133 @@
+@page "/treasury/settlements"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="تسویه فاکتورها" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2" Wrap="Wrap.Wrap">
+    <MudText Typo="Typo.h5">تسویه فاکتورها</MudText>
+    <MudSpacer />
+    <IfAllowed Permission="@TreasuryPermissions.SettleEdit">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.AutoFixHigh" Disabled="_busy" OnClick="AutoAsync">
+            تسویه خودکار@(_personId is null ? " همه" : " این طرف حساب")
+        </MudButton>
+    </IfAllowed>
+</MudStack>
+<PageHelp>
+    هر دریافت یا پرداخت بابت کدام فاکتور بوده و کدام فاکتور هنوز باز است. تسویه سند حسابداری ندارد و مانده طرف حساب را عوض نمی‌کند؛ برای دریافتی که
+    سندش دائم شده هم ممکن است. تسویه خودکار، پول تسویه‌نشده را از قدیمی‌ترین فاکتور تقسیم می‌کند.
+</PageHelp>
+
+<MudPaper Class="pa-3 mb-3 no-print" Elevation="1">
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+        <MudToggleGroup T="SettlementSource" Value="_kind" ValueChanged="KindChanged" Color="Color.Primary" Size="Size.Small" CheckMark="false">
+            <MudToggleItem Value="SettlementSource.Receipt">مشتریان</MudToggleItem>
+            <MudToggleItem Value="SettlementSource.Payment">تأمین‌کنندگان</MudToggleItem>
+        </MudToggleGroup>
+        <div style="min-width:280px"><PersonPicker PersonId="_personId" PersonIdChanged="PersonChanged" Label="طرف حساب (خالی = همه)" /></div>
+        <MudCheckBox T="bool" Value="_overdue" ValueChanged="async v => { _overdue = v; await LoadAsync(); }" Label="فقط سررسیدگذشته" Dense="true" />
+    </MudStack>
+</MudPaper>
+
+@if (_busy) { <MudProgressLinear Indeterminate="true" Class="mb-2" /> }
+
+@if (_person is { Sources.Count: > 0 } p)
+{
+    <MudPaper Class="pa-3 mb-3 no-print" Elevation="1">
+        <MudText Typo="Typo.subtitle1" Class="mb-2"><b>@(_kind == SettlementSource.Receipt ? "دریافت‌های" : "پرداخت‌های") تسویه‌نشده</b></MudText>
+        <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+            <thead><tr><th>فرم</th><th>تاریخ</th><th>نوع</th><th class="num">مبلغ</th><th class="num">تسویه‌نشده</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var s in p.Sources)
+                {
+                    <tr>
+                        <td><MudLink Typo="Typo.body2" Href="@s.Url">@s.Title</MudLink></td><td class="code">@s.Date</td><td>@s.TypeTitle</td>
+                        <td class="num">@Format.Amount(s.Total)</td><td class="num"><b>@Format.Amount(s.Free)</b></td>
+                        <td class="num">
+                            <IfAllowed Permission="@TreasuryPermissions.SettleEdit">
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="p.Invoices.Count == 0" OnClick="() => OpenAsync(s)">انتخاب فاکتور</MudButton>
+                            </IfAllowed>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+}
+
+<ReportTableView Report="_report" Kind="@_kind.ToString()" />
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@_source?.Title — @Format.Amount(_source?.Total ?? 0) ریال</MudText></TitleContent>
+    <DialogContent>
+        @if (_source is { } src)
+        {
+            <SettlementBox Kind="_kind" PersonId="_personId" TypeId="_typeId" SourceId="src.Id" Amount="src.Total" Shares="_shares" Changed="StateHasChanged" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">ذخیره تسویه</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private SettlementSource _kind = SettlementSource.Receipt;
+    private int? _personId;
+    private bool _overdue, _busy, _open;
+    private PersonSettlementDto? _person;
+    private ReportTable? _report;
+    private FreeSourceDto? _source;
+    private short? _typeId;
+    private Dictionary<string, decimal> _shares = [];
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task KindChanged(SettlementSource kind) { _kind = kind; return LoadAsync(); }
+
+    private Task PersonChanged(int? id) { _personId = id; return LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        _busy = true;
+        var (kind, person, overdue) = (_kind, _personId, _overdue);
+        var r = await Backend.Run<SettlementService, ReportTable>(s => s.OpenReportAsync(kind, person, overdue, default));
+        if (r.Success) _report = r.Value; else Snackbar.Add(r.Error!, Severity.Error);
+        _person = person is int id ? (await Backend.Run<SettlementService, PersonSettlementDto>(s => s.PersonAsync(kind, id, default))).Value : null;
+        _busy = false;
+    }
+
+    private async Task OpenAsync(FreeSourceDto s)
+    {
+        var transactionKind = _kind == SettlementSource.Receipt ? TransactionKind.Receipt : TransactionKind.Payment;
+        var types = (await Backend.Run<TreasurySetupService, List<TransactionTypeDto>>(x => x.GetTypesAsync(transactionKind, true, default))).Value ?? [];
+        (_source, _typeId, _shares) = (s, types.FirstOrDefault(t => t.Title == s.TypeTitle)?.Id, []);
+        _open = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        var (kind, id, lines) = (_kind, _source!.Id, SettlementBox.Inputs(_shares));
+        _busy = true;
+        var r = await Backend.Run<SettlementService>(s => s.SaveAsync(kind, id, lines, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _open = false;
+        Snackbar.Add("تسویه ذخیره شد.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task AutoAsync()
+    {
+        if (_personId is null && !await Dialogs.AskAsync("تسویه خودکار همه", $"پول تسویه‌نشده همه {(_kind == SettlementSource.Receipt ? "مشتریان" : "تأمین‌کنندگان")} از قدیمی‌ترین فاکتور تقسیم شود؟ تسویه‌های قبلی دست نمی‌خورند.", "تسویه کن")) return;
+        var (kind, person) = (_kind, _personId);
+        _busy = true;
+        var r = await Backend.Run<SettlementService, int>(s => s.AutoAsync(kind, person, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        Snackbar.Add(r.Value == 0 ? "چیزی برای تسویه نبود." : $"{r.Value} فاکتور تسویه یا بخشی از آن تسویه شد.", r.Value == 0 ? Severity.Info : Severity.Success);
+        await LoadAsync();
+    }
+}

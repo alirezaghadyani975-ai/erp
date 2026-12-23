@@ -1,0 +1,206 @@
+@page "/sales/price-lists/new"
+@page "/sales/price-lists/{Id:int}"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="@Heading" />
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
+<FormToolbar Title="@Heading" Permission="sls.pricelist" AuditEntity="PriceList" AuditId="Id" CanAttach="false" IsNew="Id is null" Editing="_editing" Busy="_saving" Version="_version"
+             OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync">
+    <Extra>
+        @if (Id is not null && !_editing)
+        {
+            <IfAllowed Permission="@SalesPermissions.PriceListEdit">
+                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.ContentCopy" OnClick="@(() => Tabs.Go($"/sales/price-lists/new?from={Id}"))">لیست تازه از روی این</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Delete" OnClick="DeleteAsync">حذف</MudButton>
+            </IfAllowed>
+        }
+    </Extra>
+</FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
+           Fields="@([nameof(_version), nameof(_title), nameof(_from), nameof(_to), nameof(_default), nameof(_active), nameof(_notes), nameof(_lines)])" />
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+
+<div class="@(_editing ? null : "view-mode")">
+<MudPaper Class="pa-4 mb-3" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="4"><MudTextField @bind-Value="_title" Label="عنوان" Required="true" RequiredError="این فیلد الزامی است." MaxLength="100" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="6" md="2"><PersianDateField @bind-Value="_from" Label="از تاریخ" Required="true" Disabled="!_editing" /></MudItem>
+        <MudItem xs="6" md="2"><PersianDateField @bind-Value="_to" Label="تا تاریخ (خالی = بی‌پایان)" Disabled="!_editing" /></MudItem>
+        <MudItem xs="6" md="2"><MudSwitch T="bool" @bind-Value="_default" Color="Color.Primary" Label="پیش‌فرض" Disabled="!_editing" /></MudItem>
+        <MudItem xs="6" md="2"><MudSwitch T="bool" @bind-Value="_active" Color="Color.Success" Label="فعال" Disabled="!_editing" /></MudItem>
+        <MudItem xs="12"><MudTextField @bind-Value="_notes" Label="توضیحات" MaxLength="500" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-2">
+        <MudText Typo="Typo.subtitle1"><b>قیمت‌ها (@_lines.Count(l => l.Item is not null) کالا)</b></MudText>
+        <MudTextField T="string" @bind-Value="_term" Immediate="true" Placeholder="جستجو در لیست" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" data-no-draft />
+        <MudSpacer />
+        @if (_editing)
+        {
+            <MudButton Variant="Variant.Text" OnClick="AddAll">همه کالاهای دارای قیمت فروش</MudButton>
+            <MudNumericField T="decimal?" @bind-Value="_percent" Label="تغییر درصدی" HideSpinButtons="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:130px" data-no-draft />
+            <MudButton Variant="Variant.Outlined" Disabled="_percent is null or 0" OnClick="ApplyPercent">اعمال روی همه</MudButton>
+        }
+    </MudStack>
+    <table class="voucher-grid">
+        <thead><tr><th style="width:40px">#</th><th>کالا یا خدمت</th><th style="width:90px">واحد</th><th class="num" style="width:160px">قیمت خود کالا</th><th style="width:200px">قیمت در این لیست</th><th style="width:40px"></th></tr></thead>
+        <tbody>
+            @foreach (var (line, i) in Shown.Take(_limit).Select((l, i) => (l, i)))
+            {
+                <tr @key="line">
+                    <td class="code">@(i + 1)</td>
+                    <td><ItemPicker Value="line.Item" ValueChanged="it => ItemChanged(line, it)" Items="_items" Disabled="!_editing" Placeholder="کد، نام یا بارکد" /></td>
+                    <td>@line.Item?.UnitTitle</td>
+                    <td class="num">@(line.Item?.SalesPrice is { } p ? Format.Amount(p) : "")</td>
+                    <td><MudNumericField T="decimal" @bind-Value="line.Price" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" /></td>
+                    <td>@if (_editing) { <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => _lines.Remove(line)" aria-label="حذف ردیف" /> }</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (Shown.Count() > _limit) { <MudButton Variant="Variant.Text" OnClick="() => _limit += 200">نمایش بیشتر (از @Shown.Count())</MudButton> }
+    @if (_editing)
+    {
+        <MudStack Row="true" Spacing="1" Class="mt-1">
+            <MudButton data-add-line="true" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="() => _lines.Add(new())">ردیف جدید</MudButton>
+            <PasteLines TLine="Line" Columns="PasteColumns" Parse="ParseLineAsync" OnAdd="AddPasted" />
+        </MudStack>
+    }
+</MudPaper>
+</div>
+
+@code {
+    public sealed class Line
+    {
+        public ItemDto? Item { get; set; }
+        public decimal Price { get; set; }
+    }
+
+    [Parameter] public int? Id { get; set; }
+    /// <summary>لیست سال یا دوره بعد از روی این لیست: همان قیمت‌ها در فرم تازه.</summary>
+    [SupplyParameterFromQuery(Name = "from")] public int? From { get; set; }
+
+    private string Heading => Id is null ? "لیست قیمت جدید" : $"لیست قیمت {_title}";
+
+    private List<ItemDto> _items = [];
+    private List<Line> _lines = [new()];
+    private string? _title, _from = Format.Today(), _to, _notes, _term, _error;
+    private bool _default, _active = true;
+    private decimal? _percent;
+    private int _limit = 200;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+    private bool _loading = true, _saving, _editing;
+    private (int?, int?)? _loadedFor;
+
+    private IEnumerable<Line> Shown => PersianText.NormalizeOrNull(_term) is { } t ? _lines.Where(l => l.Item is null || l.Item.Title.Contains(t) || l.Item.Code.StartsWith(t)) : _lines;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor is { } done && done.Item1 == Id && (Id is not null || From is null || done.Item2 == From)) return; // فقط تب عوض شده است
+        _loadedFor = (Id, From);
+        _loading = true;
+        _items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, false, default))).Value ?? [];
+        if (Id is int id) await LoadAsync(id);
+        else if (From is int source)
+        {
+            await LoadAsync(source);
+            (_version, _title, _from, _to, _default, _active) = (null, $"{_title} (تازه)", Format.Today(), null, false, true);
+        }
+        _editing = Id is null;
+        _loading = false;
+    }
+
+    private async Task LoadAsync(int id)
+    {
+        _version = await Backend.VersionAsync("PriceList", id);
+        var r = await Backend.Run<PriceListService, PriceListDetailsDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var l = r.Value!.List;
+        (_title, _from, _to, _default, _active, _notes) = (l.Title, l.StartDate, l.EndDate, l.IsDefault, l.IsActive, l.Notes);
+        // کالای غیرفعال در لیست می‌ماند تا با ذخیره حذف نشود
+        _lines = r.Value.Items.Select(i => new Line
+        {
+            Item = _items.FirstOrDefault(x => x.Id == i.ItemId) ?? new ItemDto(i.ItemId, i.Code, i.Title, ItemKind.Goods, 0, "", 0, i.UnitTitle, null, false, null, i.ItemPrice, false, null, null, null, null), Price = i.Price
+        }).ToList();
+    }
+
+    private void ItemChanged(Line line, ItemDto? item)
+    {
+        if (item is not null && _lines.Any(l => l != line && l.Item?.Id == item.Id)) { Snackbar.Add($"«{item.Title}» در لیست هست.", Severity.Warning); return; }
+        line.Item = item;
+        if (item?.SalesPrice is { } p && line.Price == 0) line.Price = p;
+    }
+
+    private void AddAll()
+    {
+        var have = _lines.Select(l => l.Item?.Id).ToHashSet();
+        _lines.RemoveAll(l => l.Item is null);
+        _lines.AddRange(_items.Where(i => i.SalesPrice > 0 && !have.Contains(i.Id)).Select(i => new Line { Item = i, Price = i.SalesPrice!.Value }));
+    }
+
+    private void ApplyPercent()
+    {
+        foreach (var l in _lines) l.Price = Math.Round(l.Price * (1 + _percent!.Value / 100), 0, MidpointRounding.AwayFromZero);
+        _percent = null;
+    }
+
+    private static readonly PasteColumn[] PasteColumns = [new("کالا", "کد کالا", "نام کالا", "بارکد", "کد"), new("قیمت", "فی", "قیمت فروش")];
+
+    private Task<Line> ParseLineAsync(ExcelRow row) =>
+        Task.FromResult(new Line { Item = PasteLookup.Item(_items.Where(i => i.IsActive), row.Text("کالا")), Price = PasteLookup.Positive(row, "قیمت") });
+
+    private void AddPasted(List<Line> lines)
+    {
+        _lines.RemoveAll(l => l.Item is null || lines.Any(n => n.Item!.Id == l.Item.Id)); // قیمت تازه جای قبلی می‌نشیند
+        _lines.AddRange(lines);
+    }
+
+    private async Task CancelAsync()
+    {
+        _error = null;
+        if (Id is int id) { await LoadAsync(id); _editing = false; }
+        else (_title, _to, _notes, _lines) = (null, null, null, [new()]);
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        var lines = _lines.Where(l => l.Item is not null).ToList();
+        if (string.IsNullOrWhiteSpace(_title)) { _error = "عنوان لیست قیمت را بنویسید."; return; }
+        if (_from is null) { _error = "تاریخ شروع الزامی است."; return; }
+        if (lines.FirstOrDefault(l => l.Price <= 0) is { } zero) { _error = $"قیمت «{zero.Item!.Title}» وارد نشده است."; return; }
+        var request = new SavePriceListRequest(_title, _from, _to, _default, _active, _notes, lines.Select(l => new PriceInput(l.Item!.Id, l.Price)).ToList());
+        _saving = true;
+        var r = await Backend.Run<PriceListService, int>(s => s.SaveAsync(Id, request, default), _version);
+        _saving = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("لیست قیمت ذخیره شد.", Severity.Success);
+        if (Id is int id) { await LoadAsync(id); _editing = false; }
+        else Tabs.Go($"/sales/price-lists/{r.Value}");
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Id is not int id || !await Dialogs.DeleteAsync($"لیست قیمت «{_title}»")) return;
+        var r = await Backend.Run<PriceListService>(s => s.DeleteAsync(id, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("لیست قیمت حذف شد.", Severity.Success);
+        Tabs.CloseCurrentAndGo("/sales/price-lists");
+    }
+}

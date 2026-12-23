@@ -6,6 +6,7 @@ using Erp.SharedKernel.Calendar;
 using Erp.SharedKernel.Domain;
 using Erp.SharedKernel.Security;
 using Erp.SharedKernel.Text;
+using Erp.Treasury.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Purchases.Application;
@@ -15,7 +16,7 @@ namespace Erp.Purchases.Application;
 /// فاکتوری که برگشت دارد اصلاح و حذف نمی‌شود (اول برگشت‌ها حذف شوند).
 /// </summary>
 public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user,
-    TimeProvider clock, IAccessControl access)
+    TimeProvider clock, IAccessControl access, IInvoiceSettlements settlements)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<PurchaseInvoiceListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
@@ -127,6 +128,7 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
         await db.SaveChangesAsync(ct);
 
         await posting.PostAsync(PostingRequest(invoice, supplier, items), ct);
+        await settlements.FitAsync(InvoiceKind.Purchase, id, ct);
         await tx.CommitAsync(ct);
     }
 
@@ -136,6 +138,7 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
         await using var tx = await uow.BeginAsync(ct);
         var invoice = await LoadAsync(id, tracking: true, ct);
         await EnsureNoReturnsAsync(invoice, "حذف", ct);
+        await settlements.RemoveAsync(InvoiceKind.Purchase, id, ct);
         await posting.UnpostAsync(PurchaseInvoice.Module, PurchaseInvoice.DocType, id, ct);
         db.Remove(invoice);
         await db.SaveChangesAsync(ct);
@@ -242,7 +245,7 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
 /// (آخرین برگشت یک ردیف باقی مبلغ را می‌گیرد).
 /// </summary>
 public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user,
-    TimeProvider clock, IAccessControl access)
+    TimeProvider clock, IAccessControl access, IInvoiceSettlements settlements)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<PurchaseReturnListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
@@ -358,6 +361,7 @@ public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posti
         db.Add(ret);
         await db.SaveChangesAsync(ct);
         await posting.PostAsync(PostingRequest(ret, invoice, supplier, items), ct);
+        await settlements.FitAsync(InvoiceKind.Purchase, ret.InvoiceId, ct);
         await tx.CommitAsync(ct);
         return ret.Id;
     }
@@ -375,6 +379,7 @@ public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posti
         ret.Touch(clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);
         await posting.PostAsync(PostingRequest(ret, invoice, supplier, items), ct);
+        await settlements.FitAsync(InvoiceKind.Purchase, ret.InvoiceId, ct);
         await tx.CommitAsync(ct);
     }
 
@@ -386,6 +391,7 @@ public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posti
         await posting.UnpostAsync(PurchaseInvoice.Module, PurchaseReturn.DocType, id, ct);
         db.Remove(ret);
         await db.SaveChangesAsync(ct);
+        await settlements.FitAsync(InvoiceKind.Purchase, ret.InvoiceId, ct);
         await tx.CommitAsync(ct);
     }
 

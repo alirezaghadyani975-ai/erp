@@ -112,6 +112,10 @@
             <MudButton data-add-line="@(!StockMode || Lines.Any(l => l.StockLineId is null) ? "true" : null)" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">@(StockMode ? "ردیف خدمت" : "ردیف جدید")</MudButton>
             <PasteLines TLine="LineModel" Columns="PasteColumns" Parse="ParseLineAsync" OnAdd="AddPasted" />
         }
+        @if (Defaults is not null && Lines.Any(l => l.Item is not null))
+        {
+            <MudTooltip Text="فی همه ردیف‌ها دوباره از لیست قیمت مشتری و تاریخ فرم"><MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Sell" OnClick="RepriceAsync">فی از لیست قیمت</MudButton></MudTooltip>
+        }
     </MudStack>
 }
 
@@ -161,6 +165,8 @@
         /// <summary>ردیف رسید خرید یا حواله فروشی که این ردیف از آن آمده (کالا و مقدار قفل).</summary>
         public long? StockLineId { get; set; }
         public string? StockRef { get; set; }
+        /// <summary>فی پیشنهادشده؛ تا کاربر دستش نزده با عوض شدن کالا دوباره پیشنهاد می‌شود.</summary>
+        public decimal? Suggested { get; set; }
 
         public decimal Gross => Math.Round(Quantity * UnitPrice, 0, MidpointRounding.AwayFromZero);
         public decimal Net => Gross - Math.Round(Discount, 0, MidpointRounding.AwayFromZero);
@@ -175,6 +181,8 @@
     [Parameter] public bool GoodsOnly { get; set; }
     /// <summary>قیمت پیش‌فرض فروش کالا هنگام انتخاب.</summary>
     [Parameter] public bool UseSalesPrice { get; set; }
+    /// <summary>فی (و تخفیف) پیشنهادی ردیف تازه از لیست قیمت یا پیش‌فاکتور؛ نباشد قیمت فروش خود کالا.</summary>
+    [Parameter] public Action<LineModel>? Defaults { get; set; }
     /// <summary>هشدار نداشتن شناسه کالای مودیان (فروش).</summary>
     [Parameter] public bool WarnTaxId { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
@@ -208,11 +216,9 @@
         foreach (var p in _picked.OrderBy(x => x.DocNo).ThenBy(x => x.RowNo))
         {
             var item = Items.FirstOrDefault(i => i.Id == p.ItemId);
-            Lines.Add(new LineModel
-            {
-                Item = item, Quantity = p.Quantity, UnitPrice = p.Price ?? 0, StockLineId = p.LineId, StockRef = p.Title,
-                Vat = 0
-            });
+            var line = new LineModel { Item = item, Quantity = p.Quantity, UnitPrice = p.Price ?? 0, StockLineId = p.LineId, StockRef = p.Title, Vat = 0 };
+            Defaults?.Invoke(line);
+            Lines.Add(line);
         }
         _pendingOpen = false;
         await Notify();
@@ -241,11 +247,13 @@
     private Task<LineModel> ParseLineAsync(ExcelRow row)
     {
         var item = PasteLookup.Item(Items.Where(i => i.IsActive && CanPick(i)), row.Text("کالا یا خدمت"));
-        return Task.FromResult(new LineModel
+        var line = new LineModel
         {
             Item = item, Quantity = row.Text("مقدار") is null ? 1 : PasteLookup.Positive(row, "مقدار"),
-            UnitPrice = row.Number("فی") ?? (UseSalesPrice ? item.SalesPrice : null) ?? 0, Discount = row.Number("تخفیف") ?? 0, Description = row.Text("شرح"),
-        });
+            UnitPrice = row.Number("فی") ?? 0, Discount = row.Number("تخفیف") ?? 0, Description = row.Text("شرح"),
+        };
+        if (UseSalesPrice && row.Number("فی") is null) Suggest(line);
+        return Task.FromResult(line);
     }
 
     private Task AddPasted(List<LineModel> lines)
@@ -255,10 +263,24 @@
         return Notify();
     }
 
+    private void Suggest(LineModel line)
+    {
+        if (Defaults is not null) Defaults(line);
+        else if (line.Item?.SalesPrice is { } p) line.UnitPrice = p;
+        line.Suggested = line.UnitPrice;
+    }
+
+    /// <summary>فی همه ردیف‌ها دوباره از لیست قیمت (بعد از عوض شدن مشتری یا تاریخ).</summary>
+    private Task RepriceAsync()
+    {
+        foreach (var l in Lines.Where(l => l.Item is not null)) Suggest(l);
+        return Notify();
+    }
+
     private async Task ItemChanged(LineModel line, ItemDto? item)
     {
         line.Item = item;
-        if (item is not null && UseSalesPrice && line.UnitPrice == 0 && item.SalesPrice is { } p) line.UnitPrice = p;
+        if (item is not null && UseSalesPrice && (line.UnitPrice == 0 || line.Suggested == line.UnitPrice)) Suggest(line);
         if (item?.VatExempt == true) line.Vat = 0;
         await Changed.InvokeAsync();
     }

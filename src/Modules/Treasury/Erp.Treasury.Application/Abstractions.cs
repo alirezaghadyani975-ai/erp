@@ -26,6 +26,12 @@ public interface ITreasuryDbContext
     IQueryable<BankGuarantee> BankGuarantees { get; }
     IQueryable<BankStatement> BankStatements { get; }
     IQueryable<BankMatch> BankMatches { get; }
+    IQueryable<InvoiceSettlement> InvoiceSettlements { get; }
+
+    /// <summary>فقط‌خواندنی: فاکتورهای فروش، خرید و هزینه با مانده‌شان.</summary>
+    IQueryable<InvoiceRef> Invoices { get; }
+    /// <summary>فقط‌خواندنی: دریافت‌ها و پرداخت‌ها با مبلغ تسویه‌نشده‌شان.</summary>
+    IQueryable<SettlementSourceRef> SettlementSources { get; }
 
     /// <summary>فقط‌خواندنی: اشخاص (اطلاعات پایه).</summary>
     IQueryable<PersonRef> Persons { get; }
@@ -94,6 +100,8 @@ public static class DependencyInjection
         services.AddSingleton(TreasuryPermissions.List);
         services.AddScoped<TreasurySetupService>();
         services.AddScoped<Erp.Accounting.Contracts.IFundPolicies, FundPolicies>();
+        services.AddScoped<SettlementService>();
+        services.AddScoped<Erp.Treasury.Contracts.IInvoiceSettlements>(sp => sp.GetRequiredService<SettlementService>());
         services.AddScoped<ReceiptService>();
         services.AddScoped<PaymentService>();
         services.AddScoped<TransferService>();

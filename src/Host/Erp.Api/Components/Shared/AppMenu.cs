@@ -45,9 +45,12 @@ public static class AppMenu
         // ترتیب بلندمدت: فروش و خرید (عملیات تجاری)، انبار، (تولید)، بهای تمام‌شده، مالی
         new("فروش", Icons.Material.Outlined.PointOfSale, Children:
         [
+            new("پیش‌فاکتور", Icons.Material.Outlined.RequestQuote, "/sales/quotes", P(SL.QuoteView)),
             new("فاکتور فروش", Icons.Material.Outlined.Receipt, "/sales", P(SL.InvoiceView), NavLinkMatch.All),
             new("برگشت از فروش", Icons.Material.Outlined.AssignmentReturn, "/sales/returns", P(SL.ReturnView)),
             new("گزارش‌های فروش", Icons.Material.Outlined.Assessment, "/sales/reports", P(SL.ReportView)),
+            new("اعتبار مشتریان", Icons.Material.Outlined.CreditScore, "/sales/customers", P(SL.CustomerView)),
+            new("لیست‌های قیمت", Icons.Material.Outlined.Sell, "/sales/price-lists", P(SL.PriceListView)),
         ]),
         new("خرید", Icons.Material.Outlined.ShoppingCart, Children:
         [
@@ -161,6 +164,7 @@ public static class AppMenu
                 new("عملیات اسناد دریافتنی", Icons.Material.Outlined.MoveDown, "/treasury/cheque-ops/in", P(T.ChequeInView)),
                 new("عملیات اسناد پرداختنی", Icons.Material.Outlined.MoveUp, "/treasury/cheque-ops/out", P(T.ChequeOutView)),
                 new("اسناد تضمینی", Icons.Material.Outlined.VerifiedUser, "/treasury/guarantees", P(T.GuaranteeView)),
+                new("تسویه فاکتورها", Icons.Material.Outlined.PriceCheck, "/treasury/settlements", P(T.SettleView)),
                 new("صورت مغایرت بانکی", Icons.Material.Outlined.Rule, "/treasury/reconciliation", P(T.ReconcileView)),
                 new("گزارش‌های خزانه", Icons.Material.Outlined.Assessment, Expanded: false, Children:
                 [
@@ -217,6 +221,11 @@ public static class AppMenu
         ("/sales/returns/new", P(SL.ReturnCreate)),
         ("/sales/reports", P(SL.ReportView)),
         ("/sales/returns", P(SL.ReturnView)),
+        ("/sales/quotes/new", P(SL.QuoteCreate)),
+        ("/sales/quotes", P(SL.QuoteView)),
+        ("/sales/customers", P(SL.CustomerView)),
+        ("/sales/price-lists/new", P(SL.PriceListEdit)),
+        ("/sales/price-lists", P(SL.PriceListView)),
         ("/sales/new", P(SL.InvoiceCreate)),
         ("/sales", P(SL.InvoiceView)),
         ("/purchases/returns/new", P(PU.ReturnCreate)),
@@ -264,6 +273,7 @@ public static class AppMenu
         ("/treasury/guarantees/new", P(T.GuaranteeCreate)),
         ("/treasury/guarantees", P(T.GuaranteeView)),
         ("/treasury/reports", P(T.Reports)),
+        ("/treasury/settlements", P(T.SettleView)),
         ("/treasury/reconciliation", P(T.ReconcileView)),
         ("/treasury/instruments", P(T.InstrumentView)),
         ("/treasury/setup", P(T.Setup)),

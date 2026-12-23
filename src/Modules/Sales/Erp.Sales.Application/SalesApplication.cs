@@ -10,6 +10,12 @@ public interface ISalesDbContext
 {
     IQueryable<SalesInvoice> SalesInvoices { get; }
     IQueryable<SalesReturn> SalesReturns { get; }
+    IQueryable<Quote> Quotes { get; }
+    IQueryable<PriceList> PriceLists { get; }
+    IQueryable<CustomerTerms> CustomerTerms { get; }
+
+    /// <summary>فقط‌خواندنی: بدهی و چک‌های وصول‌نشده هر مشتری.</summary>
+    IQueryable<ExposureRef> Exposures { get; }
 
     /// <summary>فقط‌خواندنی از اطلاعات پایه: اشخاص.</summary>
     IQueryable<CustomerRef> Customers { get; }
@@ -68,10 +74,21 @@ public static class SalesPermissions
     public const string ReturnEdit = "sls.return.edit";
     public const string ReturnDelete = "sls.return.delete";
     public const string ReportView = "sls.report.view";
+    public const string QuoteView = "sls.quote.view";
+    public const string QuoteCreate = "sls.quote.create";
+    public const string QuoteEdit = "sls.quote.edit";
+    public const string QuoteDelete = "sls.quote.delete";
+    public const string CustomerView = "sls.customer.view";
+    public const string CustomerEdit = "sls.customer.edit";
+    public const string PriceListView = "sls.pricelist.view";
+    public const string PriceListEdit = "sls.pricelist.edit";
 
     public static IPermissionSource List { get; } = new PermissionList("فروش")
+        .Crud("sls.quote", "پیش‌فاکتور")
         .Crud("sls.invoice", "فاکتور فروش")
         .Crud("sls.return", "برگشت از فروش")
+        .Add("sls.customer", "اعتبار مشتریان", ("view", "مشاهده"), ("edit", "تعیین سقف، مهلت و لیست قیمت"))
+        .Add("sls.pricelist", "لیست قیمت", ("view", "مشاهده"), ("edit", "تعریف و اصلاح"))
         .Add("sls.report", "گزارش‌های فروش", ("view", "مشاهده"));
 }
 
@@ -85,12 +102,14 @@ public sealed record SalesLineRequest(int ItemId, decimal Quantity, decimal Unit
     string? Description = null, long? IssueLineId = null);
 
 /// <param name="ProjectDetailId">تفصیلی پروژه (برای معین‌هایی مثل درآمد خدمات که پروژه می‌خواهند).</param>
+/// <param name="DueDate">سررسید پرداخت؛ خالی = بدون سررسید.</param>
+/// <param name="QuoteId">پیش‌فاکتوری که این فاکتور از آن صادر شده.</param>
 public sealed record SaveSalesInvoiceRequest(string Date, int CustomerId, TaxInvoiceType InvoiceType, SettlementMethod Settlement,
-    decimal? CashAmount, int? ProjectDetailId, string? Description, List<SalesLineRequest> Lines);
+    decimal? CashAmount, int? ProjectDetailId, string? Description, List<SalesLineRequest> Lines, string? DueDate = null, long? QuoteId = null);
 
 public sealed record SalesInvoiceListItemDto(long Id, int DocNo, string Date, int CustomerId, string CustomerName,
     decimal GrossAmount, decimal DiscountAmount, decimal VatAmount, decimal Total, SettlementMethod Settlement, string? Description,
-    SalesVoucherDto? Voucher);
+    SalesVoucherDto? Voucher, string? DueDate, decimal Remaining);
 
 public sealed record SalesLineDto(long Id, short RowNo, int ItemId, string ItemCode, string ItemTitle, string UnitTitle,
     decimal Quantity, decimal UnitPrice, decimal Discount, decimal Amount, decimal VatAmount, string? Description, decimal ReturnedQuantity,
@@ -99,7 +118,7 @@ public sealed record SalesLineDto(long Id, short RowNo, int ItemId, string ItemC
 public sealed record SalesInvoiceDto(long Id, int DocNo, string Date, int CustomerId, string CustomerName, TaxInvoiceType InvoiceType,
     SettlementMethod Settlement, decimal? CashAmount, int? ProjectDetailId, string? ProjectTitle, string? Description,
     decimal GrossAmount, decimal DiscountAmount, decimal NetAmount, decimal VatAmount, decimal Total, TaxStatus TaxStatus,
-    List<SalesLineDto> Lines, SalesVoucherDto? Voucher, int ReturnCount);
+    List<SalesLineDto> Lines, SalesVoucherDto? Voucher, int ReturnCount, string? DueDate, long? QuoteId, int? QuoteNo, decimal Due, decimal Settled);
 
 /// <param name="ReceiptLineId">کالا: ردیف رسید برگشت از فروش (مقدار باید همان رسید باشد)؛ خدمت: خالی.</param>
 public sealed record SalesReturnLineRequest(long InvoiceLineId, decimal Quantity, long? ReceiptLineId = null);
@@ -127,6 +146,9 @@ public static class DependencyInjection
         services.AddScoped<SalesInvoiceService>();
         services.AddScoped<SalesReturnService>();
         services.AddScoped<SalesReportService>();
+        services.AddScoped<QuoteService>();
+        services.AddScoped<PriceListService>();
+        services.AddScoped<CustomerTermsService>();
         return services;
     }
 }

@@ -34,7 +34,7 @@ public class DatabaseScriptTests
              "Erp.Database.Migrations.36_late_invoice_leave_carry.sql",
              "Erp.Database.Migrations.37_user_states.sql", "Erp.Database.Migrations.38_attachments.sql",
              "Erp.Database.Migrations.39_company_profile_reorder.sql", "Erp.Database.Migrations.40_stock_period_lock.sql",
-             "Erp.Database.Migrations.41_fund_policy.sql"],
+             "Erp.Database.Migrations.41_fund_policy.sql", "Erp.Database.Migrations.42_sales_cycle.sql"],
             names);
     }
 

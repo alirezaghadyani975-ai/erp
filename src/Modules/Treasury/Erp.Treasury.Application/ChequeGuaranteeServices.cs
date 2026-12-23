@@ -28,7 +28,7 @@ public sealed record ChequeOperationDto(long Id, ChequeSide Side, int DocNo, str
 /// هر عملیات روی چند چک با یک سند حسابداری. حذف عملیات فقط وقتی همه چک‌هایش هنوز در وضعیت همین عملیات‌اند.
 /// </summary>
 public class ChequeOperationService(ITreasuryDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user, TimeProvider clock,
-    TreasuryReportService reports, IAccessControl access)
+    TreasuryReportService reports, IAccessControl access, SettlementService settlements)
 {
     public async Task<List<ChequeOperationListItemDto>> ListAsync(ChequeSide side, CancellationToken ct)
     {
@@ -114,8 +114,20 @@ public class ChequeOperationService(ITreasuryDbContext db, IVoucherPosting posti
         var description = TreasuryText.Clip($"{ChequeTitles.Of(op.Operation)} - عملیات {TreasuryText.No(op.DocNo)}"
                                             + (op.Description is { } d ? $" - {d}" : ""));
         await posting.PostAsync(new PostingRequest(TreasuryModule.Name, op.DocType, op.Id, op.DocDate, description, lines), ct);
+        if (op.Operation is ChequeOperationType.ReturnToDrawer or ChequeOperationType.Cancel) await FitSettlementsAsync(side, r.ChequeIds, ct);
         await tx.CommitAsync(ct);
         return op.Id;
+    }
+
+    /// <summary>چک عودت‌شده یا باطل‌شده دیگر طلب یا بدهی را تسویه نکرده است؛ سهم فاکتورها از همان دریافت یا پرداخت کم می‌شود.</summary>
+    private async Task FitSettlementsAsync(ChequeSide side, List<long> chequeIds, CancellationToken ct)
+    {
+        if (side == ChequeSide.Receivable)
+            foreach (var id in await (from c in db.ReceivedCheques join l in db.ReceiptLines on c.ReceiptLineId equals l.Id where chequeIds.Contains(c.Id) select l.ReceiptId).Distinct().ToListAsync(ct))
+                await settlements.FitSourceAsync(SettlementSource.Receipt, id, ct);
+        else
+            foreach (var id in await (from c in db.IssuedCheques join l in db.PaymentLines on c.PaymentLineId equals l.Id where chequeIds.Contains(c.Id) select l.PaymentId).Distinct().ToListAsync(ct))
+                await settlements.FitSourceAsync(SettlementSource.Payment, id, ct);
     }
 
     /// <summary>فرم خود کاربر (اگر «فقط فرم‌های خودش») و صندوق/حساب مقصد عملیات در محدوده مجاز.</summary>

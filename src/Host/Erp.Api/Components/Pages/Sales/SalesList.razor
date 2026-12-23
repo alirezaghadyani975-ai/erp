@@ -42,6 +42,8 @@
             <MudTh Class="num"><MudTableSortLabel T="SalesInvoiceListItemDto" SortBy="@(x => x.GrossAmount)">فروش ناخالص</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="SalesInvoiceListItemDto" SortBy="@(x => x.VatAmount)">ارزش افزوده</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="SalesInvoiceListItemDto" SortBy="@(x => x.Total)">جمع</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="SalesInvoiceListItemDto" SortBy="@(x => x.Remaining)">تسویه‌نشده</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SalesInvoiceListItemDto" SortBy="@(x => x.DueDate)">سررسید</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="SalesInvoiceListItemDto" SortBy="@(x => x.Voucher?.TempNo)">سند</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
@@ -53,6 +55,8 @@
             <MudTd Class="num">@Format.Amount(context.GrossAmount)</MudTd>
             <MudTd Class="num">@Format.Amount(context.VatAmount)</MudTd>
             <MudTd Class="num"><b>@Format.Amount(context.Total)</b></MudTd>
+            <MudTd Class="num">@(context.Remaining > 0 ? Format.Amount(context.Remaining) : "")</MudTd>
+            <MudTd><span class="code @(context.Remaining > 0 && string.CompareOrdinal(context.DueDate, Format.Today()) < 0 ? "diff-bad" : null)">@context.DueDate</span></MudTd>
             <MudTd>
                 @if (context.Voucher is { } v)
                 {
@@ -65,6 +69,8 @@
             <MudTd Class="num"><b>@Format.Amount(_rows.Sum(r => r.GrossAmount))</b></MudTd>
             <MudTd Class="num"><b>@Format.Amount(_rows.Sum(r => r.VatAmount))</b></MudTd>
             <MudTd Class="num"><b>@Format.Amount(_rows.Sum(r => r.Total))</b></MudTd>
+            <MudTd Class="num"><b>@Format.Amount(_rows.Sum(r => r.Remaining))</b></MudTd>
+            <MudTd />
             <MudTd />
         </FooterContent>
         <NoRecordsContent><MudText Class="pa-4">فاکتوری ثبت نشده است.</MudText></NoRecordsContent>
@@ -98,5 +104,7 @@
         new("تخفیف", r => r.DiscountAmount, ExcelKind.Amount),
         new("ارزش افزوده", r => r.VatAmount, ExcelKind.Amount),
         new("جمع", r => r.Total, ExcelKind.Amount),
+        new("تسویه‌نشده", r => r.Remaining, ExcelKind.Amount),
+        new("سررسید", r => r.DueDate, ExcelKind.Code),
     ], _rows);
 }

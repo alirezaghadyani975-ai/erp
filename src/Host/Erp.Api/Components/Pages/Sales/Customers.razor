@@ -1,0 +1,138 @@
+@page "/sales/customers"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+
+<TabTitle Text="اعتبار مشتریان" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">اعتبار مشتریان</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />
+</MudStack>
+<PageHelp>
+    بدهی هر مشتری (مانده حساب، چک‌های وصول‌نشده و چک‌های برگشتی) در برابر سقف اعتبارش، با مهلت پرداخت و لیست قیمت. هنگام ثبت فاکتور فروش، گذشتن از سقف
+    هشدار می‌دهد یا جلوی ثبت را می‌گیرد. روی ردیف بزنید تا شرایط مشتری را تعیین کنید.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudTextField T="string" @bind-Value="_term" Immediate="true" DebounceInterval="300" OnDebounceIntervalElapsed="_ => LoadAsync()" Placeholder="نام مشتری"
+                      HelperText="مشتری بی‌گردش را با نام پیدا کنید" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px" />
+        <MudCheckBox T="bool" Value="_withTerms" ValueChanged="async v => { _withTerms = v; await LoadAsync(); }" Label="فقط دارای شرایط" Dense="true" />
+        <MudCheckBox T="bool" @bind-Value="_overOnly" Label="فقط گذشته از سقف" Dense="true" />
+    </MudStack>
+
+    <MudTable SortLabel="مرتب‌سازی" T="CustomerStatusDto" Items="Visible" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => EditAsync(a.Item!))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="CustomerStatusDto" SortBy="@(x => x.Name)">مشتری</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="CustomerStatusDto" SortBy="@(x => x.Balance)">مانده حساب</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="CustomerStatusDto" SortBy="@(x => x.OpenCheques)">چک وصول‌نشده</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="CustomerStatusDto" SortBy="@(x => x.BouncedCheques)">چک برگشتی</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="CustomerStatusDto" SortBy="@(x => x.CreditLimit)">سقف اعتبار</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="CustomerStatusDto" SortBy="@(x => x.Room)">جای خالی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CustomerStatusDto" SortBy="@(x => x.TermDays)">مهلت</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CustomerStatusDto" SortBy="@(x => x.PriceList)">لیست قیمت</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Name</MudTd>
+            <MudTd Class="num">@Format.Amount(context.Balance)</MudTd>
+            <MudTd Class="num">@Format.Amount(context.OpenCheques)</MudTd>
+            <MudTd Class="num">@Format.Amount(context.BouncedCheques)</MudTd>
+            <MudTd Class="num">@(context.CreditLimit is { } l ? Format.Amount(l) : "—")</MudTd>
+            <MudTd Class="num">@if (context.Room is { } r) { <span class="@(r < 0 ? "diff-bad" : null)">@Format.Amount(r)</span> }</MudTd>
+            <MudTd>@(context.TermDays is { } d ? $"{d} روز" : "")</MudTd>
+            <MudTd>@context.PriceList</MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">مشتری‌ای با این شرط نیست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="Visible.Count()" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">شرایط فروش به «@_edit?.Name»</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="6">
+                <MudNumericField T="decimal?" @bind-Value="_limit" Label="سقف اعتبار (ریال)" Format="#,0" HideSpinButtons="true" Min="0" Class="num" HelperText="خالی = بدون سقف"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudSelect T="CreditPolicy" @bind-Value="_policy" Label="اگر از سقف بگذرد" Disabled="_limit is null" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    <MudSelectItem T="CreditPolicy" Value="CreditPolicy.Warn">هشدار بده و بپرس</MudSelectItem>
+                    <MudSelectItem T="CreditPolicy" Value="CreditPolicy.Block">فاکتور ثبت نشود</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudNumericField T="short?" @bind-Value="_days" Label="مهلت پرداخت (روز)" HideSpinButtons="true" Min="0" Max="1000" HelperText="سررسید فاکتور تازه از همین حساب می‌شود"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudSelect T="int?" @bind-Value="_listId" Label="لیست قیمت" Clearable="true" HelperText="خالی = لیست پیش‌فرض" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var l in _lists.Where(l => l.IsActive || l.Id == _listId)) { <MudSelectItem T="int?" Value="l.Id">@l.Title</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12"><MudTextField @bind-Value="_notes" Label="توضیحات (در فرم فروش دیده می‌شود)" MaxLength="500" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <IfAllowed Permission="@SalesPermissions.CustomerEdit"><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">ذخیره</MudButton></IfAllowed>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<CustomerStatusDto> _rows = [];
+    private List<PriceListDto> _lists = [];
+    private bool _loading = true, _withTerms, _overOnly, _open;
+    private string? _term, _notes;
+    private CustomerStatusDto? _edit;
+    private RecordVersion? _version;
+    private decimal? _limit;
+    private CreditPolicy _policy;
+    private short? _days;
+    private int? _listId;
+
+    private IEnumerable<CustomerStatusDto> Visible => _overOnly ? _rows.Where(r => r.Room < 0) : _rows;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _lists = (await Backend.Run<PriceListService, List<PriceListDto>>(s => s.ListAsync(true, default))).Value ?? [];
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<CustomerTermsService, List<CustomerStatusDto>>(s => s.ListAsync(_term, _withTerms, default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private async Task EditAsync(CustomerStatusDto c)
+    {
+        _version = await Backend.VersionAsync("CustomerTerms", c.PersonId);
+        var fresh = (await Backend.Run<CustomerTermsService, CustomerStatusDto?>(s => s.StatusAsync(c.PersonId, default))).Value ?? c;
+        (_edit, _limit, _policy, _days, _listId, _notes) = (fresh, fresh.CreditLimit, fresh.CreditPolicy, fresh.TermDays, fresh.PriceListId, fresh.Notes);
+        _open = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        var (id, request) = (_edit!.PersonId, new SaveCustomerTermsRequest(_limit, _policy, _days, _listId, _notes));
+        var r = await Backend.Run<CustomerTermsService>(s => s.SaveAsync(id, request, default), _version);
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _open = false;
+        Snackbar.Add("شرایط مشتری ذخیره شد.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build("اعتبار مشتریان", [],
+    [
+        new ExcelColumn<CustomerStatusDto>("مشتری", r => r.Name), new("مانده حساب", r => r.Balance, ExcelKind.Amount), new("چک وصول‌نشده", r => r.OpenCheques, ExcelKind.Amount),
+        new("چک برگشتی", r => r.BouncedCheques, ExcelKind.Amount), new("سقف اعتبار", r => r.CreditLimit, ExcelKind.Amount), new("جای خالی", r => r.Room, ExcelKind.Amount),
+        new("مهلت (روز)", r => r.TermDays, ExcelKind.Number), new("لیست قیمت", r => r.PriceList),
+    ], Visible.ToList());
+}

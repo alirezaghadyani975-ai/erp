@@ -1,8 +1,12 @@
 @page "/treasury/receipts/new"
 @page "/treasury/receipts/{Id:long}"
 
-<ReceiptPaymentEditor IsPayment="false" Id="Id" />
+<ReceiptPaymentEditor IsPayment="false" Id="Id" NewPerson="Person" NewPersonName="@Name" NewInvoice="Invoice" />
 
 @code {
     [Parameter] public long? Id { get; set; }
+    // از فاکتور آمده است («دریافت وجه» یا «پرداخت وجه»)
+    [SupplyParameterFromQuery(Name = "person")] public int? Person { get; set; }
+    [SupplyParameterFromQuery(Name = "name")] public string? Name { get; set; }
+    [SupplyParameterFromQuery(Name = "invoice")] public long? Invoice { get; set; }
 }

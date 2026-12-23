@@ -1,0 +1,55 @@
+@* وضعیت تسویه یک فاکتور ثبت‌شده: تسویه‌شده، مانده، و دریافت‌ها یا پرداخت‌هایی که بابتش بوده؛ با دکمه رفتن به فرم دریافت یا پرداخت. *@
+@inject Backend Backend
+@inject TabService Tabs
+@inject Erp.Api.Infrastructure.AppSession Session
+
+@if (_status is { } s)
+{
+    <MudPaper Class="pa-3 mb-3 no-print" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="3">
+            <MudText Typo="Typo.subtitle1"><b>تسویه</b></MudText>
+            @if (s.Remaining <= 0) { <MudChip T="string" Size="Size.Small" Color="Color.Success">تسویه‌شده</MudChip> }
+            else if (s.Settled > 0) { <MudChip T="string" Size="Size.Small" Color="Color.Warning">بخشی تسویه‌شده</MudChip> }
+            else { <MudChip T="string" Size="Size.Small">باز</MudChip> }
+            <span>مانده <b class="code">@Format.Amount(s.Remaining)</b> از <span class="code">@Format.Amount(s.Due)</span> ریال</span>
+            @foreach (var p in _payments)
+            {
+                <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"{Base}/{p.SourceId}"))">
+                    @(p.Kind == SettlementSource.Receipt ? "دریافت" : "پرداخت") @Format.No(p.DocNo) — <span class="code">@p.Date</span> — <span class="code">@Format.Amount(p.Amount)</span>
+                </MudLink>
+            }
+            <MudSpacer />
+            @if (s.Remaining > 0 && AppMenu.CanOpen(Session, $"{Base}/new"))
+            {
+                <MudButton Variant="Variant.Outlined" StartIcon="@(Sales ? Icons.Material.Outlined.CallReceived : Icons.Material.Outlined.CallMade)"
+                           OnClick="@(() => Tabs.Go($"{Base}/new?person={PersonId}&name={Uri.EscapeDataString(PersonName ?? "")}&invoice={Id}"))">@(Sales ? "دریافت وجه" : "پرداخت وجه")</MudButton>
+            }
+        </MudStack>
+    </MudPaper>
+}
+
+@code {
+    [Parameter, EditorRequired] public InvoiceKind Kind { get; set; }
+    [Parameter, EditorRequired] public long Id { get; set; }
+    [Parameter] public int? PersonId { get; set; }
+    [Parameter] public string? PersonName { get; set; }
+    /// <summary>با تغییرش (ذخیره یا بارگذاری دوباره) از نو خوانده می‌شود.</summary>
+    [Parameter] public object? Version { get; set; }
+
+    private InvoiceSettlementStatus? _status;
+    private List<InvoicePaymentDto> _payments = [];
+    private (long, object?) _loaded = (-1, null);
+
+    private bool Sales => Kind == InvoiceKind.Sales;
+    private string Base => Sales ? "/treasury/receipts" : "/treasury/payments";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded.Item1 == Id && Equals(_loaded.Item2, Version)) return;
+        _loaded = (Id, Version);
+        var id = Id;
+        _status = (await Backend.Run<IInvoiceSettlements, IReadOnlyDictionary<long, InvoiceSettlementStatus>>(s => s.StatusAsync(Kind, [id], default))).Value?.GetValueOrDefault(id);
+        _payments = Session.Has(TreasuryPermissions.SettleView) || Session.Has(Sales ? TreasuryPermissions.ReceiptView : TreasuryPermissions.PaymentView)
+            ? (await Backend.Run<SettlementService, List<InvoicePaymentDto>>(s => s.OfInvoiceAsync(Kind, id, default))).Value ?? [] : [];
+    }
+}

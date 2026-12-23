@@ -1,0 +1,221 @@
+@page "/sales/quotes/new"
+@page "/sales/quotes/{Id:long}"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="@Heading" />
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
+<FormWithList Title="پیش‌فاکتور" Find="LoadSideAsync" NewUrl="/sales/quotes/new" CurrentUrl="@SelfUrl" Version="_listVersion">
+<FormToolbar Title="@Heading" Permission="sls.quote" AuditEntity="Quote" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!Invoiced" CanDelete="!Invoiced" Busy="_saving"
+             LockReason="@(Invoiced ? "از این پیش‌فاکتور فاکتور فروش صادر شده است؛ فقط قابل مشاهده است." : null)" Version="_version"
+             OnNew="@(() => Tabs.Go("/sales/quotes/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+    <Chips>
+        @if (_dto is { } d)
+        {
+            @if (Invoiced) { <MudChip T="string" Size="Size.Small" Color="Color.Success">فاکتور شده</MudChip> }
+            else if (d.Expired) { <MudChip T="string" Size="Size.Small" Color="Color.Warning">اعتبارش تمام شده</MudChip> }
+            else { <MudChip T="string" Size="Size.Small" Color="@StatusColor(d.Status)">@Titles.Of(d.Status)</MudChip> }
+            @foreach (var i in d.Invoices) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/sales/{i.Id}"))">فاکتور @Format.No(i.DocNo)</MudLink> }
+        }
+    </Chips>
+    <Extra>
+        @if (_dto is { } q && !_editing && !Invoiced)
+        {
+            <IfAllowed Permission="@SalesPermissions.QuoteEdit">
+                @if (q.Status != QuoteStatus.Accepted) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Check" OnClick="() => StatusAsync(QuoteStatus.Accepted)">مشتری تأیید کرد</MudButton> }
+                @if (q.Status == QuoteStatus.Open) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Block" OnClick="() => StatusAsync(QuoteStatus.Rejected)">رد شد</MudButton> }
+                @if (q.Status != QuoteStatus.Open) { <MudButton Variant="Variant.Text" OnClick="() => StatusAsync(QuoteStatus.Open)">دوباره باز</MudButton> }
+            </IfAllowed>
+            @if (q.Status != QuoteStatus.Rejected)
+            {
+                @if (q.Lines.Any(l => l.ItemKind == ItemKind.Goods))
+                {
+                    <IfAllowed Url="/inventory/issues/new">
+                        <MudTooltip Text="کالا اول با حواله از انبار بیرون می‌رود، بعد فاکتور می‌شود">
+                            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Outbox" OnClick="@(() => Tabs.Go($"/inventory/issues/new?type=11&quote={Id}"))">حواله فروش</MudButton>
+                        </MudTooltip>
+                    </IfAllowed>
+                }
+                <IfAllowed Url="/sales/new">
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Receipt" OnClick="@(() => Tabs.Go($"/sales/new?quote={Id}"))">فاکتور فروش</MudButton>
+                </IfAllowed>
+            }
+        }
+    </Extra>
+</FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Locked="Invoiced" Restored="() => _editing = true"
+           Fields="@([nameof(_version), nameof(_customerId), nameof(_customerName), nameof(_date), nameof(_valid), nameof(_description), nameof(_terms), nameof(_lines)])" />
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+
+<div class="@(ReadOnly ? "view-mode" : null)">
+<MudPaper Class="pa-4 mb-3" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="6" md="3"><PersianDateField Value="@_date" ValueChanged="DateChanged" Label="تاریخ" Required="true" Disabled="ReadOnly" ShowErrors="_check" /></MudItem>
+        <MudItem xs="12" sm="6" md="3"><PersianDateField @bind-Value="_valid" Label="اعتبار تا" Disabled="ReadOnly" /></MudItem>
+        <MudItem xs="12" md="6">
+            <PersonPicker @bind-PersonId="_customerId" PersonName="@_customerName" NewRole="customer" Label="مشتری" Required="true" ShowErrors="_check" Disabled="ReadOnly" />
+        </MudItem>
+        <MudItem xs="12"><CustomerCredit PersonId="_customerId" Loaded="CustomerLoaded" /></MudItem>
+        <MudItem xs="12" md="6"><MudTextField @bind-Value="_description" Label="شرح" MaxLength="500" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" md="6">
+            <MudTextField @bind-Value="_terms" Label="شرایط پرداخت و تحویل (در چاپ می‌آید)" Lines="2" MaxLength="1000" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudPaper Class="pa-3 mb-3" Elevation="1">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudText Typo="Typo.subtitle1"><b>کالا و خدمات</b></MudText>
+        <MudSpacer />
+        <VatRateHint Date="@_date" />
+    </MudStack>
+    <TradeLines Lines="_lines" Items="_items" Date="@_date" ReadOnly="ReadOnly" UseSalesPrice="true" Defaults="Prices" ShowErrors="_check" Changed="() => { }" />
+    <MudDivider Class="my-3" />
+    <TotalsBar Items="Totals" Total="Net + Vat" TotalLabel="مبلغ کل پیش‌فاکتور" />
+</MudPaper>
+</div>
+</FormWithList>
+
+@code {
+    [Parameter] public long? Id { get; set; }
+
+    private bool IsNew => Id is null;
+    private string? SelfUrl => Id is long id ? $"/sales/quotes/{id}" : null;
+    private string Heading => IsNew ? "پیش‌فاکتور جدید" : $"پیش‌فاکتور {Format.No(_dto?.DocNo ?? 0)}";
+    private bool Invoiced => _dto?.Invoices.Count > 0;
+    private bool ReadOnly => !_editing || Invoiced;
+    private decimal Gross => _lines.Sum(l => l.Gross);
+    private decimal Net => _lines.Sum(l => l.Net);
+    private decimal Vat => _lines.Sum(l => l.Vat);
+    private (string, decimal)[] Totals => [("جمع ناخالص", Gross), ("تخفیف", Gross - Net), ("ارزش افزوده", Vat)];
+
+    internal static Color StatusColor(QuoteStatus s) => s switch { QuoteStatus.Accepted => Color.Success, QuoteStatus.Rejected => Color.Error, _ => Color.Info };
+
+    private List<ItemDto> _items = [];
+    private List<TradeLines.LineModel> _lines = [new()];
+    private Dictionary<int, decimal> _prices = [];
+    private QuoteDto? _dto;
+    private int? _customerId;
+    private string? _customerName, _date = Format.Today(), _valid, _description, _terms, _error;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+    private bool _loading = true, _saving, _editing, _check;
+    private int _listVersion;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _error = null;
+        _items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, true, default))).Value ?? [];
+        if (Id is long id) await LoadAsync(id);
+        await LoadPricesAsync();
+        _editing = IsNew;
+        _loading = false;
+    }
+
+    private async Task LoadAsync(long id)
+    {
+        _version = await Backend.VersionAsync("Quote", id);
+        var r = await Backend.Run<QuoteService, QuoteDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var x = _dto = r.Value!;
+        (_customerId, _customerName, _date, _valid, _description, _terms) = (x.CustomerId, x.CustomerName, x.Date, x.ValidUntil, x.Description, x.Terms);
+        _lines = x.Lines.Select(l => new TradeLines.LineModel
+        {
+            Id = l.Id, Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, UnitPrice = l.UnitPrice, Discount = l.Discount, Vat = l.VatAmount, Description = l.Description
+        }).ToList();
+    }
+
+    private async Task<List<SideItem>> LoadSideAsync(string? term)
+    {
+        var r = await Backend.Run<QuoteService, List<QuoteListItemDto>>(s => s.ListAsync(term, null, null, default, FormWithList.Latest(term)));
+        return (r.Value ?? []).Select(x => new SideItem($"/sales/quotes/{x.Id}", $"{Format.No(x.DocNo)} — {x.CustomerName}", x.Date, Format.Amount(x.Total))).ToList();
+    }
+
+    private async Task DateChanged(string? date) { _date = date; await LoadPricesAsync(); }
+
+    private Task CustomerLoaded(CustomerStatusDto? _) => LoadPricesAsync();
+
+    private async Task LoadPricesAsync()
+    {
+        var (customer, date) = (_customerId, _date);
+        _prices = (await Backend.Run<PriceListService, Dictionary<int, decimal>>(s => s.PricesAsync(customer, date, default))).Value ?? [];
+    }
+
+    private void Prices(TradeLines.LineModel line)
+    {
+        if (line.Item is { } item) line.UnitPrice = _prices.TryGetValue(item.Id, out var p) ? p : item.SalesPrice ?? 0;
+    }
+
+    private async Task CancelAsync()
+    {
+        (_error, _check) = (null, false);
+        if (Id is long id) { await LoadAsync(id); _editing = false; }
+        else (_customerId, _customerName, _valid, _description, _terms, _lines) = (null, null, null, null, null, [new()]);
+    }
+
+    private async Task SaveAsync()
+    {
+        (_error, _check) = (null, true);
+        var lines = _lines.Where(l => l.Item is not null || l.UnitPrice > 0).ToList();
+        List<string> errors = [];
+        if (_date is null) errors.Add("تاریخ الزامی است.");
+        if (_customerId is null) errors.Add("مشتری را انتخاب کنید.");
+        if (lines.Count == 0) errors.Add("حداقل یک کالا یا خدمت اضافه کنید.");
+        errors.AddRange(lines.Select((l, i) => (l, i)).Where(x => x.l.Item is null).Select(x => $"ردیف {x.i + 1}: کالا یا خدمت را انتخاب کنید."));
+        if (errors.Count > 0) { _error = string.Join("\n", errors); return; }
+        var request = new SaveQuoteRequest(_date!, _valid, _customerId!.Value, _description, _terms,
+            lines.Select(l => new SalesLineRequest(l.Item!.Id, l.Quantity, l.UnitPrice, l.Discount, l.Vat, l.Description)).ToList());
+
+        _saving = true;
+        if (Id is long id)
+        {
+            var r = await Backend.Run<QuoteService>(s => s.UpdateAsync(id, request, default), _version);
+            _saving = false;
+            if (!r.Success) { _error = r.Error; return; }
+            Snackbar.Add("پیش‌فاکتور ذخیره شد.", Severity.Success);
+            _listVersion++;
+            await LoadAsync(id);
+            _editing = false;
+        }
+        else
+        {
+            var r = await Backend.Run<QuoteService, long>(s => s.CreateAsync(request, default));
+            _saving = false;
+            if (!r.Success) { _error = r.Error; return; }
+            Snackbar.Add("پیش‌فاکتور ثبت شد.", Severity.Success);
+            Tabs.Go($"/sales/quotes/{r.Value}");
+        }
+    }
+
+    private async Task StatusAsync(QuoteStatus status)
+    {
+        if (Id is not long id) return;
+        var r = await Backend.Run<QuoteService>(s => s.SetStatusAsync(id, status, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        _listVersion++;
+        await LoadAsync(id);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Id is not long id) return;
+        if (!await Dialogs.DeleteAsync($"پیش‌فاکتور شماره {Format.No(_dto?.DocNo ?? 0)}")) return;
+        var r = await Backend.Run<QuoteService>(s => s.DeleteAsync(id, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("پیش‌فاکتور حذف شد.", Severity.Success);
+        Tabs.CloseCurrentAndGo("/sales/quotes");
+    }
+}

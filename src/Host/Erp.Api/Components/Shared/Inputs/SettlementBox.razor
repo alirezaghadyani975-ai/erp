@@ -1,0 +1,146 @@
+@* فاکتورهایی که یک دریافت یا پرداخت تسویه می‌کند: فهرست فاکتورهای باز طرف حساب با مبلغ هر کدام، و تقسیم خودکار از قدیمی‌ترین.
+   Shares (کلید «نوع:شناسه») مال صفحه است تا با پیش‌نویس و ذخیره همراه شود. *@
+@inject Backend Backend
+
+@if (_rows.Count > 0 || _loading)
+{
+    <div class="settle-box">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-2">
+            <MudText Typo="Typo.subtitle1"><b>بابت فاکتورها</b></MudText>
+            <MudSpacer />
+            @if (!ReadOnly)
+            {
+                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.AutoFixHigh" Disabled="Amount <= 0" OnClick="AutoAsync">تقسیم از قدیمی‌ترین</MudButton>
+                @if (Shares.Count > 0) { <MudButton Variant="Variant.Text" OnClick="ClearAsync">پاک کردن</MudButton> }
+            }
+        </MudStack>
+        <div style="overflow-x:auto">
+        <table class="voucher-grid">
+            <thead>
+                <tr>
+                    <th>فاکتور</th><th style="width:110px">تاریخ</th><th style="width:130px">سررسید</th><th class="num" style="width:150px">مبلغ</th>
+                    <th class="num" style="width:150px">مانده</th><th style="width:190px">@(Kind == SettlementSource.Receipt ? "از این دریافت" : "از این پرداخت")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Visible)
+                {
+                    var key = Key(r);
+                    var share = Shares.GetValueOrDefault(key);
+                    <tr @key="key">
+                        <td><MudLink Href="@r.Url" Typo="Typo.body2">@r.Title</MudLink>@if (r.Reference is not null) { <span class="select-hint mr-1">(@r.Reference)</span> }</td>
+                        <td class="code">@r.Date</td>
+                        <td><span class="code">@r.DueDate</span>@if (r.OverdueDays > 0) { <span class="select-hint mr-1">@r.OverdueDays روز گذشته</span> }</td>
+                        <td class="num">@Format.Amount(r.Total - r.Returned)</td>
+                        <td class="num">@Format.Amount(r.Remaining)</td>
+                        <td>
+                            <MudNumericField T="decimal?" Value="@(share == 0 ? null : share)" ValueChanged="v => SetAsync(key, v)" Format="#,0" HideSpinButtons="true" Min="0" Class="num"
+                                             Disabled="ReadOnly" Error="share > r.Remaining" ErrorText="بیشتر از مانده فاکتور" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                             aria-label="@($"مبلغ تسویه {r.Title}")" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        @if (!_all && _rows.Count > Limit)
+        {
+            <MudButton Variant="Variant.Text" OnClick="() => _all = true">نمایش هر @_rows.Count فاکتور</MudButton>
+        }
+        <MudText Typo="Typo.body2" Class="mt-2" Color="@(Free < 0 ? Color.Error : Color.Secondary)">
+            تسویه‌شده <span class="code">@Format.Amount(Shares.Values.Sum())</span>
+            @if (Free > 0) { <span>، تسویه‌نشده <span class="code">@Format.Amount(Free)</span> (بعداً هم در «تسویه فاکتورها» ممکن است)</span> }
+            @if (Free < 0) { <span>؛ <span class="code">@Format.Amount(-Free)</span> بیشتر از مبلغ فرم است</span> }
+        </MudText>
+    </div>
+}
+
+@code {
+    private const int Limit = 15;
+
+    [Parameter, EditorRequired] public SettlementSource Kind { get; set; }
+    [Parameter] public int? PersonId { get; set; }
+    [Parameter] public short? TypeId { get; set; }
+    /// <summary>فرم ذخیره‌شده؛ سهم خودش از مانده فاکتورها کم حساب نمی‌شود.</summary>
+    [Parameter] public long? SourceId { get; set; }
+    [Parameter] public decimal Amount { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter, EditorRequired] public Dictionary<string, decimal> Shares { get; set; } = [];
+    [Parameter] public EventCallback Changed { get; set; }
+    /// <summary>فهرست خوانده شد و Shares همان است که کاربر می‌بیند؛ تا پیش از آن صفحه نباید تسویه را ذخیره کند (وگرنه تسویه قبلی پاک می‌شود).</summary>
+    [Parameter] public EventCallback Ready { get; set; }
+    /// <summary>فاکتوری که کاربر از آن آمده («دریافت وجه»)؛ یک بار سهمش پر می‌شود.</summary>
+    [Parameter] public long? Suggested { get; set; }
+    /// <summary>مانده آن فاکتور، برای پر کردن مبلغ فرمی که هنوز مبلغ ندارد.</summary>
+    [Parameter] public EventCallback<decimal> SuggestedAmount { get; set; }
+
+    private List<OpenInvoiceDto> _rows = [];
+    private (int?, short?, long?) _loaded;
+    private bool _loading, _all, _suggested;
+    /// <summary>سهم پیشنهادی که کاربر هنوز دستش نزده؛ با عوض شدن مبلغ فرم همراهش می‌آید.</summary>
+    private OpenInvoiceDto? _following;
+
+    private decimal Free => Amount - Shares.Values.Sum();
+
+    public static string Key(OpenInvoiceDto r) => $"{(byte)r.Kind}:{r.Id}";
+
+    public static List<SettlementInput> Inputs(Dictionary<string, decimal> shares) => shares.Where(s => s.Value > 0)
+        .Select(s => new SettlementInput((InvoiceKind)byte.Parse(s.Key.Split(':')[0]), long.Parse(s.Key.Split(':')[1]), s.Value)).ToList();
+
+    private IEnumerable<OpenInvoiceDto> Visible =>
+        (ReadOnly ? _rows.Where(r => Shares.GetValueOrDefault(Key(r)) > 0) : _all ? _rows : _rows.Where((r, i) => i < Limit || Shares.GetValueOrDefault(Key(r)) > 0));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var wanted = (PersonId, TypeId, SourceId);
+        if (wanted == _loaded)
+        {
+            if (_following is { } f && Amount > 0 && Shares.GetValueOrDefault(Key(f)) is var now && now != Math.Min(Amount, f.Remaining))
+            {
+                Shares[Key(f)] = Math.Min(Amount, f.Remaining);
+                await Changed.InvokeAsync();
+            }
+            return;
+        }
+        (_loaded, _following) = (wanted, null);
+        _rows = [];
+        if (PersonId is not int person || TypeId is not short type) return;
+        _loading = true;
+        var source = SourceId;
+        var r = await Backend.Run<SettlementService, List<OpenInvoiceDto>>(s => s.OpenAsync(Kind, person, type, source, default));
+        _loading = false;
+        if (wanted != _loaded) return;
+        if (!r.Success) return;
+        _rows = r.Value ?? [];
+        // با عوض شدن طرف حساب یا نوع، سهم فاکتورهایی که دیگر در فهرست نیستند بی‌معنی است
+        foreach (var key in Shares.Keys.Except(_rows.Select(Key)).ToList()) Shares.Remove(key);
+        // تسویه ذخیره‌شده همین فرم
+        if (Shares.Count == 0) foreach (var x in _rows.Where(x => x.Mine > 0)) Shares[Key(x)] = x.Mine;
+        if (!_suggested && Suggested is long id && _rows.FirstOrDefault(x => x.Id == id) is { } first && Shares.Count == 0)
+        {
+            (_suggested, _following) = (true, first);
+            Shares[Key(first)] = Amount > 0 ? Math.Min(Amount, first.Remaining) : first.Remaining;
+            if (Amount == 0) await SuggestedAmount.InvokeAsync(first.Remaining);
+        }
+        await Ready.InvokeAsync();
+        await Changed.InvokeAsync();
+    }
+
+    private Task SetAsync(string key, decimal? value)
+    {
+        _following = null;
+        if (value is > 0) Shares[key] = value.Value; else Shares.Remove(key);
+        return Changed.InvokeAsync();
+    }
+
+    private Task AutoAsync()
+    {
+        _following = null;
+        Shares.Clear();
+        var split = SettlementSplit.OldestFirst(Amount, _rows.Select(r => r.Remaining));
+        for (var i = 0; i < _rows.Count; i++) if (split[i] > 0) Shares[Key(_rows[i])] = split[i];
+        return Changed.InvokeAsync();
+    }
+
+    private Task ClearAsync() { _following = null; Shares.Clear(); return Changed.InvokeAsync(); }
+}
