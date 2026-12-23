@@ -28,14 +28,14 @@
         <MudCheckBox T="bool" @bind-Value="_showInactive" Label="غیرفعال‌ها هم" Dense="true" />
     </MudStack>
 
-    <MudTable T="CostCenterListItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="CostCenterListItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Nav.NavigateTo($"/costing/centers/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>کد تفصیلی</MudTh>
-            <MudTh>مرکز</MudTh>
-            <MudTh>نوع</MudTh>
-            <MudTh>بالادست</MudTh>
-            <MudTh>مسئول</MudTh>
+            <MudTh><MudTableSortLabel T="CostCenterListItemDto" SortBy="@(x => x.Code)">کد تفصیلی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CostCenterListItemDto" SortBy="@(x => x.Title)">مرکز</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CostCenterListItemDto" SortBy="@(x => x.Function)">نوع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CostCenterListItemDto" SortBy="@(x => x.ParentTitle)">بالادست</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CostCenterListItemDto" SortBy="@(x => x.ManagerName)">مسئول</MudTableSortLabel></MudTh>
             <MudTh>تسهیم / جذب</MudTh>
             <MudTh></MudTh>
         </HeaderContent>

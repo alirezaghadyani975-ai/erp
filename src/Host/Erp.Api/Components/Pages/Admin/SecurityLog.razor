@@ -34,15 +34,15 @@
     <MudAlert Severity="Severity.Error" Class="mb-2">@_error</MudAlert>
 }
 <MudPaper Elevation="1">
-    <MudTable T="SecurityLogDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading" FixedHeader="true" Height="65vh">
+    <MudTable SortLabel="مرتب‌سازی" T="SecurityLogDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading" FixedHeader="true" Height="65vh">
         <HeaderContent>
-            <MudTh>زمان</MudTh>
-            <MudTh>رویداد</MudTh>
-            <MudTh>کاربر</MudTh>
-            <MudTh>انجام‌دهنده</MudTh>
-            <MudTh>شرکت</MudTh>
-            <MudTh>IP</MudTh>
-            <MudTh>جزئیات</MudTh>
+            <MudTh><MudTableSortLabel T="SecurityLogDto" SortBy="@(x => x.At)">زمان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SecurityLogDto" SortBy="@(x => x.EventType)">رویداد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SecurityLogDto" SortBy="@(x => x.UserName)">کاربر</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SecurityLogDto" SortBy="@(x => x.ActorName)">انجام‌دهنده</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SecurityLogDto" SortBy="@(x => x.CompanyKey)">شرکت</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SecurityLogDto" SortBy="@(x => x.Ip)">IP</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SecurityLogDto" SortBy="@(x => x.Details)">جزئیات</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd Style="white-space:nowrap"><span class="code">@context.At</span></MudTd>

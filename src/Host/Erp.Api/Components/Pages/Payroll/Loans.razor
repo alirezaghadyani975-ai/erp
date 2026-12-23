@@ -24,18 +24,18 @@
                          Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:300px" />
         <MudCheckBox T="bool" Value="_openOnly" ValueChanged="OnOpenOnlyChanged" Label="فقط دارای مانده" Dense="true" />
     </MudStack>
-    <MudTable T="LoanListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="LoanListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => EditAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>نوع</MudTh>
-            <MudTh>شماره</MudTh>
-            <MudTh>تاریخ</MudTh>
-            <MudTh>کارمند</MudTh>
-            <MudTh Class="num">مبلغ</MudTh>
-            <MudTh Class="num">قسط</MudTh>
-            <MudTh>شروع کسر</MudTh>
-            <MudTh Class="num">کسرشده</MudTh>
-            <MudTh Class="num">مانده</MudTh>
+            <MudTh><MudTableSortLabel T="LoanListItemDto" SortBy="@(x => x.Kind)">نوع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="LoanListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="LoanListItemDto" SortBy="@(x => x.LoanDate)">تاریخ</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="LoanListItemDto" SortBy="@(x => x.Employee)">کارمند</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="LoanListItemDto" SortBy="@(x => x.Amount)">مبلغ</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="LoanListItemDto" SortBy="@(x => x.InstallmentAmount)">قسط</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="LoanListItemDto" SortBy="@(x => x.Start)">شروع کسر</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="LoanListItemDto" SortBy="@(x => x.Deducted)">کسرشده</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="LoanListItemDto" SortBy="@(x => x.Remaining)">مانده</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd>@Titles.Of(context.Kind)</MudTd>

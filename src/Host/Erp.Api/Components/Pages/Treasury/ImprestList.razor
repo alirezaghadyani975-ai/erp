@@ -21,12 +21,13 @@
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
         <div style="width:170px"><PersianDateField Value="@_from" ValueChanged="async v => { _from = v; await LoadAsync(); }" Label="از تاریخ" /></div>
         <div style="width:170px"><PersianDateField Value="@_to" ValueChanged="async v => { _to = v; await LoadAsync(); }" Label="تا تاریخ" /></div>
+        <DateRangePicks From="@_from" To="@_to" Picked="async r => { (_from, _to) = r; await LoadAsync(); }" />
     </MudStack>
-    <MudTable T="ImprestSettlementListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="ImprestSettlementListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/treasury/imprest/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>شماره</MudTh><MudTh>تاریخ</MudTh><MudTh>تنخواه‌گردان</MudTh><MudTh>شرح</MudTh>
-            <MudTh Class="num">جمع</MudTh><MudTh>سند</MudTh>
+            <MudTh><MudTableSortLabel T="ImprestSettlementListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ImprestSettlementListItemDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ImprestSettlementListItemDto" SortBy="@(x => x.FundTitle)">تنخواه‌گردان</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ImprestSettlementListItemDto" SortBy="@(x => x.Description)">شرح</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="ImprestSettlementListItemDto" SortBy="@(x => x.Total)">جمع</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ImprestSettlementListItemDto" SortBy="@(x => x.Voucher?.TempNo)">سند</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@Format.No(context.DocNo)</span></MudTd>

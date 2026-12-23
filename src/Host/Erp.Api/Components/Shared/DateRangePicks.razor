@@ -1,0 +1,17 @@
+@* دکمه‌های بازه آماده کنار فیلتر تاریخ؛ بازه جاری پررنگ است. *@
+<div class="range-picks" role="group" aria-label="بازه‌های آماده تاریخ" data-no-draft>
+    @foreach (var r in DateRanges.All)
+    {
+        <button type="button" aria-pressed="@(r.Key == Current ? "true" : "false")" @onclick="() => PickAsync(r)">@r.Title</button>
+    }
+</div>
+
+@code {
+    [Parameter] public string? From { get; set; }
+    [Parameter] public string? To { get; set; }
+    [Parameter] public EventCallback<(string From, string To)> Picked { get; set; }
+
+    private string? Current => DateRanges.KeyOf(From, To);
+
+    private Task PickAsync(DateRanges.Range r) => Picked.InvokeAsync(r.Resolve(DateRanges.Now(Format.Today())));
+}

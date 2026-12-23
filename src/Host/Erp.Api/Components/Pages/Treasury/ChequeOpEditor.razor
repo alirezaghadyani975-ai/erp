@@ -92,11 +92,11 @@ else
             <MudSpacer />
             <MudText Typo="Typo.body2">انتخاب‌شده: <b>@_selected.Count</b> چک — <b class="num">@Format.Amount(_selected.Sum(c => c.Amount))</b></MudText>
         </MudStack>
-        <MudTable T="ChequeRowDto" Items="FilteredCandidates" Dense="true" Hover="true" Elevation="0" MultiSelection="true"
+        <MudTable SortLabel="مرتب‌سازی" T="ChequeRowDto" Items="FilteredCandidates" Dense="true" Hover="true" Elevation="0" MultiSelection="true"
                   @bind-SelectedItems="_selected" SelectOnRowClick="true" Loading="_loadingCandidates">
             <HeaderContent>
-                <MudTh>سریال</MudTh><MudTh>صیاد</MudTh><MudTh>سررسید</MudTh><MudTh>طرف حساب</MudTh><MudTh>بانک</MudTh>
-                <MudTh>وضعیت</MudTh><MudTh>محل</MudTh><MudTh Class="num">مبلغ</MudTh>
+                <MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.SerialNo)">سریال</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.SayadId)">صیاد</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.DueDate)">سررسید</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.PersonName)">طرف حساب</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.BankTitle)">بانک</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.StatusTitle)">وضعیت</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.PlaceTitle)">محل</MudTableSortLabel></MudTh><MudTh Class="num"><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.Amount)">مبلغ</MudTableSortLabel></MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd><span class="code">@context.SerialNo</span></MudTd>

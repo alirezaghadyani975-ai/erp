@@ -1,0 +1,75 @@
+@* راه‌اندازی قدم‌به‌قدم شرکت تازه در صفحه نخست مدیر سیستم. قدم‌ها از خود داده‌ها تیک می‌خورند؛
+   با کامل شدن قدم‌های لازم یا «دیگر نشان نده» برای همان کاربر پنهان می‌ماند. *@
+@using Erp.Security.Application
+@using Erp.Treasury.Application
+@inject Backend Backend
+@inject UserPrefs Prefs
+@inject Erp.Api.Infrastructure.AppSession Session
+
+@if (_steps.Count > 0)
+{
+    var next = _steps.FirstOrDefault(s => !s.Done);
+    <section class="setup" aria-labelledby="setup-title">
+        <div class="setup-head">
+            <h2 id="setup-title">راه‌اندازی شرکت</h2>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@_steps.Count(s => s.Done) از @_steps.Count قدم انجام شده است.</MudText>
+            <MudSpacer />
+            <MudButton Size="Size.Small" OnClick="HideAsync">دیگر نشان نده</MudButton>
+        </div>
+        <ol class="setup-steps">
+            @foreach (var s in _steps)
+            {
+                <li class="@(s.Done ? "done" : s == next ? "next" : null)">
+                    <a href="@s.Url">
+                        <span class="setup-mark" role="img" aria-label="@(s.Done ? "انجام شده" : "مانده")"></span>
+                        <span><span class="setup-title">@s.Title</span>@(s.Optional ? " (در صورت نیاز)" : "")<br /><span class="setup-hint">@s.Hint</span></span>
+                    </a>
+                </li>
+            }
+        </ol>
+    </section>
+}
+
+@code {
+    private const string HiddenKey = "/home/setup-hidden";
+
+    private sealed record Step(string Title, string Hint, string Url, bool Done, bool Optional = false);
+
+    private List<Step> _steps = [];
+
+    /// <summary>با برگشت به صفحه نخست صدا می‌شود تا تیک‌ها تازه شوند.</summary>
+    public async Task LoadAsync()
+    {
+        if (!Session.IsSystemAdmin || await Prefs.GetAsync(HiddenKey) is not null) { _steps = []; return; }
+
+        var years = (await Backend.Run<FiscalYearService, List<FiscalYearDto>>(s => s.GetAllAsync(default))).Value ?? [];
+        var boxes = (await Backend.Run<TreasurySetupService, List<CashBoxDto>>(s => s.GetCashBoxesAsync(true, default))).Value ?? [];
+        var banks = (await Backend.Run<TreasurySetupService, List<TreasuryBankAccountDto>>(s => s.GetBankAccountsAsync(true, default))).Value ?? [];
+        var persons = (await Backend.Run<PersonService, List<PersonListItemDto>>(s => s.SearchAsync(null, null, null, true, default))).Value ?? [];
+        var items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, true, default))).Value ?? [];
+        var users = (await Backend.Run<UserAdminService, List<UserListItemDto>>(s => s.ListAsync(null, default))).Value ?? [];
+        var opening = false;
+        foreach (var y in years)
+            opening |= (await Backend.Run<VoucherService, List<VoucherSummaryDto>>(s => s.ListAsync(y.Id, null, default))).Value?.Any(v => v.Type == VoucherType.Opening) == true;
+
+        _steps =
+        [
+            new("سال مالی", "سال و ۱۲ دوره‌اش را بسازید؛ بدون آن سندی ثبت نمی‌شود.", "/fiscal-years", years.Count > 0),
+            new("صندوق و حساب بانکی", "برای دریافت و پرداخت؛ تفصیلی هر کدام خودکار ساخته می‌شود.", "/treasury/setup", boxes.Count + banks.Count > 0),
+            new("مشتریان و تأمین‌کنندگان", "یکی‌یکی یا یک‌جا از اکسل («ورود از اکسل»).", "/persons", persons.Count > 0),
+            new("کالا و خدمات", "اگر خرید، فروش یا انبار دارید.", "/inventory/items", items.Count > 0, true),
+            new("سند افتتاحیه", "مانده‌های اول دوره را دستی یا از اکسل وارد کنید؛ شرکت تازه‌تأسیس لازم ندارد.", "/vouchers/import", opening, true),
+            new("کاربران و دسترسی‌ها", "برای هر نفر کاربر جدا بسازید تا تاریخچه تغییرات معلوم باشد.", "/admin/users", users.Count > 1, true),
+        ];
+        if (_steps.All(s => s.Done)) await HideAsync();
+        StateHasChanged();
+    }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task HideAsync()
+    {
+        await Prefs.SetAsync(HiddenKey, """{"hidden":true}""");
+        _steps = [];
+    }
+}

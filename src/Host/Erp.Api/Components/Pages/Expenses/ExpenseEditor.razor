@@ -13,7 +13,7 @@
     return;
 }
 
-<FormWithList Title="شناسایی هزینه" Load="LoadSideAsync" NewUrl="/expenses/new" CurrentUrl="@SelfUrl" Version="_listVersion" Editing="Dirty">
+<FormWithList Title="شناسایی هزینه" Load="LoadSideAsync" NewUrl="/expenses/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="exp.invoice" AuditEntity="ExpenseInvoice" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!Locked" CanDelete="!Locked" Busy="_saving"
              SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")"
              LockReason="@(Locked ? "سند حسابداری این فرم دائم شده است؛ فرم فقط قابل مشاهده است (اصلاح فقط با سند اصلاحی)." : null)"
@@ -25,6 +25,8 @@
         }
     </Chips>
 </FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
+           Fields="@([nameof(_supplierId), nameof(_supplierName), nameof(_date), nameof(_invoiceNo), nameof(_invoiceDate), nameof(_description), nameof(_payable), nameof(_lines)])" />
 
 @if (_error is not null)
 {
@@ -161,7 +163,6 @@
     private string Heading => IsNew ? "شناسایی هزینه جدید" : $"شناسایی هزینه {Format.No(_docNo)}";
     private bool Locked => _voucher?.Status == 3;
     private bool ReadOnly => !_editing || Locked;
-    private bool Dirty => _editing && !IsNew;
     private decimal LinesTotal => _lines.Sum(l => l.Amount);
     private decimal VatTotal => _lines.Sum(l => l.Vat);
     private (string, decimal)[] Totals => [("جمع هزینه‌ها", LinesTotal), ("ارزش افزوده", VatTotal)];

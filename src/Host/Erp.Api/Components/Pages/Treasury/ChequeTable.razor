@@ -2,10 +2,10 @@
 @inject Backend Backend
 @inject TabService Tabs
 
-<MudTable T="ChequeRowDto" Items="Rows" Dense="true" Hover="true" Elevation="0" Loading="Loading">
+<MudTable SortLabel="مرتب‌سازی" T="ChequeRowDto" Items="Rows" Dense="true" Hover="true" Elevation="0" Loading="Loading">
     <HeaderContent>
-        <MudTh>سریال</MudTh><MudTh>صیاد</MudTh><MudTh>سررسید</MudTh><MudTh>طرف حساب</MudTh><MudTh>بانک</MudTh>
-        <MudTh>وضعیت</MudTh><MudTh>محل</MudTh><MudTh>فرم مبدأ</MudTh><MudTh Class="num">مبلغ</MudTh><MudTh></MudTh>
+        <MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.SerialNo)">سریال</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.SayadId)">صیاد</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.DueDate)">سررسید</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.PersonName)">طرف حساب</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.BankTitle)">بانک</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.StatusTitle)">وضعیت</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.PlaceTitle)">محل</MudTableSortLabel></MudTh><MudTh>فرم مبدأ</MudTh><MudTh Class="num"><MudTableSortLabel T="ChequeRowDto" SortBy="@(x => x.Amount)">مبلغ</MudTableSortLabel></MudTh><MudTh></MudTh>
     </HeaderContent>
     <RowTemplate>
         <MudTd><span class="code">@context.SerialNo</span></MudTd>

@@ -41,13 +41,13 @@ else
     </MudPaper>
 }
 
-<MudTable T="DetailAccountRowDto" Items="_rows" Dense="true" Hover="true" Elevation="1" Loading="_loading"
+<MudTable SortLabel="مرتب‌سازی" T="DetailAccountRowDto" Items="_rows" Dense="true" Hover="true" Elevation="1" Loading="_loading"
           RowStyle="@(IsPersonGroup ? "cursor:pointer" : null)" OnRowClick="RowClick">
     <HeaderContent>
-        <MudTh>کد</MudTh>
-        <MudTh>عنوان</MudTh>
-        <MudTh>ردیف‌های سند</MudTh>
-        <MudTh>وضعیت</MudTh>
+        <MudTh><MudTableSortLabel T="DetailAccountRowDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="DetailAccountRowDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="DetailAccountRowDto" SortBy="@(x => x.UsageCount)">ردیف‌های سند</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="DetailAccountRowDto" SortBy="@(x => x.IsActive)">وضعیت</MudTableSortLabel></MudTh>
         <MudTh></MudTh>
     </HeaderContent>
     <RowTemplate>

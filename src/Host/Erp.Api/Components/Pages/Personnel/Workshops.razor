@@ -16,17 +16,17 @@
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable T="WorkshopDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="WorkshopDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>کد کارگاه</MudTh>
-            <MudTh>عنوان</MudTh>
-            <MudTh>کارفرما</MudTh>
-            <MudTh>شعبه</MudTh>
-            <MudTh Class="num">سهم کارگر٪</MudTh>
-            <MudTh Class="num">سهم کارفرما٪</MudTh>
-            <MudTh Class="num">بیکاری٪</MudTh>
-            <MudTh Class="num">کارمندان</MudTh>
+            <MudTh><MudTableSortLabel T="WorkshopDto" SortBy="@(x => x.Code)">کد کارگاه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WorkshopDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WorkshopDto" SortBy="@(x => x.EmployerName)">کارفرما</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WorkshopDto" SortBy="@(x => x.Branch)">شعبه</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="WorkshopDto" SortBy="@(x => x.EmployeeRate)">سهم کارگر٪</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="WorkshopDto" SortBy="@(x => x.EmployerRate)">سهم کارفرما٪</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="WorkshopDto" SortBy="@(x => x.UnemploymentRate)">بیکاری٪</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="WorkshopDto" SortBy="@(x => x.EmployeeCount)">کارمندان</MudTableSortLabel></MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

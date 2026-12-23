@@ -1,4 +1,5 @@
 using Erp.BaseData.Application.Abstractions;
+using Erp.BaseData.Application.Users;
 using Erp.BaseData.Domain.Banks;
 using Erp.BaseData.Domain.Lookups;
 using Erp.BaseData.Domain.Persons;
@@ -24,6 +25,32 @@ public class BaseDataDbContext : DbContext, IBaseDataDbContext
     public DbSet<LookupItem> LookupItems => Set<LookupItem>();
     public DbSet<Bank> Banks => Set<Bank>();
     public DbSet<VatRate> VatRates => Set<VatRate>();
+
+    public Task<UserStateDto?> GetUserStateAsync(int userId, byte kind, string key, CancellationToken ct) =>
+        Database.SqlQuery<UserStateDto>($"""
+            SELECT StateKey, Title, Payload, UpdatedAt FROM base.UserStates WHERE UserId = {userId} AND Kind = {kind} AND StateKey = {key}
+            """).FirstOrDefaultAsync(ct);
+
+    public Task<List<UserStateDto>> ListUserStatesAsync(int userId, byte kind, CancellationToken ct) =>
+        Database.SqlQuery<UserStateDto>($"""
+            SELECT StateKey, Title, '' AS Payload, UpdatedAt FROM base.UserStates WHERE UserId = {userId} AND Kind = {kind}
+            """).OrderByDescending(s => s.UpdatedAt).ToListAsync(ct);
+
+    public Task SaveUserStateAsync(int userId, byte kind, string key, string? title, string payload, DateTime nowUtc, CancellationToken ct) =>
+        Database.ExecuteSqlInterpolatedAsync($"""
+            MERGE base.UserStates WITH (HOLDLOCK) AS t
+            USING (SELECT {userId} AS UserId, {kind} AS Kind, {key} AS StateKey) AS s
+                ON t.UserId = s.UserId AND t.Kind = s.Kind AND t.StateKey = s.StateKey
+            WHEN MATCHED THEN UPDATE SET Title = {title}, Payload = {payload}, UpdatedAt = {nowUtc}
+            WHEN NOT MATCHED THEN INSERT (UserId, Kind, StateKey, Title, Payload, UpdatedAt)
+                VALUES ({userId}, {kind}, {key}, {title}, {payload}, {nowUtc});
+            """, ct);
+
+    public Task DeleteUserStateAsync(int userId, byte kind, string key, CancellationToken ct) =>
+        Database.ExecuteSqlInterpolatedAsync($"DELETE base.UserStates WHERE UserId = {userId} AND Kind = {kind} AND StateKey = {key}", ct);
+
+    public Task DeleteUserStatesBeforeAsync(int userId, byte kind, DateTime beforeUtc, CancellationToken ct) =>
+        Database.ExecuteSqlInterpolatedAsync($"DELETE base.UserStates WHERE UserId = {userId} AND Kind = {kind} AND UpdatedAt < {beforeUtc}", ct);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BaseDataDbContext).Assembly);

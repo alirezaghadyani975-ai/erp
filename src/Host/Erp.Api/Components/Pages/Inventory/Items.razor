@@ -32,18 +32,18 @@
         <MudCheckBox T="bool" @bind-Value="_showInactive" Label="غیرفعال‌ها هم" Dense="true" />
     </MudStack>
 
-    <MudTable T="ItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="ItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>کد</MudTh>
-            <MudTh>عنوان</MudTh>
-            <MudTh>نوع</MudTh>
-            <MudTh>نوع کالا</MudTh>
-            <MudTh>گروه</MudTh>
-            <MudTh>واحد</MudTh>
-            <MudTh>شناسه مودیان</MudTh>
-            <MudTh>ارزش افزوده</MudTh>
-            <MudTh Class="num">قیمت فروش</MudTh>
+            <MudTh><MudTableSortLabel T="ItemDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ItemDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ItemDto" SortBy="@(x => x.Kind)">نوع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ItemDto" SortBy="@(x => x.CategoryTitle)">نوع کالا</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ItemDto" SortBy="@(x => x.GroupTitle)">گروه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ItemDto" SortBy="@(x => x.UnitTitle)">واحد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ItemDto" SortBy="@(x => x.TaxItemId)">شناسه مودیان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ItemDto" SortBy="@(x => x.VatExempt)">ارزش افزوده</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="ItemDto" SortBy="@(x => x.SalesPrice)">قیمت فروش</MudTableSortLabel></MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

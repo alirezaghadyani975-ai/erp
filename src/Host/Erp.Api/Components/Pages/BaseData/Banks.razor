@@ -20,13 +20,13 @@
     <MudTextField T="string" @bind-Value="_term" Immediate="true" Placeholder="جستجو" Clearable="true" Class="mb-2"
                   Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
                   Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:280px" />
-    <MudTable T="BankDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="BankDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>نام بانک</MudTh>
-            <MudTh>کد شبا</MudTh>
-            <MudTh>پیش‌شماره کارت</MudTh>
-            <MudTh>وضعیت</MudTh>
+            <MudTh><MudTableSortLabel T="BankDto" SortBy="@(x => x.Title)">نام بانک</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BankDto" SortBy="@(x => x.IbanCode)">کد شبا</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BankDto" SortBy="@(x => x.CardPrefixes)">پیش‌شماره کارت</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BankDto" SortBy="@(x => x.IsActive)">وضعیت</MudTableSortLabel></MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

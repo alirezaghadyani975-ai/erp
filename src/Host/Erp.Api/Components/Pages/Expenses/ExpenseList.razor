@@ -26,20 +26,21 @@
                       Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px" />
         <div style="width:170px"><PersianDateField Value="@_from" ValueChanged="async v => { _from = v; await LoadAsync(); }" Label="از تاریخ" /></div>
         <div style="width:170px"><PersianDateField Value="@_to" ValueChanged="async v => { _to = v; await LoadAsync(); }" Label="تا تاریخ" /></div>
+        <DateRangePicks From="@_from" To="@_to" Picked="async r => { (_from, _to) = r; await LoadAsync(); }" />
     </MudStack>
 
-    <MudTable T="ExpenseInvoiceListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="ExpenseInvoiceListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/expenses/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>شماره</MudTh>
-            <MudTh>تاریخ</MudTh>
-            <MudTh>تأمین‌کننده</MudTh>
-            <MudTh>ش. فاکتور</MudTh>
-            <MudTh>شرح</MudTh>
-            <MudTh Class="num">هزینه</MudTh>
-            <MudTh Class="num">ارزش افزوده</MudTh>
-            <MudTh Class="num">جمع</MudTh>
-            <MudTh>سند</MudTh>
+            <MudTh><MudTableSortLabel T="ExpenseInvoiceListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ExpenseInvoiceListItemDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ExpenseInvoiceListItemDto" SortBy="@(x => x.SupplierName)">تأمین‌کننده</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ExpenseInvoiceListItemDto" SortBy="@(x => x.InvoiceNo)">ش. فاکتور</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ExpenseInvoiceListItemDto" SortBy="@(x => x.Description)">شرح</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="ExpenseInvoiceListItemDto" SortBy="@(x => x.LinesTotal)">هزینه</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="ExpenseInvoiceListItemDto" SortBy="@(x => x.VatAmount)">ارزش افزوده</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="ExpenseInvoiceListItemDto" SortBy="@(x => x.Total)">جمع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ExpenseInvoiceListItemDto" SortBy="@(x => x.Voucher?.TempNo)">سند</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@Format.No(context.DocNo)</span></MudTd>

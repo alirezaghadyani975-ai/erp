@@ -18,14 +18,14 @@
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable T="EmploymentGroupDto" Items="_groups" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="EmploymentGroupDto" Items="_groups" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>کد</MudTh>
-            <MudTh>عنوان</MudTh>
-            <MudTh>قواعد جایگزین</MudTh>
-            <MudTh>نرخ بیمه (کارگر / کارفرما / بیکاری)</MudTh>
-            <MudTh Class="num">الگو</MudTh>
+            <MudTh><MudTableSortLabel T="EmploymentGroupDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="EmploymentGroupDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="EmploymentGroupDto" SortBy="@(x => x.Params.Count)">قواعد جایگزین</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="EmploymentGroupDto" SortBy="@(x => x.EmployeeRate)">نرخ بیمه (کارگر / کارفرما / بیکاری)</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="EmploymentGroupDto" SortBy="@(x => x.TemplateCount)">الگو</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.Code</span></MudTd>

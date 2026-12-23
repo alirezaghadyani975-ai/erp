@@ -6,7 +6,7 @@
 @inject IDialogService Dialogs
 @inject Erp.Api.Infrastructure.AppSession Session
 
-<div class="form-toolbar no-print">
+<div class="form-toolbar no-print" data-editing="@(Editing ? "true" : null)">
     <div class="form-toolbar-title">
         <MudText Typo="Typo.h5">@Title</MudText>
         @if (Editing && !IsNew)
@@ -37,7 +37,7 @@
             @if (OnCancel.HasDelegate)
             {
                 <MudTooltip Text="انصراف (Esc)">
-                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Close" OnClick="OnCancel" Disabled="Busy">انصراف</MudButton>
+                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Close" OnClick="CancelAsync" Disabled="Busy">انصراف</MudButton>
                 </MudTooltip>
             }
             @if (OnSave.HasDelegate)
@@ -116,7 +116,12 @@
 
     private static string VoucherUrl(long id) => $"/vouchers/{id}";
 
-    protected override void OnInitialized() => Keys.Pressed += OnKeyAsync;
+    protected override void OnInitialized()
+    {
+        Keys.Pressed += OnKeyAsync;
+        // صفحه بعد از ذخیره از نو خوانده شده و در حالت نمایش است
+        if (!Editing) Tabs.MarkClean(Context?.Key);
+    }
 
     private bool IsActiveTab => Context is null || Context.Key == Tabs.ActiveKey;
 
@@ -132,7 +137,7 @@
                 await OnEdit.InvokeAsync();
                 break;
             case "cancel" when Editing && OnCancel.HasDelegate:
-                if (await ConfirmDiscardAsync()) await OnCancel.InvokeAsync();
+                if (await ConfirmDiscardAsync()) await CancelAsync();
                 break;
             case "new" when OnNew.HasDelegate && Allowed("create"):
                 await NewAsync();
@@ -142,12 +147,28 @@
 
     private async Task NewAsync()
     {
-        if (Editing && !IsNew && !await ConfirmDiscardAsync()) return;
+        if (!await ConfirmDiscardAsync()) return;
         await OnNew.InvokeAsync();
     }
 
+    private async Task CancelAsync()
+    {
+        Tabs.MarkClean(Context?.Key);
+        await OnCancel.InvokeAsync();
+    }
+
+    private bool _wasEditing;
+
+    /// <summary>خروج از حالت ویرایش یعنی ذخیره یا انصراف؛ فرم دیگر تغییر ذخیره‌نشده ندارد.</summary>
+    protected override void OnParametersSet()
+    {
+        if (_wasEditing && !Editing) Tabs.MarkClean(Context?.Key);
+        _wasEditing = Editing;
+    }
+
+    /// <summary>فقط وقتی فرم واقعاً دست خورده باشد می‌پرسد.</summary>
     private async Task<bool> ConfirmDiscardAsync() =>
-        await Dialogs.ShowMessageBoxAsync("تغییرات ذخیره نشده", "تغییرات این فرم ذخیره نشده است. کنار گذاشته شود؟",
+        !Tabs.IsDirty(Context?.Key) || await Dialogs.ShowMessageBoxAsync("تغییرات ذخیره نشده", "تغییرات این فرم ذخیره نشده است. کنار گذاشته شود؟",
             yesText: "بله، کنار بگذار", cancelText: "ادامه ویرایش") == true;
 
     public void Dispose() => Keys.Pressed -= OnKeyAsync;

@@ -2,6 +2,7 @@
 @inject Backend Backend
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
+@inject UserPrefs Prefs
 @inject IJSRuntime JS
 @inject Erp.Api.Infrastructure.AppSession Session
 
@@ -15,7 +16,7 @@
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" OnClick="Print" Disabled="_result is null">چاپ</MudButton>
 </MudStack>
 
-<ReportFilterBar Model="_filter" Years="_years">
+<ReportFilterBar Model="_filter" Years="_years" RangePicked="RangePickedAsync">
     <MudItem xs="12" sm="6" md="4">
         <AccountPicker @bind-Value="_account" />
     </MudItem>
@@ -151,8 +152,9 @@ else
             _filter.FromDate = From ?? _filter.FromDate;
             _filter.ToDate = To ?? _filter.ToDate;
         }
-        _filter.IncludeTemporary = Temp ?? true;
-        _filter.ExcludeClosing = NoClosing ?? false;
+        // از گزارش دیگر با فیلتر خودش آمده، یا مستقیم با آخرین فیلتر کاربر
+        if (Year is null) await Prefs.LoadFilterAsync(_filter);
+        else (_filter.IncludeTemporary, _filter.ExcludeClosing) = (Temp ?? true, NoClosing ?? false);
         _filter.FromVoucherNo = VFrom;
         _filter.ToVoucherNo = VTo;
 
@@ -176,6 +178,8 @@ else
 
     private Task Reload() => RunAsync();
 
+    private Task RangePickedAsync() => _account is null && _detail is null ? Task.CompletedTask : RunAsync();
+
     private async Task ClearAnd()
     {
         _andDetails = [];
@@ -191,6 +195,7 @@ else
         if (!result.Success) { Snackbar.Add(result.Error!, Severity.Error); return; }
 
         _result = result.Value;
+        if (Year is null) await Prefs.SaveFilterAsync(_filter);
         // اگر دفتر یک معین است ستون حساب لازم نیست؛ برای کل/گروه یا دفتر تفصیلی بدون حساب نمایش داده می‌شود
         _showAccount = _account is null || _account.Level != AccountLevel.Subsidiary;
     }

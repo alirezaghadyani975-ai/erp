@@ -88,10 +88,10 @@
 @if (_ws is null && _edit is null)
 {
     <MudPaper Elevation="1">
-        <MudTable T="BankStatementListItemDto" Items="_list" Dense="true" Hover="true" Elevation="0" OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
+        <MudTable SortLabel="مرتب‌سازی" T="BankStatementListItemDto" Items="_list" Dense="true" Hover="true" Elevation="0" OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
             <HeaderContent>
-                <MudTh>حساب بانکی</MudTh><MudTh>از</MudTh><MudTh>تا</MudTh><MudTh Class="num">مانده اول</MudTh>
-                <MudTh Class="num">مانده آخر</MudTh><MudTh Class="num">ردیف</MudTh><MudTh Class="num">تطبیق‌نشده</MudTh><MudTh>وضعیت</MudTh>
+                <MudTh><MudTableSortLabel T="BankStatementListItemDto" SortBy="@(x => x.BankAccount)">حساب بانکی</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="BankStatementListItemDto" SortBy="@(x => x.FromDate)">از</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="BankStatementListItemDto" SortBy="@(x => x.ToDate)">تا</MudTableSortLabel></MudTh><MudTh Class="num"><MudTableSortLabel T="BankStatementListItemDto" SortBy="@(x => x.OpeningBalance)">مانده اول</MudTableSortLabel></MudTh>
+                <MudTh Class="num"><MudTableSortLabel T="BankStatementListItemDto" SortBy="@(x => x.ClosingBalance)">مانده آخر</MudTableSortLabel></MudTh><MudTh Class="num"><MudTableSortLabel T="BankStatementListItemDto" SortBy="@(x => x.LineCount)">ردیف</MudTableSortLabel></MudTh><MudTh Class="num"><MudTableSortLabel T="BankStatementListItemDto" SortBy="@(x => x.UnmatchedCount)">تطبیق‌نشده</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="BankStatementListItemDto" SortBy="@(x => x.Status)">وضعیت</MudTableSortLabel></MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd>@context.BankAccount</MudTd>

@@ -19,16 +19,16 @@
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable T="BomListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="BomListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/production/boms/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>کد</MudTh>
-            <MudTh>عنوان</MudTh>
-            <MudTh>محصول</MudTh>
-            <MudTh Class="num">مقدار پایه</MudTh>
-            <MudTh Class="num">ردیف مواد</MudTh>
-            <MudTh>اعتبار</MudTh>
-            <MudTh Class="num">گزارش تولید</MudTh>
+            <MudTh><MudTableSortLabel T="BomListItemDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BomListItemDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BomListItemDto" SortBy="@(x => x.Product)">محصول</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="BomListItemDto" SortBy="@(x => x.BaseQuantity)">مقدار پایه</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="BomListItemDto" SortBy="@(x => x.MaterialCount)">ردیف مواد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BomListItemDto" SortBy="@(x => x.ValidFrom)">اعتبار</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="BomListItemDto" SortBy="@(x => x.ReportCount)">گزارش تولید</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.Code</span></MudTd>

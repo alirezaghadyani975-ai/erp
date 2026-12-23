@@ -13,7 +13,7 @@
     return;
 }
 
-<FormWithList Title="اسناد تضمینی" Load="LoadSideAsync" NewUrl="/treasury/guarantees/new" CurrentUrl="@SelfUrl" Version="_listVersion" Editing="Dirty">
+<FormWithList Title="اسناد تضمینی" Load="LoadSideAsync" NewUrl="/treasury/guarantees/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="trs.guarantee" AuditEntity="Guarantee" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!LockedForEdit" CanDelete="!LockedForEdit" Busy="_saving"
              SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")" VoucherId="_dto?.Voucher?.VoucherId" LockReason="@LockText"
              OnNew="@(() => Tabs.Go("/treasury/guarantees/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
@@ -46,6 +46,8 @@
         }
     </Extra>
 </FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Restored="DraftRestoredAsync"
+           Fields="@([nameof(_direction), nameof(_kind), nameof(_date), nameof(_due), nameof(_number), nameof(_subject), nameof(_description), nameof(_personId), nameof(_personName), nameof(_bankAccountId), nameof(_bankGuaranteeId), nameof(_leafId), nameof(_amount)])" />
 
 @if (_error is not null)
 {
@@ -138,6 +140,13 @@
 </MudDialog>
 
 @code {
+    /// <summary>پیش‌نویس برگشت: فهرست‌های وابسته به مقدارها دوباره خوانده شوند.</summary>
+    private async Task DraftRestoredAsync()
+    {
+        _editing = true;
+        await LoadLeavesAsync();
+    }
+
     [Parameter] public long? Id { get; set; }
 
     private bool IsNew => Id is null;
@@ -146,7 +155,6 @@
     private bool Locked => _dto?.Voucher?.Status == 3;
     private bool LockedForEdit => Locked || _dto?.IsReturned == true;
     private bool ReadOnly => !_editing || LockedForEdit;
-    private bool Dirty => _editing && !IsNew;
     private bool Issued => _direction == GuaranteeDirection.Issued;
     private bool FromLeaf => Issued && _kind is GuaranteeKind.Cheque or GuaranteeKind.PromissoryNote;
     private bool FromBankGuarantee => Issued && _kind == GuaranteeKind.BankGuarantee;

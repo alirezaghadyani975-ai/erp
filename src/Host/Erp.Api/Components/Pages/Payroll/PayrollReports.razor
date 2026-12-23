@@ -2,6 +2,7 @@
 @using Erp.Payroll.Application.Reports
 @inject Backend Backend
 @inject ISnackbar Snackbar
+@inject UserPrefs Prefs
 
 <TabTitle Text="گزارش‌های حقوق" />
 
@@ -116,6 +117,7 @@
     {
         var today = PersianDate.ToPersian(DateOnly.FromDateTime(DateTime.Now));
         (_year, _month) = (short.Parse(today[..4]), byte.Parse(today.Substring(5, 2)));
+        await Prefs.LoadReportAsync(this, "/payroll/reports", nameof(_type), nameof(_workshopId), nameof(_finalOnly));
         if (TypeQuery is { } t && Types.Any(x => x.Key == t)) _type = t;
         _workshops = (await Backend.Run<WorkshopService, List<WorkshopDto>>(s => s.GetAllAsync(true, default))).Value ?? [];
         _employees = (await Backend.Run<PayRunService, List<EmployeeOptionDto>>(s => s.EmployeesAsync(default))).Value ?? [];
@@ -146,7 +148,9 @@
                 "cost" => s.CostByCenterAsync(f, default),
                 _ => s.ProvisionBalancesAsync(f, default)
             });
-            if (r.Success) _report = r.Value; else Snackbar.Add(r.Error!, Severity.Error);
+            if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+            _report = r.Value;
+            await Prefs.SaveReportAsync(this, "/payroll/reports", null, null, nameof(_type), nameof(_workshopId), nameof(_finalOnly));
         }
         finally { _busy = false; }
     }

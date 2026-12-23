@@ -1,0 +1,81 @@
+@* پیش‌نویس خودکار فرم: تا وقتی فرم دست‌خورده و ذخیره‌نشده است، هر چند ثانیه فیلدهای داده‌شده برای خود کاربر نگه داشته می‌شود
+   (base.UserStates). بعد از قطع برق، شبکه یا خروج خودکار، با باز شدن همان فرم پیشنهاد بازیابی می‌دهد.
+   با ذخیره، انصراف یا بستن تب پاک می‌شود (FormDrafts). *@
+@implements IDisposable
+@inject FormDrafts Drafts
+@inject TabService Tabs
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+@code {
+    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
+
+    [CascadingParameter] public TabContext? Context { get; set; }
+
+    /// <summary>خود صفحه (this).</summary>
+    [Parameter, EditorRequired] public object Owner { get; set; } = null!;
+    /// <summary>فیلدهای ورودی کاربر با nameof؛ نه فهرست‌های مرجع و وضعیت صفحه.</summary>
+    [Parameter, EditorRequired] public string[] Fields { get; set; } = [];
+    /// <summary>عنوان در فهرست پیش‌نویس‌های صفحه نخست.</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>رکورد قفل است؛ بازیابی پیشنهاد نمی‌شود.</summary>
+    [Parameter] public bool Locked { get; set; }
+    /// <summary>بعد از گذاشتن مقدارها: صفحه به حالت ویرایش برود (و وابسته‌ها را بخواند).</summary>
+    [Parameter] public EventCallback Restored { get; set; }
+
+    private readonly CancellationTokenSource _stop = new();
+    private string? _saved;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || Context is null) return;
+        await OfferAsync();
+        _ = AutoSaveAsync();
+    }
+
+    private async Task OfferAsync()
+    {
+        if (Locked) return;
+        var key = FormDrafts.KeyOf(Context!.Key);
+        if (Tabs.IsDirty(Context.Key) || await Drafts.GetAsync(key) is not { } draft) return;
+        var time = DateTime.SpecifyKind(draft.UpdatedAt, DateTimeKind.Utc).ToLocalTime();
+        var answer = await Dialogs.ShowMessageBoxAsync("فرم نیمه‌کاره",
+            $"این فرم را {PersianDate.ToPersian(DateOnly.FromDateTime(time))} ساعت {time:HH:mm} پر کرده‌اید و ذخیره نشده است. همان را ادامه می‌دهید؟",
+            yesText: "ادامه همان فرم", noText: "کنار گذاشتن", options: new DialogOptions { BackdropClick = false, CloseOnEscapeKey = false });
+        if (answer != true) { await Drafts.DeleteAsync(key); return; }
+
+        FieldSnapshot.ClearLists(Owner, Fields);
+        await Restored.InvokeAsync();
+        await Task.Delay(50); // ردیف‌های قبلی از صفحه بروند
+        FieldSnapshot.Restore(Owner, draft.Payload, Fields);
+        _saved = draft.Payload;
+        await Restored.InvokeAsync();
+        Tabs.MarkDirty(Context.Key);
+        Snackbar.Add("اطلاعات فرم برگشت؛ هنوز ذخیره نشده است.", Severity.Info);
+    }
+
+    private async Task AutoSaveAsync()
+    {
+        using var timer = new PeriodicTimer(Interval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_stop.Token)) await InvokeAsync(SaveAsync);
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!Tabs.IsDirty(Context?.Key)) return;
+        var payload = FieldSnapshot.Capture(Owner, Fields);
+        if (payload == _saved) return;
+        if (await Drafts.SaveAsync(Context!.Key, Title, payload)) _saved = payload;
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+}

@@ -1,4 +1,5 @@
 @page "/"
+@using Erp.BaseData.Application.Users
 @implements IDisposable
 @inject Backend Backend
 @inject TabService Tabs
@@ -27,6 +28,8 @@
 {
     <MudProgressLinear Indeterminate="true" />
 }
+
+<SetupGuide @ref="_guide" />
 
 @if (_data is { FiscalYearId: not null })
 {
@@ -91,6 +94,18 @@
     </section>
 
     <aside class="home-side">
+        @if (_drafts.Count > 0)
+        {
+            <div>
+                <h2 class="home-title">فرم‌های ذخیره‌نشده</h2>
+                <div class="home-list">
+                    @foreach (var d in _drafts)
+                    {
+                        <a class="warn" href="/@d.StateKey"><MudIcon Icon="@Icons.Material.Outlined.EditNote" /><span>@d.Title <span class="select-hint">@DraftTime(d.UpdatedAt)</span></span></a>
+                    }
+                </div>
+            </div>
+        }
         @if (_alerts.Count > 0 || _data is { DraftCount: > 0 } or { TemporaryCount: > 0 })
         {
             <div>
@@ -146,12 +161,29 @@
     }
 
     private List<InventoryAlertDto> _alerts = [];
+    private List<UserStateDto> _drafts = [];
+    private SetupGuide? _guide;
+
+    /// <summary>پیش‌نویس فرم‌هایی که همین حالا در تب باز هستند نشان داده نمی‌شود.</summary>
+    private async Task LoadDraftsAsync()
+    {
+        var r = await Backend.Run<UserStateService, List<UserStateDto>>(s => s.DraftsAsync(default));
+        _drafts = (r.Value ?? []).Where(d => Tabs.Tabs.All(t => t.Key.Split('?')[0] != d.StateKey)).Take(6).ToList();
+    }
+
+    private static string DraftTime(DateTime utc)
+    {
+        var t = DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime();
+        var date = PersianDate.ToPersian(DateOnly.FromDateTime(t));
+        return date == Format.Today() ? $"امروز {t:HH:mm}" : $"{date} {t:HH:mm}";
+    }
 
     private async Task LoadAsync()
     {
         // هشدارها مستقل از داشبورد مالی؛ بدون مجوز گزارش انبار فهرست خالی برمی‌گردد
         var alerts = await Backend.Run<InventoryReportService, List<InventoryAlertDto>>(s => s.AlertsAsync(default));
         if (alerts.Success) _alerts = alerts.Value!;
+        await LoadDraftsAsync();
         if (!CanSeeDashboard) return;
         var r = await Backend.Run<DashboardService, DashboardDto>(s => s.GetAsync(default));
         if (r.Success) { _data = r.Value; _error = null; } else _error = r.Error;
@@ -162,7 +194,7 @@
     {
         var active = Tabs.ActiveKey == TabService.HomeKey;
         if (active && !_wasActive)
-            _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+            _ = InvokeAsync(async () => { await LoadAsync(); if (_guide is not null) await _guide.LoadAsync(); StateHasChanged(); });
         _wasActive = active;
     }
 

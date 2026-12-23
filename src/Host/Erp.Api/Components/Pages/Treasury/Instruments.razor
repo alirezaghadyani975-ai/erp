@@ -60,10 +60,10 @@
             <MudSpacer />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => EditGuarantee(null)">ضمانت‌نامه جدید</MudButton>
         </MudStack>
-        <MudTable T="BankGuaranteeDto" Items="@(_guarantees.Where(g => _showCancelled || g.Status != BankGuaranteeStatus.Cancelled).ToList())" Dense="true" Hover="true" Elevation="0">
+        <MudTable SortLabel="مرتب‌سازی" T="BankGuaranteeDto" Items="@(_guarantees.Where(g => _showCancelled || g.Status != BankGuaranteeStatus.Cancelled).ToList())" Dense="true" Hover="true" Elevation="0">
             <HeaderContent>
-                <MudTh>شماره</MudTh><MudTh>بانک</MudTh><MudTh Class="num">مبلغ</MudTh><MudTh>صدور</MudTh><MudTh>اعتبار تا</MudTh>
-                <MudTh>موضوع</MudTh><MudTh>وضعیت</MudTh><MudTh></MudTh>
+                <MudTh><MudTableSortLabel T="BankGuaranteeDto" SortBy="@(x => x.Number)">شماره</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="BankGuaranteeDto" SortBy="@(x => x.BankTitle)">بانک</MudTableSortLabel></MudTh><MudTh Class="num"><MudTableSortLabel T="BankGuaranteeDto" SortBy="@(x => x.Amount)">مبلغ</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="BankGuaranteeDto" SortBy="@(x => x.IssueDate)">صدور</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="BankGuaranteeDto" SortBy="@(x => x.ExpiryDate)">اعتبار تا</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="BankGuaranteeDto" SortBy="@(x => x.Subject)">موضوع</MudTableSortLabel></MudTh><MudTh><MudTableSortLabel T="BankGuaranteeDto" SortBy="@(x => x.Status)">وضعیت</MudTableSortLabel></MudTh><MudTh></MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd><span class="code">@context.Number</span></MudTd>

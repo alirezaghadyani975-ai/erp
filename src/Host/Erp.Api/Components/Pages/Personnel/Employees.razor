@@ -39,18 +39,18 @@
         </MudSelect>
     </MudStack>
 
-    <MudTable T="EmployeeListItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="EmployeeListItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => EditAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>شماره پرسنلی</MudTh>
-            <MudTh>نام</MudTh>
-            <MudTh>کد ملی</MudTh>
-            <MudTh>کارگاه</MudTh>
-            <MudTh>شغل</MudTh>
-            <MudTh>قرارداد</MudTh>
-            <MudTh>مرکز هزینه</MudTh>
-            <MudTh>استخدام</MudTh>
-            <MudTh>وضعیت</MudTh>
+            <MudTh><MudTableSortLabel T="EmployeeListItemDto" SortBy="@(x => x.PersonnelNo)">شماره پرسنلی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="EmployeeListItemDto" SortBy="@(x => x.Name)">نام</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="EmployeeListItemDto" SortBy="@(x => x.NationalId)">کد ملی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="EmployeeListItemDto" SortBy="@(x => x.Workshop)">کارگاه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="EmployeeListItemDto" SortBy="@(x => x.Job)">شغل</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="EmployeeListItemDto" SortBy="@(x => x.ContractType)">قرارداد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="EmployeeListItemDto" SortBy="@(x => x.CostCenter)">مرکز هزینه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="EmployeeListItemDto" SortBy="@(x => x.HireDate)">استخدام</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="EmployeeListItemDto" SortBy="@(x => x.Status)">وضعیت</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.PersonnelNo</span></MudTd>

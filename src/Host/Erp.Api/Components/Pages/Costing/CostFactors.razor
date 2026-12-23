@@ -25,13 +25,13 @@
         <MudCheckBox T="bool" @bind-Value="_showInactive" Label="غیرفعال‌ها هم" Dense="true" />
     </MudStack>
 
-    <MudTable T="CostFactorDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="CostFactorDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>کد تفصیلی</MudTh>
-            <MudTh>عامل هزینه</MudTh>
-            <MudTh>گروه هزینه</MudTh>
-            <MudTh>رفتار</MudTh>
+            <MudTh><MudTableSortLabel T="CostFactorDto" SortBy="@(x => x.Code)">کد تفصیلی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CostFactorDto" SortBy="@(x => x.Title)">عامل هزینه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CostFactorDto" SortBy="@(x => x.Nature)">گروه هزینه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CostFactorDto" SortBy="@(x => x.Behavior)">رفتار</MudTableSortLabel></MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

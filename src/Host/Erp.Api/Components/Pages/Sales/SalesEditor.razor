@@ -13,7 +13,7 @@
     return;
 }
 
-<FormWithList Title="فاکتور فروش" Load="LoadSideAsync" NewUrl="/sales/new" CurrentUrl="@SelfUrl" Version="_listVersion" Editing="Dirty">
+<FormWithList Title="فاکتور فروش" Load="LoadSideAsync" NewUrl="/sales/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="sls.invoice" AuditEntity="SalesInvoice" AuditId="Id" IsNew="IsNew" Editing="_editing"
              CanEdit="LockReason is null" CanDelete="LockReason is null" Busy="_saving"
              SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")" LockReason="@LockReason"
@@ -42,6 +42,8 @@
         }
     </Extra>
 </FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Locked="@(LockReason is not null)" Restored="() => _editing = true"
+           Fields="@([nameof(_customerId), nameof(_customerName), nameof(_date), nameof(_description), nameof(_type), nameof(_settlement), nameof(_cash), nameof(_project), nameof(_lines)])" />
 
 @if (_error is not null)
 {
@@ -120,7 +122,6 @@
         : _taxStatus != TaxStatus.NotSent ? "این فاکتور به سامانه مودیان ارسال شده است؛ تغییر فقط با صورتحساب اصلاحی یا ابطال."
         : _returnCount > 0 ? "این فاکتور برگشت دارد؛ برای اصلاح یا حذف، اول برگشت‌ها را حذف کنید." : null;
     private bool ReadOnly => !_editing || LockReason is not null;
-    private bool Dirty => _editing && !IsNew;
     private decimal Gross => _lines.Sum(l => l.Gross);
     private decimal Net => _lines.Sum(l => l.Net);
     private decimal Vat => _lines.Sum(l => l.Vat);

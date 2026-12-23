@@ -2,6 +2,8 @@
 @implements IDisposable
 @inject TabService Tabs
 @inject NavigationManager Nav
+@inject IDialogService Dialogs
+@inject IJSRuntime JS
 @inject Erp.Api.Infrastructure.AppSession Session
 
 <LayoutView Layout="DefaultLayout">
@@ -14,14 +16,15 @@
             var active = key == Tabs.ActiveKey;
             var home = key == TabService.HomeKey;
             <div class="tab-item @(active ? "active" : "") @(home ? "tab-home" : "")" title="@tab.Title"
-                 @onmouseup="e => { if (e.Button == 1) Tabs.Close(key); }">
+                 @onmouseup="e => e.Button == 1 ? CloseAsync(key) : Task.CompletedTask">
                 <button type="button" class="tab-title" role="tab" aria-selected="@(active ? "true" : "false")" @onclick="() => Tabs.Activate(key)">
                     @if (home) { <MudIcon Icon="@Icons.Material.Outlined.Home" Size="Size.Small" /> }
                     <span>@tab.Title</span>
+                    @if (Tabs.IsDirty(key)) { <span class="tab-dirty" role="img" aria-label="ذخیره‌نشده" title="تغییرات ذخیره‌نشده"></span> }
                 </button>
                 @if (!home)
                 {
-                    <button type="button" class="tab-close" @onclick="() => Tabs.Close(key)" aria-label="@($"بستن {tab.Title}")">
+                    <button type="button" class="tab-close" @onclick="() => CloseAsync(key)" aria-label="@($"بستن {tab.Title}")">
                         <MudIcon Icon="@Icons.Material.Filled.Close" />
                     </button>
                 }
@@ -29,7 +32,7 @@
         }
         @if (Tabs.Tabs.Count > 2)
         {
-            <button type="button" class="tab-close-others" title="بستن بقیه تب‌ها" @onclick="() => Tabs.CloseOthers(Tabs.ActiveKey!)">بستن بقیه</button>
+            <button type="button" class="tab-close-others" title="بستن بقیه تب‌ها" @onclick="CloseOthersAsync">بستن بقیه</button>
         }
     </div>
 
@@ -40,7 +43,7 @@
 
     @foreach (var tab in Tabs.Tabs)
     {
-        <div @key="@($"{tab.Key}#{tab.Version}")" class="tab-page" style="@(tab.Key == Tabs.ActiveKey ? null : "display:none")">
+        <div @key="@($"{tab.Key}#{tab.Version}")" class="tab-page" data-tab="@tab.Key" style="@(tab.Key == Tabs.ActiveKey ? null : "display:none")">
             <CascadingValue Value="new TabContext(tab.Key)" IsFixed="true">
                 <DynamicComponent Type="tab.PageType" Parameters="tab.Parameters" />
             </CascadingValue>
@@ -53,11 +56,13 @@
     [Parameter, EditorRequired] public Microsoft.AspNetCore.Components.RouteData RouteData { get; set; } = null!;
     [Parameter] public Type DefaultLayout { get; set; } = null!;
 
-    private bool _ready;
+    private bool _ready, _attached;
+    private DotNetObjectReference<TabbedRouteView>? _ref;
 
     protected override async Task OnInitializedAsync()
     {
         Tabs.Changed += OnChanged;
+        Tabs.DirtyChanged += OnDirtyChanged;
         // نشست (مجوزها) پیش از ساختن صفحه‌ها بارگذاری می‌شود تا صفحه‌ها بتوانند منو و دکمه‌ها را با مجوز نشان دهند
         try { await Session.EnsureAsync(); }
         catch (Erp.Api.Infrastructure.SessionExpiredException) { }
@@ -81,5 +86,44 @@
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
 
-    public void Dispose() => Tabs.Changed -= OnChanged;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_ready || _attached) return;
+        _attached = true;
+        _ref = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("erpDirty.attach", _ref);
+    }
+
+    /// <summary>کاربر در فرمی که در حالت ویرایش است چیزی را عوض کرد (اسکریپت App.razor، یک بار برای هر تب).</summary>
+    [JSInvokable]
+    public void OnTouched(string key) => Tabs.MarkDirty(key);
+
+    private void OnDirtyChanged(string key, bool dirty) => _ = InvokeAsync(async () =>
+    {
+        try { await JS.InvokeVoidAsync("erpDirty.set", key, dirty); }
+        catch (JSDisconnectedException) { }
+    });
+
+    private async Task CloseAsync(string key)
+    {
+        if (Tabs.IsDirty(key) && !await ConfirmAsync($"«{Tabs.Tabs.First(t => t.Key == key).Title}» تغییرات ذخیره‌نشده دارد. بسته شود؟")) return;
+        Tabs.Close(key);
+    }
+
+    private async Task CloseOthersAsync()
+    {
+        var dirty = Tabs.Tabs.Where(t => t.Key != Tabs.ActiveKey && Tabs.IsDirty(t.Key)).Select(t => t.Title).ToList();
+        if (dirty.Count > 0 && !await ConfirmAsync($"این تب‌ها تغییرات ذخیره‌نشده دارند: {string.Join("، ", dirty)}. بسته شوند؟")) return;
+        Tabs.CloseOthers(Tabs.ActiveKey!);
+    }
+
+    private async Task<bool> ConfirmAsync(string text) =>
+        await Dialogs.ShowMessageBoxAsync("تغییرات ذخیره نشده", text, yesText: "بله، کنار بگذار", cancelText: "ادامه ویرایش") == true;
+
+    public void Dispose()
+    {
+        Tabs.Changed -= OnChanged;
+        Tabs.DirtyChanged -= OnDirtyChanged;
+        _ref?.Dispose();
+    }
 }

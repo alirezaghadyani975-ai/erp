@@ -199,20 +199,20 @@ else
                            OnClick="@(() => Nav.NavigateTo($"/payroll/runs/{Id}/payslips"))">چاپ فیش‌ها</MudButton>
                 <ExcelButton Build="BuildExcel" />
             </MudStack>
-            <MudTable T="RunSummaryRowDto" Items="_summary" Dense="true" Hover="true" Elevation="0" OnRowClick="@(a => OpenSlipAsync(a.Item!))"
+            <MudTable SortLabel="مرتب‌سازی" T="RunSummaryRowDto" Items="_summary" Dense="true" Hover="true" Elevation="0" OnRowClick="@(a => OpenSlipAsync(a.Item!))"
                       RowStyle="cursor:pointer" HorizontalScrollbar="true">
                 <HeaderContent>
-                    <MudTh>پرسنلی</MudTh>
-                    <MudTh>نام</MudTh>
-                    <MudTh Class="num">کارکرد</MudTh>
-                    <MudTh Class="num">جمع مزایا</MudTh>
-                    <MudTh Class="num">مشمول بیمه</MudTh>
-                    <MudTh Class="num">بیمه سهم کارگر</MudTh>
-                    <MudTh Class="num">مالیات</MudTh>
-                    <MudTh Class="num">سایر کسور</MudTh>
-                    <MudTh Class="num">خالص پرداختی</MudTh>
-                    <MudTh Class="num">سهم کارفرما</MudTh>
-                    <MudTh Class="num">ذخیره‌ها</MudTh>
+                    <MudTh><MudTableSortLabel T="RunSummaryRowDto" SortBy="@(x => x.PersonnelNo)">پرسنلی</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="RunSummaryRowDto" SortBy="@(x => x.Name)">نام</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="RunSummaryRowDto" SortBy="@(x => x.WorkDays)">کارکرد</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="RunSummaryRowDto" SortBy="@(x => x.Earnings)">جمع مزایا</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="RunSummaryRowDto" SortBy="@(x => x.InsuranceSubject)">مشمول بیمه</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="RunSummaryRowDto" SortBy="@(x => x.InsuranceWorker)">بیمه سهم کارگر</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="RunSummaryRowDto" SortBy="@(x => x.Tax)">مالیات</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="RunSummaryRowDto" SortBy="@(x => x.OtherDeductions)">سایر کسور</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="RunSummaryRowDto" SortBy="@(x => x.Net)">خالص پرداختی</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="RunSummaryRowDto" SortBy="@(x => x.EmployerShare)">سهم کارفرما</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="RunSummaryRowDto" SortBy="@(x => x.Provisions)">ذخیره‌ها</MudTableSortLabel></MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd><span class="code">@context.PersonnelNo</span></MudTd>
@@ -256,14 +256,14 @@ else
                     </IfAllowed>
                 }
             </MudStack>
-            <MudTable T="SalaryPaymentListItemDto" Items="_payments" Dense="true" Elevation="0">
+            <MudTable SortLabel="مرتب‌سازی" T="SalaryPaymentListItemDto" Items="_payments" Dense="true" Elevation="0">
                 <HeaderContent>
-                    <MudTh>شماره</MudTh>
-                    <MudTh>تاریخ</MudTh>
-                    <MudTh>حساب بانکی</MudTh>
-                    <MudTh Class="num">نفر</MudTh>
-                    <MudTh Class="num">مبلغ</MudTh>
-                    <MudTh>سند</MudTh>
+                    <MudTh><MudTableSortLabel T="SalaryPaymentListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="SalaryPaymentListItemDto" SortBy="@(x => x.PayDate)">تاریخ</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="SalaryPaymentListItemDto" SortBy="@(x => x.BankAccount)">حساب بانکی</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="SalaryPaymentListItemDto" SortBy="@(x => x.Count)">نفر</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="SalaryPaymentListItemDto" SortBy="@(x => x.Total)">مبلغ</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="SalaryPaymentListItemDto" SortBy="@(x => x.VoucherId)">سند</MudTableSortLabel></MudTh>
                     <MudTh></MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -494,12 +494,19 @@ else
             Inputs = new Dictionary<int, decimal>(x.Inputs), Centers = x.Centers
         }).ToList();
         _dirty.Clear();
+        Tabs.MarkClean(Tab?.Key);
         _summary = (await Backend.Run<PayRunService, List<RunSummaryRowDto>>(s => s.SummaryAsync(Id, default))).Value ?? [];
         _voucher = _run.Status == PayRunStatus.Final ? (await Backend.Run<PayRunService, RunVoucherDto?>(s => s.VoucherAsync(Id, default))).Value : null;
         _payments = (await Backend.Run<SalaryPaymentService, List<SalaryPaymentListItemDto>>(s => s.ListAsync(Id, default))).Value ?? [];
     }
 
-    private void Dirty(EditRow row) => _dirty.Add(row.Id);
+    [CascadingParameter] public TabContext? Tab { get; set; }
+
+    private void Dirty(EditRow row)
+    {
+        _dirty.Add(row.Id);
+        Tabs.MarkDirty(Tab?.Key);
+    }
 
     private List<SaveAttendanceRequest> DirtyRequests() => _edit.Where(r => _dirty.Contains(r.Id)).Select(r => new SaveAttendanceRequest(
         r.Id, r.WorkDays, (int)r.InsuranceDays, r.OtHours, r.NightHours, r.HolidayHours, r.AbsentDays,

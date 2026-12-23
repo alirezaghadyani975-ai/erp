@@ -13,7 +13,7 @@
     return;
 }
 
-<FormWithList Title="صورت‌هزینه تنخواه" Load="LoadSideAsync" NewUrl="/treasury/imprest/new" CurrentUrl="@SelfUrl" Version="_listVersion" Editing="Dirty">
+<FormWithList Title="صورت‌هزینه تنخواه" Load="LoadSideAsync" NewUrl="/treasury/imprest/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="trs.imprest" AuditEntity="ImprestSettlement" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!Locked" CanDelete="!Locked" Busy="_saving"
              SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")"
              LockReason="@(Locked ? "سند حسابداری این فرم دائم شده است؛ فرم فقط قابل مشاهده است." : null)"
@@ -25,6 +25,8 @@
         }
     </Chips>
 </FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
+           Fields="@([nameof(_fundId), nameof(_date), nameof(_description), nameof(_lines)])" />
 
 @if (_error is not null)
 {
@@ -186,7 +188,6 @@
     private string Heading => IsNew ? "صورت‌هزینه تنخواه جدید" : $"صورت‌هزینه تنخواه {Format.No(_docNo)}";
     private bool Locked => _voucher?.Status == 3;
     private bool ReadOnly => !_editing || Locked;
-    private bool Dirty => _editing && !IsNew;
     private decimal Expenses => _lines.Where(l => l.Kind == ImprestLineKind.Expense).Sum(l => l.Amount);
     private decimal Payments => _lines.Where(l => l.Kind == ImprestLineKind.Payment).Sum(l => l.Amount);
     private decimal Vat => _lines.Where(l => l.Kind == ImprestLineKind.Expense).Sum(l => l.Vat);

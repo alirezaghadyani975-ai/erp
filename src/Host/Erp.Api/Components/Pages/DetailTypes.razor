@@ -131,17 +131,17 @@
     }
 
     <MudItem xs="12">
-        <MudTable T="DetailTypeDto" Items="_types" Dense="true" Hover="true" Elevation="1" Loading="_loading"
+        <MudTable SortLabel="مرتب‌سازی" T="DetailTypeDto" Items="_types" Dense="true" Hover="true" Elevation="1" Loading="_loading"
                   OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer"
                   RowClassFunc="@((t, _) => t.Id == _edit?.Id ? "selected-row" : t.IsActive ? "" : "tree-inactive")">
             <HeaderContent>
-                <MudTh>عنوان</MudTh>
-                <MudTh>مالک</MudTh>
-                <MudTh>نوع شخص</MudTh>
-                <MudTh>طول کد</MudTh>
-                <MudTh>بازه کد</MudTh>
-                <MudTh>استفاده</MudTh>
-                <MudTh>کد بعدی</MudTh>
+                <MudTh><MudTableSortLabel T="DetailTypeDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="DetailTypeDto" SortBy="@(x => x.OwnerModule)">مالک</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="DetailTypeDto" SortBy="@(x => x.PersonKind)">نوع شخص</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="DetailTypeDto" SortBy="@(x => x.CodeLength)">طول کد</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="DetailTypeDto" SortBy="@(x => x.CodeFrom)">بازه کد</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="DetailTypeDto" SortBy="@(x => x.UsedCount)">استفاده</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="DetailTypeDto" SortBy="@(x => x.NextCode)">کد بعدی</MudTableSortLabel></MudTh>
                 <MudTh></MudTh>
             </HeaderContent>
             <RowTemplate>

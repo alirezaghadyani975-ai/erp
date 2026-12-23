@@ -75,6 +75,8 @@ builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<UiLookups>();
 builder.Services.AddScoped<Erp.Api.Components.Shared.Tabs.TabService>();
 builder.Services.AddScoped<Erp.Api.Components.Shared.Forms.UiPrefs>();
+builder.Services.AddScoped<UserPrefs>();
+builder.Services.AddScoped<Erp.Api.Components.Shared.Forms.FormDrafts>();
 builder.Services.AddScoped<Erp.Api.Components.Shared.Forms.Shortcuts>();
 builder.Services.AddScoped<Erp.Api.Components.Shared.Inputs.VatRateCache>();
 

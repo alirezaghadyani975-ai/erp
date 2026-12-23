@@ -13,7 +13,7 @@
     return;
 }
 
-<FormWithList Title="انتقال وجه" Load="LoadSideAsync" NewUrl="/treasury/transfers/new" CurrentUrl="@SelfUrl" Version="_listVersion" Editing="Dirty">
+<FormWithList Title="انتقال وجه" Load="LoadSideAsync" NewUrl="/treasury/transfers/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="trs.transfer" AuditEntity="Transfer" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!Locked" CanDelete="!Locked" Busy="_saving"
              SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")"
              LockReason="@(Locked ? "سند حسابداری این فرم دائم شده است؛ فرم فقط قابل مشاهده است." : null)"
@@ -25,6 +25,8 @@
         }
     </Chips>
 </FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
+           Fields="@([nameof(_date), nameof(_from), nameof(_to), nameof(_refNo), nameof(_description), nameof(_amount), nameof(_fee), nameof(_feeFactor), nameof(_feeCenterId)])" />
 
 @if (_error is not null)
 {
@@ -100,7 +102,6 @@
     private string Heading => IsNew ? "انتقال وجه جدید" : $"انتقال وجه {Format.No(_docNo)}";
     private bool Locked => _voucher?.Status == 3;
     private bool ReadOnly => !_editing || Locked;
-    private bool Dirty => _editing && !IsNew;
 
     private List<FundOption> _funds = [];
     private List<CostFactorDto> _factors = [];

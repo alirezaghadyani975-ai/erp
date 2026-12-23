@@ -15,12 +15,12 @@
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable T="JobDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="JobDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>عنوان شغل</MudTh>
-            <MudTh>کد شغل بیمه</MudTh>
-            <MudTh Class="num">کارمندان</MudTh>
+            <MudTh><MudTableSortLabel T="JobDto" SortBy="@(x => x.Title)">عنوان شغل</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="JobDto" SortBy="@(x => x.InsuranceJobCode)">کد شغل بیمه</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="JobDto" SortBy="@(x => x.EmployeeCount)">کارمندان</MudTableSortLabel></MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

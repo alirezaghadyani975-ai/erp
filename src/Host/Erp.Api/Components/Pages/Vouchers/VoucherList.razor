@@ -46,17 +46,17 @@
 }
 else
 {
-    <MudTable T="VoucherSummaryDto" Items="_rows" Hover="true" Dense="true" Loading="_loading" Elevation="1"
+    <MudTable SortLabel="مرتب‌سازی" T="VoucherSummaryDto" Items="_rows" Hover="true" Dense="true" Loading="_loading" Elevation="1"
               OnRowClick="RowClicked" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>ش. موقت</MudTh>
-            <MudTh>ش. قطعی</MudTh>
-            <MudTh>تاریخ</MudTh>
-            <MudTh>شرح</MudTh>
-            <MudTh>نوع</MudTh>
-            <MudTh>منبع</MudTh>
-            <MudTh>وضعیت</MudTh>
-            <MudTh Class="num">مبلغ</MudTh>
+            <MudTh><MudTableSortLabel T="VoucherSummaryDto" SortBy="@(x => x.TempNo)">ش. موقت</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="VoucherSummaryDto" SortBy="@(x => x.VoucherNo)">ش. قطعی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="VoucherSummaryDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="VoucherSummaryDto" SortBy="@(x => x.Description)">شرح</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="VoucherSummaryDto" SortBy="@(x => x.Type)">نوع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="VoucherSummaryDto" SortBy="@(x => x.SourceDocType)">منبع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="VoucherSummaryDto" SortBy="@(x => x.Status)">وضعیت</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="VoucherSummaryDto" SortBy="@(x => x.TotalDebit)">مبلغ</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.TempNo</span></MudTd>

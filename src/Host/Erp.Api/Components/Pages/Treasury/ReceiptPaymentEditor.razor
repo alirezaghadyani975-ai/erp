@@ -13,7 +13,7 @@
     return;
 }
 
-<FormWithList Title="@Noun" Load="LoadSideAsync" NewUrl="@($"{BaseUrl}/new")" CurrentUrl="@SelfUrl" Version="_listVersion" Editing="Dirty">
+<FormWithList Title="@Noun" Load="LoadSideAsync" NewUrl="@($"{BaseUrl}/new")" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="@(IsPayment ? "trs.payment" : "trs.receipt")" AuditEntity="@(IsPayment ? "Payment" : "Receipt")" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!Locked" CanDelete="!Locked" Busy="_saving"
              SaveText="@(_opening ? "ذخیره" : IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")"
              LockReason="@(Locked ? _lockReason ?? "سند حسابداری این فرم دائم شده است؛ فرم فقط قابل مشاهده است." : null)"
@@ -29,6 +29,8 @@
         }
     </Chips>
 </FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Restored="DraftRestoredAsync"
+           Fields="@([nameof(_personId), nameof(_personName), nameof(_typeId), nameof(_date), nameof(_description), nameof(_opening), nameof(_lines)])" />
 
 @if (_editing && (_boxes.All(b => !b.IsActive) || _banks.All(b => !b.IsActive) || _types.All(t => !t.IsActive)))
 {
@@ -229,6 +231,13 @@
 </FormWithList>
 
 @code {
+    /// <summary>پیش‌نویس برگشت: فهرست‌های وابسته به مقدارها دوباره خوانده شوند.</summary>
+    private async Task DraftRestoredAsync()
+    {
+        _editing = true;
+        foreach (var bank in _lines.Where(l => l.BankAccountId is not null).Select(l => l.BankAccountId!.Value).Distinct().ToList()) await EnsureLeavesAsync(bank);
+    }
+
     [Parameter] public bool IsPayment { get; set; }
     [Parameter] public long? Id { get; set; }
 
@@ -265,7 +274,6 @@
     private string Heading => IsNew ? $"{Noun} جدید" : $"{Noun} {Format.No(_docNo)}";
     private bool Locked => _lockReason is not null || _voucher?.Status == 3;
     private bool ReadOnly => !_editing || Locked;
-    private bool Dirty => _editing && !IsNew;
     private Instrument[] Instruments => IsPayment
         ? [Instrument.Cash, Instrument.Bank, Instrument.Cheque, Instrument.SpendCheque]
         : [Instrument.Cash, Instrument.Bank, Instrument.Cheque];

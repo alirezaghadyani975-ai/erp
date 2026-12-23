@@ -21,14 +21,14 @@
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable T="CalcTemplateListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="CalcTemplateListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/payroll/templates/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>کد</MudTh>
-            <MudTh>عنوان</MudTh>
-            <MudTh>گروه استخدامی</MudTh>
-            <MudTh Class="num">اقلام</MudTh>
-            <MudTh Class="num">کارکنان</MudTh>
+            <MudTh><MudTableSortLabel T="CalcTemplateListItemDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CalcTemplateListItemDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CalcTemplateListItemDto" SortBy="@(x => x.Group)">گروه استخدامی</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="CalcTemplateListItemDto" SortBy="@(x => x.ItemCount)">اقلام</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="CalcTemplateListItemDto" SortBy="@(x => x.EmployeeCount)">کارکنان</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.Code</span></MudTd>

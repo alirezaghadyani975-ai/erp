@@ -18,18 +18,18 @@
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable T="PayRunListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="PayRunListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/payroll/runs/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>ماه</MudTh>
-            <MudTh>کارگاه</MudTh>
-            <MudTh>وضعیت</MudTh>
-            <MudTh Class="num">کارکنان</MudTh>
-            <MudTh Class="num">جمع مزایا</MudTh>
-            <MudTh Class="num">جمع کسور</MudTh>
-            <MudTh Class="num">خالص پرداختی</MudTh>
-            <MudTh Class="num">سهم کارفرما</MudTh>
-            <MudTh>آخرین محاسبه</MudTh>
+            <MudTh><MudTableSortLabel T="PayRunListItemDto" SortBy="@(x => x.Title)">ماه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PayRunListItemDto" SortBy="@(x => x.Workshop)">کارگاه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PayRunListItemDto" SortBy="@(x => x.Status)">وضعیت</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="PayRunListItemDto" SortBy="@(x => x.EmployeeCount)">کارکنان</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="PayRunListItemDto" SortBy="@(x => x.Earnings)">جمع مزایا</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="PayRunListItemDto" SortBy="@(x => x.Deductions)">جمع کسور</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="PayRunListItemDto" SortBy="@(x => x.Net)">خالص پرداختی</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="PayRunListItemDto" SortBy="@(x => x.EmployerShare)">سهم کارفرما</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PayRunListItemDto" SortBy="@(x => x.CalculatedAt)">آخرین محاسبه</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.Title</span></MudTd>

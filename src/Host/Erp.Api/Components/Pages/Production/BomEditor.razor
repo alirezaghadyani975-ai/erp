@@ -22,6 +22,8 @@
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Timer" OnClick="OpenTimes">زمان استاندارد (@_ops.Count)</MudButton>
     </Extra>
 </FormToolbar>
+<FormDraft Owner="this" Title="@(Id is null ? "فرمول ساخت جدید" : $"فرمول ساخت {_code}")" Restored="() => _editing = true"
+           Fields="@([nameof(_code), nameof(_title), nameof(_productId), nameof(_baseQty), nameof(_outWh), nameof(_inWh), nameof(_from), nameof(_to), nameof(_default), nameof(_active), nameof(_notes), nameof(_materials), nameof(_scraps), nameof(_ops)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm Spacing="0" ReadOnly="!_editing">

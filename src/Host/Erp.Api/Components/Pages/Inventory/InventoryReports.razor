@@ -1,6 +1,7 @@
 @page "/inventory/reports"
 @inject Backend Backend
 @inject ISnackbar Snackbar
+@inject UserPrefs Prefs
 
 <TabTitle Text="گزارش‌های انبار" />
 
@@ -30,6 +31,7 @@
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RunAsync" Disabled="_busy">نمایش</MudButton>
             </MudItem>
         </MudGrid>
+        <DateRangePicks From="@_from" To="@_to" Picked="async r => { (_from, _to) = r; await RunAsync(); }" />
         <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">@InventoryReportService.Types.First(t => t.Key == _type).Help</MudText>
     </MudPaper>
 </div>
@@ -49,9 +51,10 @@
 
     protected override async Task OnInitializedAsync()
     {
-        if (InventoryReportService.Types.Any(t => t.Key == Type)) _type = Type!;
         var today = Format.Today();
         (_from, _to) = _type == "uninvoiced" ? (null, today) : (today[..8] + "01", today);
+        if (await Prefs.LoadReportAsync(this, "/inventory/reports", nameof(_type), nameof(_warehouseId)) is { } range) (_from, _to) = range;
+        if (InventoryReportService.Types.Any(t => t.Key == Type)) _type = Type!; // گزارشی که از منو خواسته شده
         _warehouses = (await Backend.Run<WarehouseService, List<WarehouseDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
         await RunAsync();
     }
@@ -67,7 +70,12 @@
         _busy = true;
         var (type, filter) = (_type, new InventoryReportFilter(_type == "ledger" ? null : _from, _to, _warehouseId));
         var r = await Backend.Run<InventoryReportService, ReportTable>(s => s.RunAsync(type, filter, default));
-        if (r.Success) _report = r.Value; else Snackbar.Add(r.Error!, Severity.Error);
+        if (r.Success)
+        {
+            _report = r.Value;
+            await Prefs.SaveReportAsync(this, "/inventory/reports", _from, _to, nameof(_type), nameof(_warehouseId));
+        }
+        else Snackbar.Add(r.Error!, Severity.Error);
         _busy = false;
     }
 }

@@ -13,7 +13,7 @@
     return;
 }
 
-<FormWithList Title="برگشت از فروش" Load="LoadSideAsync" NewUrl="/sales/returns/new" CurrentUrl="@SelfUrl" Version="_listVersion" Editing="Dirty">
+<FormWithList Title="برگشت از فروش" Load="LoadSideAsync" NewUrl="/sales/returns/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="sls.return" AuditEntity="SalesReturn" AuditId="Id" IsNew="IsNew" Editing="_editing"
              CanEdit="!Locked" CanDelete="!Locked" Busy="_saving"
              SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")"
@@ -31,6 +31,8 @@
         }
     </Chips>
 </FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
+           Fields="@([nameof(_invoice), nameof(_date), nameof(_description), nameof(_lines)])" />
 
 @if (_error is not null)
 {
@@ -152,7 +154,6 @@ else if (_invoice is not null)
     private string Heading => IsNew ? "برگشت از فروش جدید" : $"برگشت از فروش {Format.No(_docNo)}";
     private bool Locked => _voucher?.Status == 3;
     private bool ReadOnly => !_editing || Locked;
-    private bool Dirty => _editing && !IsNew;
     private decimal Amount => _lines.Sum(l => Share(l.Line.Amount, l));
     private decimal Vat => _lines.Sum(l => Share(l.Line.VatAmount, l));
     private (string, decimal)[] Totals => [("مبلغ پس از تخفیف", Amount), ("ارزش افزوده", Vat)];

@@ -14,7 +14,7 @@
     return;
 }
 
-<FormWithList Title="مراکز هزینه" Load="LoadSideAsync" NewUrl="/costing/centers/new" CurrentUrl="@SelfUrl" Version="_listVersion" Editing="Dirty">
+<FormWithList Title="مراکز هزینه" Load="LoadSideAsync" NewUrl="/costing/centers/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@(IsNew ? "مرکز هزینه جدید" : _model.Title)" Permission="cost.center" AuditEntity="CostCenter" AuditId="Id" IsNew="IsNew" Editing="_editing" Busy="_saving"
              OnNew="@(() => Tabs.Go("/costing/centers/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="OnParametersSetAsync" OnDelete="DeleteAsync">
     <Chips>
@@ -25,6 +25,8 @@
         <MudSwitch T="bool" @bind-Value="_model.IsActive" Color="Color.Success" Disabled="!_editing" Label="@(_model.IsActive ? "فعال" : "غیرفعال")" />
     </Chips>
 </FormToolbar>
+<FormDraft Owner="this" Title="@(IsNew ? "مرکز هزینه جدید" : _model.Title)" Restored="() => _editing = true"
+           Fields="@([nameof(_model), nameof(_manager)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm Spacing="0" ReadOnly="!_editing">
@@ -183,7 +185,6 @@
     private bool _loading = true;
     private bool _saving;
     private bool _editing;
-    private bool Dirty => _editing && !IsNew;
 
     private CostFunction? Function => _types.FirstOrDefault(t => t.Id == _model.CenterTypeId)?.Function;
 

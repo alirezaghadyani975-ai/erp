@@ -17,7 +17,7 @@
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" OnClick="Print" Disabled="_journal is null && _ledger is null">چاپ</MudButton>
 </MudStack>
 
-<ReportFilterBar Model="_filter" Years="_years">
+<ReportFilterBar Model="_filter" Years="_years" RangePicked="RunAsync">
     @if (_general)
     {
         <MudItem xs="6" sm="3" md="1">

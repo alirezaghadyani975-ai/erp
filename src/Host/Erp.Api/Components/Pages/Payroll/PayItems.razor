@@ -28,17 +28,17 @@
         <MudCheckBox T="bool" @bind-Value="_showInactive" Label="غیرفعال‌ها هم" Dense="true" />
     </MudStack>
 
-    <MudTable T="PayItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="PayItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>کد</MudTh>
-            <MudTh>عنوان</MudTh>
-            <MudTh>نوع</MudTh>
-            <MudTh>منبع</MudTh>
-            <MudTh>فرمول</MudTh>
-            <MudTh>بیمه</MudTh>
-            <MudTh>مالیات</MudTh>
-            <MudTh>عامل هزینه / حساب</MudTh>
+            <MudTh><MudTableSortLabel T="PayItemDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PayItemDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PayItemDto" SortBy="@(x => x.Kind)">نوع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PayItemDto" SortBy="@(x => x.Source)">منبع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PayItemDto" SortBy="@(x => x.Formula)">فرمول</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PayItemDto" SortBy="@(x => x.InsuranceSubject)">بیمه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PayItemDto" SortBy="@(x => x.TaxSubject)">مالیات</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PayItemDto" SortBy="@(x => x.CostFactor)">عامل هزینه / حساب</MudTableSortLabel></MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

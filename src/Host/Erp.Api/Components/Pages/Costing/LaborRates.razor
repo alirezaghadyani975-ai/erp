@@ -78,18 +78,18 @@
                 </MudRadioGroup>
             </MudStack>
 
-            <MudTable T="LaborRateRowDto" Items="_sheet.Rows" Dense="true" Hover="true" Elevation="0" FixedHeader="true">
+            <MudTable SortLabel="مرتب‌سازی" T="LaborRateRowDto" Items="_sheet.Rows" Dense="true" Hover="true" Elevation="0" FixedHeader="true">
                 <HeaderContent>
-                    <MudTh>پرسنلی</MudTh>
-                    <MudTh>نام</MudTh>
-                    <MudTh Class="num">سهم تولیدی</MudTh>
-                    <MudTh Class="num">هزینه حقوق</MudTh>
-                    <MudTh Class="num">ساعت حقوقی</MudTh>
-                    <MudTh Class="num">ساعت حضور</MudTh>
-                    <MudTh Class="num">ساعت تولید</MudTh>
-                    <MudTh Style="@RateHead(LaborRateBasis.Payroll)">نرخ حقوقی</MudTh>
-                    <MudTh Style="@RateHead(LaborRateBasis.Presence)">نرخ حضور</MudTh>
-                    <MudTh Style="@RateHead(LaborRateBasis.Production)">نرخ زمان تولید</MudTh>
+                    <MudTh><MudTableSortLabel T="LaborRateRowDto" SortBy="@(x => x.PersonnelNo)">پرسنلی</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="LaborRateRowDto" SortBy="@(x => x.Name)">نام</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="LaborRateRowDto" SortBy="@(x => x.ProductionShare)">سهم تولیدی</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="LaborRateRowDto" SortBy="@(x => x.Cost)">هزینه حقوق</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="LaborRateRowDto" SortBy="@(x => x.PayrollHours)">ساعت حقوقی</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="LaborRateRowDto" SortBy="@(x => x.PresenceHours)">ساعت حضور</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="LaborRateRowDto" SortBy="@(x => x.ProductionHours)">ساعت تولید</MudTableSortLabel></MudTh>
+                    <MudTh Style="@RateHead(LaborRateBasis.Payroll)"><MudTableSortLabel T="LaborRateRowDto" SortBy="@(x => x.PayrollRate)">نرخ حقوقی</MudTableSortLabel></MudTh>
+                    <MudTh Style="@RateHead(LaborRateBasis.Presence)"><MudTableSortLabel T="LaborRateRowDto" SortBy="@(x => x.PresenceRate)">نرخ حضور</MudTableSortLabel></MudTh>
+                    <MudTh Style="@RateHead(LaborRateBasis.Production)"><MudTableSortLabel T="LaborRateRowDto" SortBy="@(x => x.ProductionRate)">نرخ زمان تولید</MudTableSortLabel></MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd><span class="code">@context.PersonnelNo</span></MudTd>

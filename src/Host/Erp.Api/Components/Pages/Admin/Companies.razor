@@ -15,14 +15,14 @@
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable T="CompanyDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="CompanyDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>نام شرکت</MudTh>
-            <MudTh>کلید</MudTh>
-            <MudTh>رشته اتصال</MudTh>
-            <MudTh>کاربران</MudTh>
-            <MudTh>وضعیت</MudTh>
+            <MudTh><MudTableSortLabel T="CompanyDto" SortBy="@(x => x.Title)">نام شرکت</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CompanyDto" SortBy="@(x => x.Key)">کلید</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CompanyDto" SortBy="@(x => x.ConnectionString)">رشته اتصال</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CompanyDto" SortBy="@(x => x.UserCount)">کاربران</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CompanyDto" SortBy="@(x => x.IsActive)">وضعیت</MudTableSortLabel></MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

@@ -13,7 +13,7 @@
 }
 
 <FormWithList Title="@(Receipts ? "رسیدهای انبار" : "حواله‌های انبار")" Load="LoadSideAsync" NewUrl="@NewUrl(_type)" CurrentUrl="@SelfUrl"
-              Version="_listVersion" Editing="Dirty">
+              Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="@InventoryPermissions.Prefix(_type)" AuditEntity="StockDoc" AuditId="Id" IsNew="IsNew" Editing="_editing"
              CanEdit="LockReason is null" CanDelete="LockReason is null" Busy="_saving" LockReason="@LockReason"
              OnNew="@(() => Tabs.Go(NewUrl(_type)))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
@@ -38,6 +38,8 @@
         }
     </Chips>
 </FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
+           Fields="@([nameof(_type), nameof(_warehouseId), nameof(_partyId), nameof(_partyName), nameof(_date), nameof(_description), nameof(_lines)])" />
 
 @if (_error is not null)
 {
@@ -226,16 +228,16 @@
         }
         else
         {
-            <MudTable T="ReturnSourceDto" Items="_sources" Dense="true" Hover="true" Elevation="0" MultiSelection="true" @bind-SelectedItems="_picked">
+            <MudTable SortLabel="مرتب‌سازی" T="ReturnSourceDto" Items="_sources" Dense="true" Hover="true" Elevation="0" MultiSelection="true" @bind-SelectedItems="_picked">
                 <HeaderContent>
-                    <MudTh>سند</MudTh>
-                    <MudTh>تاریخ</MudTh>
-                    <MudTh>انبار</MudTh>
-                    <MudTh>کالا</MudTh>
-                    <MudTh>فاکتور</MudTh>
-                    <MudTh Class="num">مقدار</MudTh>
-                    <MudTh Class="num">برگشت‌شده</MudTh>
-                    <MudTh Class="num">مانده</MudTh>
+                    <MudTh><MudTableSortLabel T="ReturnSourceDto" SortBy="@(x => x.DocNo)">سند</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="ReturnSourceDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="ReturnSourceDto" SortBy="@(x => x.Warehouse)">انبار</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="ReturnSourceDto" SortBy="@(x => x.ItemCode)">کالا</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="ReturnSourceDto" SortBy="@(x => x.Invoice.Title)">فاکتور</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="ReturnSourceDto" SortBy="@(x => x.Quantity)">مقدار</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="ReturnSourceDto" SortBy="@(x => x.Returned)">برگشت‌شده</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="ReturnSourceDto" SortBy="@(x => x.Remaining)">مانده</MudTableSortLabel></MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd><span class="code">@Format.No(context.DocNo)</span> ردیف @context.RowNo</MudTd>
@@ -283,7 +285,6 @@
     private string? SelfUrl => Id is long id ? $"{Base}/{id}" : null;
     private string Heading => IsNew ? $"{_type.Title()} جدید" : $"{_type.Title()} {Format.No(_docNo)}";
     private bool ReadOnly => !_editing || LockReason is not null;
-    private bool Dirty => _editing && !IsNew;
     private bool HasPrice => _type == StockDocType.Opening;
     private bool HasInvoicing => _type is not (StockDocType.Opening or StockDocType.Consumption) && !_type.IsSourced();
     private string? LockReason => _dto?.LockReason;

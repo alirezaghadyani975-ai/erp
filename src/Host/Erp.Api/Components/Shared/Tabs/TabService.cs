@@ -33,6 +33,38 @@ public sealed class TabService(NavigationManager nav)
 
     public event Action? Changed;
 
+    // ---------------- تغییرات ذخیره‌نشده ----------------
+
+    private readonly HashSet<string> _dirty = [];
+
+    /// <summary>فرم این تب دست خورده و هنوز ذخیره نشده است.</summary>
+    public bool IsDirty(string? key) => key is not null && _dirty.Contains(key);
+
+    /// <summary>وضعیت ذخیره‌نشده یک تب عوض شد (برای هشدار بستن مرورگر در سمت مرورگر).</summary>
+    public event Action<string, bool>? DirtyChanged;
+
+    public void MarkDirty(string? key) => SetDirty(key, true);
+
+    /// <summary>بعد از ذخیره یا انصراف.</summary>
+    public void MarkClean(string? key) => SetDirty(key, false);
+
+    private void SetDirty(string? key, bool dirty)
+    {
+        if (key is null || (dirty && _tabs.All(t => t.Key != key)) || !(dirty ? _dirty.Add(key) : _dirty.Remove(key))) return;
+        DirtyChanged?.Invoke(key, dirty);
+        Changed?.Invoke();
+    }
+
+    /// <summary>تب‌هایی که دیگر باز نیستند، ذخیره‌نشده هم نیستند.</summary>
+    private void PruneDirty()
+    {
+        foreach (var key in _dirty.Where(k => _tabs.All(t => t.Key != k)).ToList())
+        {
+            _dirty.Remove(key);
+            DirtyChanged?.Invoke(key, false);
+        }
+    }
+
     public static string KeyOf(NavigationManager nav, string uri)
     {
         var relative = nav.ToBaseRelativePath(nav.ToAbsoluteUri(uri).ToString());
@@ -75,6 +107,7 @@ public sealed class TabService(NavigationManager nav)
         }
         _replaceKey = null;
         ActiveKey = key;
+        PruneDirty();
         Changed?.Invoke();
     }
 
@@ -106,6 +139,7 @@ public sealed class TabService(NavigationManager nav)
         var index = _tabs.FindIndex(t => t.Key == key);
         if (index < 0) return;
         _tabs.RemoveAt(index);
+        PruneDirty();
         if (key == ActiveKey)
         {
             ActiveKey = null;
@@ -119,6 +153,7 @@ public sealed class TabService(NavigationManager nav)
     public void CloseOthers(string key)
     {
         _tabs.RemoveAll(t => t.Key != key && t.Key != HomeKey);
+        PruneDirty();
         if (ActiveKey != key) nav.NavigateTo("/" + key);
         else Changed?.Invoke();
     }
@@ -135,7 +170,9 @@ public sealed class TabService(NavigationManager nav)
     {
         while (_tabs.Count > MaxTabs)
         {
-            var oldest = _tabs.First(t => t != keep && t.Key != ActiveKey && t.Key != HomeKey);
+            // فرم ذخیره‌نشده خودکار بسته نمی‌شود، حتی اگر تب‌ها از حد بیشتر شوند
+            var oldest = _tabs.FirstOrDefault(t => t != keep && t.Key != ActiveKey && t.Key != HomeKey && !IsDirty(t.Key));
+            if (oldest is null) return;
             _tabs.Remove(oldest);
         }
     }

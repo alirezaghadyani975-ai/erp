@@ -112,6 +112,12 @@
   با `<VoucherChip>`، منو `SideNav` (از `AppMenu`). هر فرم ثبت: `FormToolbar` + `<fieldset class="plain-fieldset view-mode" disabled>` با
   `<MudForm ReadOnly>`؛ دکمه‌های فقط ویرایش با کلاس `edit-only`. هر صفحه یک دکمه پر (`Variant.Filled` + `Color.Primary`).
   ردیف کلیک‌شدنی `RowStyle="cursor:pointer"` خودش با صفحه‌کلید کار می‌کند (اسکریپت `App.razor`).
+- **کار ذخیره‌نشده و ترجیح کاربر** (اسکریپت ۳۷، `base.UserStates`، `UserStateService` فقط ردیف‌های خود کاربر، بیرون از لاگ تغییرات):
+  هر فرم ثبت تازه `<FormDraft Owner="this" Title=... Fields="@([nameof(_date), ...])" Restored="() => _editing = true" />` بگیرد (همه فیلدهای
+  ورودی، نه فهرست‌های مرجع): هر ۵ ثانیه پیش‌نویس، پیشنهاد «ادامه همان فرم» بعد از قطع ارتباط، پاک شدن با ذخیره/انصراف/بستن تب (`FormDrafts`).
+  «ذخیره‌نشده» را `erpDirty` در `App.razor` از `FormToolbar` در حال ویرایش می‌فهمد؛ صفحه بدون `FormToolbar` خودش `Tabs.MarkDirty`/`MarkClean` بزند
+  (`PayRunEditor`). محتوای بی‌ربط به فرم: `data-no-draft`. فیلتر گزارش با `UserPrefs` می‌ماند (بازه آماده، نه تاریخ ثابت؛ مقدار حتماً شیء JSON)،
+  بازه‌ها با `<DateRangePicks>`، سرستون فهرست تازه با `MudTableSortLabel` و `<MudTable SortLabel="مرتب‌سازی">`. راهنمای شرکت تازه: `SetupGuide`.
 - پارامتر string کامپوننت را همیشه با `@` بده (`Value="@_date"`)؛ بدون `@` خود متن «_date» فرستاده می‌شود.
 - **بسته نصب** (`installer/`، راهنما `installer/README.md`): `build.ps1` (publish + Inno Setup 6) ← `ErpSetup-x.exe`؛ IIS، SQL نمونه ERP،
   `Erp.Api.exe --setup` (`InstallSetup`: دیتابیس‌ها، admin، `--grant` هویت IIS، حافظه SQL). کلیدهای ورود در `App_Data\keys`.
@@ -122,7 +128,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`37_...sql`؛ دیتابیس مرکزی: `database/central/03_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`38_...sql`؛ دیتابیس مرکزی: `database/central/03_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

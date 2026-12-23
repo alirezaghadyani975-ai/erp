@@ -2,6 +2,7 @@ using Erp.BaseData.Application.Banks;
 using Erp.BaseData.Application.Lookups;
 using Erp.BaseData.Application.Persons;
 using Erp.BaseData.Application.Taxes;
+using Erp.BaseData.Application.Users;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.BaseData.Application;
@@ -15,6 +16,7 @@ public static class DependencyInjection
         services.AddScoped<LookupService>();
         services.AddScoped<BankService>();
         services.AddScoped<VatRateService>();
+        services.AddScoped<UserStateService>();
         return services;
     }
 }

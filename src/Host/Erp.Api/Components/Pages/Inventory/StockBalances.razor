@@ -32,15 +32,15 @@
         <MudCheckBox T="bool" Value="_zero" ValueChanged="async v => { _zero = v; await LoadAsync(); }" Label="موجودی صفر هم" Dense="true" />
     </MudStack>
 
-    <MudTable T="StockBalanceDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="StockBalanceDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/inventory/kardex?item={a.Item!.ItemId}&warehouse={a.Item.WarehouseId}"))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>کد</MudTh>
-            <MudTh>کالا</MudTh>
-            <MudTh>گروه</MudTh>
-            <MudTh>انبار</MudTh>
-            <MudTh>واحد</MudTh>
-            <MudTh Class="num">موجودی</MudTh>
+            <MudTh><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.ItemCode)">کد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.ItemTitle)">کالا</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.GroupTitle)">گروه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.Warehouse)">انبار</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.UnitTitle)">واحد</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.Quantity)">موجودی</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.ItemCode</span></MudTd>

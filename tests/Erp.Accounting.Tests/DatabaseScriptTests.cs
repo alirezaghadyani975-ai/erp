@@ -31,7 +31,8 @@ public class DatabaseScriptTests
              "Erp.Database.Migrations.31_production_voucher.sql", "Erp.Database.Migrations.32_trigger_order.sql",
              "Erp.Database.Migrations.33_bom_edit.sql", "Erp.Database.Migrations.34_cost_elements.sql",
              "Erp.Database.Migrations.35_bank_reconciliation_voucher_templates.sql",
-             "Erp.Database.Migrations.36_late_invoice_leave_carry.sql"],
+             "Erp.Database.Migrations.36_late_invoice_leave_carry.sql",
+             "Erp.Database.Migrations.37_user_states.sql"],
             names);
     }
 

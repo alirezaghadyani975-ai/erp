@@ -31,6 +31,8 @@
         </MudItem>
         @ChildContent
     </MudGrid>
+    <DateRangePicks From="@Model.FromDate" To="@Model.ToDate" Picked="PickRange" />
+    @if (_rangeError is not null) { <MudText Typo="Typo.caption" Color="Color.Warning">@_rangeError</MudText> }
     @if (Model.FromVoucherNo is not null || Model.ToVoucherNo is not null)
     {
         <MudText Typo="Typo.caption" Color="Color.Secondary">بازه شماره سند روی شماره قطعی است؛ با آن فقط اسناد دائم در گزارش می‌آیند.</MudText>
@@ -41,6 +43,21 @@
     [Parameter, EditorRequired] public ReportFilterModel Model { get; set; } = null!;
     [Parameter] public IReadOnlyList<FiscalYearDto> Years { get; set; } = [];
     [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>بازه آماده انتخاب شد؛ گزارش همان لحظه اجرا می‌شود.</summary>
+    [Parameter] public EventCallback RangePicked { get; set; }
+
+    private string? _rangeError;
+
+    /// <summary>بازه آماده در سال مالی خودش: اگر در سال دیگری باشد، سال هم عوض می‌شود.</summary>
+    private async Task PickRange((string From, string To) r)
+    {
+        var year = Years.FirstOrDefault(y => string.CompareOrdinal(y.StartDate, r.From) <= 0 && string.CompareOrdinal(y.EndDate, r.To) >= 0);
+        _rangeError = year is null ? "برای این بازه سال مالی تعریف نشده است." : null;
+        if (year is null) return;
+        if (Model.YearId != year.Id) Model.SetYear(year);
+        (Model.FromDate, Model.ToDate) = r;
+        await RangePicked.InvokeAsync();
+    }
 
     private void YearChanged(short? id) => Model.SetYear(Years.FirstOrDefault(y => y.Id == id));
 }

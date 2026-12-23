@@ -15,13 +15,13 @@
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable T="WarehouseDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="WarehouseDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>کد</MudTh>
-            <MudTh>عنوان</MudTh>
-            <MudTh>انباردار</MudTh>
-            <MudTh Class="num">تعداد سند</MudTh>
+            <MudTh><MudTableSortLabel T="WarehouseDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WarehouseDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WarehouseDto" SortBy="@(x => x.KeeperName)">انباردار</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="WarehouseDto" SortBy="@(x => x.DocCount)">تعداد سند</MudTableSortLabel></MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

@@ -19,14 +19,14 @@
     <MudTextField T="string" @bind-Value="_term" Immediate="true" Placeholder="جستجو" Clearable="true" Class="mb-2"
                   Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
                   Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:280px" />
-    <MudTable T="UserListItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="UserListItemDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/admin/users/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>نام کاربری</MudTh>
-            <MudTh>نام</MudTh>
-            <MudTh>شرکت‌ها</MudTh>
-            <MudTh>آخرین ورود</MudTh>
-            <MudTh>وضعیت</MudTh>
+            <MudTh><MudTableSortLabel T="UserListItemDto" SortBy="@(x => x.UserName)">نام کاربری</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="UserListItemDto" SortBy="@(x => x.DisplayName)">نام</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="UserListItemDto" SortBy="@(x => x.Companies)">شرکت‌ها</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="UserListItemDto" SortBy="@(x => x.LastLogin)">آخرین ورود</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="UserListItemDto" SortBy="@(x => x.IsSystemAdmin)">وضعیت</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span dir="ltr" class="code">@context.UserName</span></MudTd>

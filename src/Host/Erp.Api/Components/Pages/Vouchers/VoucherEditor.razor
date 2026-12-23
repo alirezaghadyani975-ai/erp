@@ -9,7 +9,7 @@
 
 <TabTitle Text="@(Id is null ? "سند جدید" : $"سند {_tempNo}")" />
 
-<FormWithList Title="اسناد حسابداری" Load="LoadSideAsync" NewUrl="/vouchers/new" CurrentUrl="@SelfUrl" Version="_listVersion" Editing="@(_editing && Id is not null)">
+<FormWithList Title="اسناد حسابداری" Load="LoadSideAsync" NewUrl="/vouchers/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 @if (_loading)
 {
     <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
@@ -83,6 +83,8 @@ else
             }
         </Extra>
     </FormToolbar>
+    <FormDraft Owner="this" Title="@(Id is null ? "سند جدید" : $"سند حسابداری {_tempNo}")" Locked="@(!CanChange)" Restored="() => _editing = true"
+               Fields="@([nameof(_yearId), nameof(_date), nameof(_description), nameof(_lines)])" />
 
     @if (_error is not null)
     {
@@ -635,7 +637,7 @@ else
     {
         public Guid Key { get; } = Guid.NewGuid();
         public AccountDto? Account { get; set; }
-        public DetailAccountDto?[] Details { get; } = new DetailAccountDto?[6];
+        public DetailAccountDto?[] Details { get; init; } = new DetailAccountDto?[6];
         public string? Description { get; set; }
         public decimal Debit { get; set; }
         public decimal Credit { get; set; }

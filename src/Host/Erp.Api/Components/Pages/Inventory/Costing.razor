@@ -53,15 +53,15 @@
             <ExcelButton Build="BuildWarnings" />
             <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="() => _warnings = null" aria-label="بستن گزارش" />
         </MudStack>
-        <MudTable T="(string Period, CostWarningDto W)" Items="_warnings" Dense="true" Hover="true" Elevation="0"
+        <MudTable SortLabel="مرتب‌سازی" T="(string Period, CostWarningDto W)" Items="_warnings" Dense="true" Hover="true" Elevation="0"
                   OnRowClick="@(a => Open(a.Item.W))" RowStyle="cursor:pointer">
             <HeaderContent>
-                <MudTh>ماه</MudTh>
-                <MudTh>تاریخ</MudTh>
-                <MudTh>سند</MudTh>
-                <MudTh>کالا</MudTh>
-                <MudTh Class="num">مقدار</MudTh>
-                <MudTh>اطلاعات ناقص</MudTh>
+                <MudTh><MudTableSortLabel T="(string Period, CostWarningDto W)" SortBy="@(x => x.Period)">ماه</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="(string Period, CostWarningDto W)" SortBy="@(x => x.W.Date)">تاریخ</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="(string Period, CostWarningDto W)" SortBy="@(x => x.W.Type)">سند</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="(string Period, CostWarningDto W)" SortBy="@(x => x.W.Item)">کالا</MudTableSortLabel></MudTh>
+                <MudTh Class="num"><MudTableSortLabel T="(string Period, CostWarningDto W)" SortBy="@(x => x.W.Quantity)">مقدار</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="(string Period, CostWarningDto W)" SortBy="@(x => x.W.Problem)">اطلاعات ناقص</MudTableSortLabel></MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd>@context.Period</MudTd>

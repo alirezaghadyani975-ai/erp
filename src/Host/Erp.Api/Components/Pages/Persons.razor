@@ -37,17 +37,17 @@
         <MudCheckBox T="bool" Value="_includeInactive" ValueChanged="InactiveChanged" Label="غیرفعال‌ها هم" Dense="true" />
     </MudStack>
 
-    <MudTable T="PersonListItemDto" Items="_persons" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="PersonListItemDto" Items="_persons" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Nav.NavigateTo($"/persons/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>تفصیلی</MudTh>
-            <MudTh>نام</MudTh>
-            <MudTh>نوع</MudTh>
-            <MudTh>کد / شناسه ملی</MudTh>
-            <MudTh>موبایل</MudTh>
-            <MudTh>نقش‌ها</MudTh>
-            <MudTh>گروه</MudTh>
-            <MudTh>کد کارمند</MudTh>
+            <MudTh><MudTableSortLabel T="PersonListItemDto" SortBy="@(x => x.DetailCode)">تفصیلی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PersonListItemDto" SortBy="@(x => x.DisplayName)">نام</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PersonListItemDto" SortBy="@(x => x.Kind)">نوع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PersonListItemDto" SortBy="@(x => x.NationalId)">کد / شناسه ملی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PersonListItemDto" SortBy="@(x => x.Mobile)">موبایل</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PersonListItemDto" SortBy="@(x => string.Join("، ", x.Roles))">نقش‌ها</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PersonListItemDto" SortBy="@(x => x.GroupTitle)">گروه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PersonListItemDto" SortBy="@(x => x.EmployeeDetailCode)">کد کارمند</MudTableSortLabel></MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

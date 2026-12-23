@@ -22,14 +22,14 @@
 <MudGrid Spacing="2">
     <MudItem xs="12" md="5">
         <MudPaper Elevation="1">
-            <MudTable T="ServiceBaseRowDto" Items="_list" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+            <MudTable SortLabel="مرتب‌سازی" T="ServiceBaseRowDto" Items="_list" Dense="true" Hover="true" Elevation="0" Loading="_loading"
                       OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer"
                       RowClassFunc="@((r, _) => r?.Id == _id ? "mud-selected-item" : "")">
                 <HeaderContent>
-                    <MudTh>مرکز</MudTh>
-                    <MudTh>از تاریخ</MudTh>
-                    <MudTh>مبنا</MudTh>
-                    <MudTh Class="num">گیرنده‌ها</MudTh>
+                    <MudTh><MudTableSortLabel T="ServiceBaseRowDto" SortBy="@(x => x.CenterTitle)">مرکز</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="ServiceBaseRowDto" SortBy="@(x => x.EffectiveDate)">از تاریخ</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="ServiceBaseRowDto" SortBy="@(x => x.BaseTitle)">مبنا</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="ServiceBaseRowDto" SortBy="@(x => x.TargetCount)">گیرنده‌ها</MudTableSortLabel></MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd>@context.CenterTitle</MudTd>

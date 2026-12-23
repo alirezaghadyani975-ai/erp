@@ -2,6 +2,7 @@
 @inject Backend Backend
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
+@inject UserPrefs Prefs
 @inject IJSRuntime JS
 @inject Erp.Api.Infrastructure.AppSession Session
 
@@ -26,7 +27,7 @@
     return;
 }
 
-<ReportFilterBar Model="_filter" Years="_years">
+<ReportFilterBar Model="_filter" Years="_years" RangePicked="RunAsync">
     <MudItem xs="6" sm="4" md="2">
         <MudSelect T="TrialBalanceLevel" Label="سطح" Value="_level" ValueChanged="LevelChanged"
                    Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
@@ -219,6 +220,8 @@
         _years = years.Value!;
         _detailTypes = types.Value ?? [];
         _filter.SetYear(_years.FirstOrDefault());
+        await Prefs.LoadFilterAsync(_filter);
+        await Prefs.LoadReportAsync(this, "/reports/trial-balance", nameof(_level), nameof(_hideZero), nameof(_columns), nameof(_detailTypeId));
         if (_filter.YearId is not null) await RunAsync();
     }
 
@@ -252,7 +255,12 @@
             _level == TrialBalanceLevel.Detail ? _detailTypeId : null, null, _hideZero);
         var result = await Backend.Run<ReportService, TrialBalanceDto>(s => s.TrialBalanceAsync(request, default));
         _running = false;
-        if (result.Success) _result = result.Value;
+        if (result.Success)
+        {
+            _result = result.Value;
+            await Prefs.SaveFilterAsync(_filter);
+            if (_path.Count == 0) await Prefs.SaveReportAsync(this, "/reports/trial-balance", null, null, nameof(_level), nameof(_hideZero), nameof(_columns), nameof(_detailTypeId));
+        }
         else Snackbar.Add(result.Error!, Severity.Error);
     }
 

@@ -76,8 +76,7 @@
     /// <summary>با تغییر این عدد (مثلاً بعد از ذخیره) فهرست دوباره خوانده می‌شود.</summary>
     [Parameter] public int Version { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
-    /// <summary>فرم در حال ویرایش است؛ رفتن به رکورد دیگر تأیید می‌خواهد.</summary>
-    [Parameter] public bool Editing { get; set; }
+    [CascadingParameter] public TabContext? Context { get; set; }
 
     private List<SideItem> _items = [];
     private string? _term;
@@ -125,7 +124,7 @@
     }
 
     private async Task<bool> ConfirmLeaveAsync() =>
-        !Editing || await Dialogs.ShowMessageBoxAsync("تغییرات ذخیره نشده", "تغییرات این فرم ذخیره نشده است. کنار گذاشته شود؟",
+        !Tabs.IsDirty(Context?.Key) || await Dialogs.ShowMessageBoxAsync("تغییرات ذخیره نشده", "تغییرات این فرم ذخیره نشده است. کنار گذاشته شود؟",
             yesText: "بله، کنار بگذار", cancelText: "ادامه ویرایش") == true;
 
     private void Toggle() => Prefs.SideListOpen = !Prefs.SideListOpen;

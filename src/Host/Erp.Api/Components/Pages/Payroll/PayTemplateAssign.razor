@@ -51,15 +51,15 @@
 </MudPaper>
 
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable T="TemplateEmployeeDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="TemplateEmployeeDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               MultiSelection="true" @bind-SelectedItems="_selected" SelectOnRowClick="true">
         <HeaderContent>
-            <MudTh>پرسنلی</MudTh>
-            <MudTh>نام و نام خانوادگی</MudTh>
-            <MudTh>کارگاه</MudTh>
-            <MudTh>شغل</MudTh>
-            <MudTh>الگوی فعلی</MudTh>
-            <MudTh>از تاریخ</MudTh>
+            <MudTh><MudTableSortLabel T="TemplateEmployeeDto" SortBy="@(x => x.PersonnelNo)">پرسنلی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TemplateEmployeeDto" SortBy="@(x => x.Name)">نام و نام خانوادگی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TemplateEmployeeDto" SortBy="@(x => x.Workshop)">کارگاه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TemplateEmployeeDto" SortBy="@(x => x.JobTitle)">شغل</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TemplateEmployeeDto" SortBy="@(x => x.Template)">الگوی فعلی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TemplateEmployeeDto" SortBy="@(x => x.FromDate)">از تاریخ</MudTableSortLabel></MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

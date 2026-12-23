@@ -1,6 +1,7 @@
 @page "/reports/statements"
 @inject Backend Backend
 @inject ISnackbar Snackbar
+@inject UserPrefs Prefs
 @inject IJSRuntime JS
 @inject Erp.Api.Infrastructure.AppSession Session
 
@@ -17,7 +18,7 @@
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" OnClick="Print" Disabled="_result is null">چاپ</MudButton>
 </MudStack>
 
-<ReportFilterBar Model="_filter" Years="_years">
+<ReportFilterBar Model="_filter" Years="_years" RangePicked="RunAsync">
     <MudItem xs="12" sm="4" md="2">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow"
                    OnClick="RunAsync" Disabled="_running || _filter.YearId is null" FullWidth="true">نمایش</MudButton>
@@ -83,7 +84,8 @@
         if (!years.Success) { Snackbar.Add(years.Error!, Severity.Error); return; }
         _years = years.Value!;
         _filter.SetYear(_years.FirstOrDefault());
-        _filter.IncludeTemporary = true;
+        await Prefs.LoadFilterAsync(_filter);
+        await Prefs.LoadReportAsync(this, "/reports/statements", nameof(_income));
         if (_filter.YearId is not null) await RunAsync();
     }
 
@@ -102,7 +104,13 @@
             ? await Backend.Run<StatementService, StatementDto>(s => s.IncomeStatementAsync(filter, default))
             : await Backend.Run<StatementService, StatementDto>(s => s.BalanceSheetAsync(filter, default));
         _running = false;
-        if (result.Success) _result = result.Value; else Snackbar.Add(result.Error!, Severity.Error);
+        if (result.Success)
+        {
+            _result = result.Value;
+            await Prefs.SaveFilterAsync(_filter);
+            await Prefs.SaveReportAsync(this, "/reports/statements", null, null, nameof(_income));
+        }
+        else Snackbar.Add(result.Error!, Severity.Error);
     }
 
     /// <summary>منفی داخل پرانتز، صفر خالی (روش رایج صورت‌های مالی).</summary>

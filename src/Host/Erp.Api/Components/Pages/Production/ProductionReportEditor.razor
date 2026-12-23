@@ -24,6 +24,8 @@
         </MudButton>
     </Extra>
 </FormToolbar>
+<FormDraft Owner="this" Title="@(Id is null ? "گزارش تولید جدید" : $"گزارش تولید {Format.No(_docNo)}")" Restored="DraftRestoredAsync"
+           Fields="@([nameof(_date), nameof(_productId), nameof(_bomId), nameof(_quantity), nameof(_outWh), nameof(_description), nameof(_materials), nameof(_scraps), nameof(_ops), nameof(_operators)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm Spacing="0" ReadOnly="!_editing">
@@ -223,6 +225,17 @@
 </MudDialog>
 
 @code {
+    /// <summary>پیش‌نویس برگشت: فهرست‌های وابسته به مقدارها دوباره خوانده شوند.</summary>
+    private async Task DraftRestoredAsync()
+    {
+        _editing = true;
+        await LoadBomsAsync();
+        if (_bomId is not int bom || _quantity <= 0) return;
+        var quantity = _quantity;
+        var d = await Backend.Run<ProductionReportService, ProductionDraftDto>(s => s.DraftAsync(bom, quantity, default));
+        if (d.Success) _draft = d.Value!.Materials.ToDictionary(m => m.BomMaterialId);
+    }
+
     [Parameter] public long? Id { get; set; }
 
     private sealed class MaterialRow

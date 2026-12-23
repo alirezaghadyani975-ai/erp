@@ -25,6 +25,8 @@
     <Extra>
     </Extra>
 </FormToolbar>
+<FormDraft Owner="this" Title="@(Id is null ? "انتقال بین انبارها" : $"انتقال {Format.No(_docNo)}")" Restored="() => _editing = true"
+           Fields="@([nameof(_date), nameof(_fromWh), nameof(_toWh), nameof(_description), nameof(_lines)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm Spacing="0" ReadOnly="!_editing">

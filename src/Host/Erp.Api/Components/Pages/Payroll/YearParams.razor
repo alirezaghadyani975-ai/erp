@@ -25,12 +25,12 @@
 <MudGrid Spacing="3">
     <MudItem xs="12" md="8">
         <MudPaper Class="pa-3" Elevation="1">
-            <MudTable T="YearParamDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+            <MudTable SortLabel="مرتب‌سازی" T="YearParamDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
                       OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
                 <HeaderContent>
-                    <MudTh>کد</MudTh>
-                    <MudTh>عنوان</MudTh>
-                    <MudTh Class="num">مقدار</MudTh>
+                    <MudTh><MudTableSortLabel T="YearParamDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="YearParamDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="YearParamDto" SortBy="@(x => x.Value)">مقدار</MudTableSortLabel></MudTh>
                     <MudTh></MudTh>
                 </HeaderContent>
                 <RowTemplate>

@@ -16,16 +16,16 @@
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable T="ItemGroupDto" Items="_groups" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <MudTable SortLabel="مرتب‌سازی" T="ItemGroupDto" Items="_groups" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
         <HeaderContent>
-            <MudTh>گروه</MudTh>
-            <MudTh>نوع</MudTh>
-            <MudTh>معین فروش</MudTh>
-            <MudTh>معین برگشت از فروش</MudTh>
-            <MudTh>معین خرید (قدیمی)</MudTh>
-            <MudTh>معین بهای تمام‌شده</MudTh>
-            <MudTh Class="num">تعداد کالا</MudTh>
+            <MudTh><MudTableSortLabel T="ItemGroupDto" SortBy="@(x => x.Title)">گروه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ItemGroupDto" SortBy="@(x => x.Kind)">نوع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ItemGroupDto" SortBy="@(x => x.SalesAccount)">معین فروش</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ItemGroupDto" SortBy="@(x => x.SalesReturnAccount)">معین برگشت از فروش</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ItemGroupDto" SortBy="@(x => x.PurchaseAccount)">معین خرید (قدیمی)</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ItemGroupDto" SortBy="@(x => x.CostAccount)">معین بهای تمام‌شده</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="ItemGroupDto" SortBy="@(x => x.ItemCount)">تعداد کالا</MudTableSortLabel></MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

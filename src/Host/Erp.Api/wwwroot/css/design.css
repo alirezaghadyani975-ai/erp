@@ -76,6 +76,7 @@ th.num { direction: rtl; letter-spacing: normal; }
 .tab-item button, .tab-close-others { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 .tab-title { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 12px; border-radius: inherit; }
 .tab-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-title .tab-dirty { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--mud-palette-warning); }
 .tab-item:has(.tab-close) .tab-title { padding-inline-end: 2px; }
 .tab-close { display: grid; place-items: center; flex: none; width: 22px; height: 22px; margin-inline-end: 6px; border-radius: 4px; opacity: .65; }
 .tab-close .mud-icon-root { font-size: .95rem; }
@@ -131,7 +132,7 @@ td .mud-icon-button.mud-error-text:not(:disabled):is(:hover, :focus-visible), .r
 
 /* ---------- فیلدها: برچسب همیشه بالای کادر، کادر بدون بریدگی ---------- */
 .mud-input-control.mud-input-control-margin-dense, .mud-input-control.mud-input-control-margin-dense.mud-input-outlined-with-label { margin: 0; }
-.mud-grid-item > .mud-input-control, .mud-grid-item > :is(.mud-select, .mud-picker) { margin-bottom: 5px !important; }
+.mud-grid-item > .mud-input-control, .mud-grid-item > :is(.mud-select, .mud-picker, .mud-button) { margin-bottom: 5px !important; }
 .mud-input-control > .mud-input-control-input-container { display: flex; flex-direction: column; }
 .mud-input-control-input-container > .mud-input-label { order: -1; position: static; transform: none !important; max-width: 100%; pointer-events: auto;
     display: block; margin: 0 0 3px; padding: 0; font-size: .8rem !important; font-weight: 500; line-height: 1.5; color: var(--muted); background: none;
@@ -287,6 +288,8 @@ html[data-theme=dark] .auth-page { --a-accent: #86BFE3; --a-on: #0A1D2A; --a-ink
     .tab-page { padding-inline: 12px; }
     .global-search { width: auto; flex: 1; min-width: 0; }
 }
+/* کارت موبایل: خانه عددی ltr است؛ برچسب مثل بقیه سمت راست بماند */
+@media (max-width: 600px) { .mud-table-body .mud-table-cell.num { direction: rtl; } }
 @media (max-width: 600px) { .app-brand { font-size: 0; gap: 0; } .app-bar .mud-menu .mud-button-label { font-size: 0; } }
 
 /* ---------- چاپ همیشه با رنگ روشن ---------- */
@@ -303,3 +306,31 @@ html[data-theme=dark] .auth-page { --a-accent: #86BFE3; --a-on: #0A1D2A; --a-ink
 /* متن فارسی داخل فیلدهای چپ‌به‌راست (راهنما و نمونه مقدار) برعکس نشود */
 .mud-input-control-helper-container { direction: rtl; }
 .code input:placeholder-shown { direction: rtl; unicode-bidi: normal; }
+
+/* ---------- مرتب‌سازی با سرستون: پیکان فقط وقتی ستون مرتب شده یا موس رویش است ---------- */
+.mud-table-sort-label { font: inherit; color: inherit; gap: 3px; border-radius: 4px; }
+.mud-table-sort-label .mud-icon-root { font-size: .95rem; margin: 0; }
+.mud-table-sort-label:hover { color: var(--ink); }
+
+/* بازه‌های آماده تاریخ */
+.range-picks { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.range-picks button { font: inherit; font-size: .79rem; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 5px; padding: 3px 8px; cursor: pointer; }
+.range-picks button:hover { background: var(--soft); color: var(--ink); }
+.range-picks button[aria-pressed=true] { color: var(--accent); background: var(--soft); font-weight: 600; }
+
+/* راه‌اندازی قدم‌به‌قدم */
+.setup { border: 1px solid var(--line); border-radius: 6px; background: var(--paper); padding: 16px 18px; margin-bottom: 20px; }
+.setup-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.setup-head h2 { margin: 0; font-size: 1rem; }
+.setup-steps { list-style: none; margin: 10px 0 0; padding: 0; counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2px 24px; }
+.setup-steps li { counter-increment: step; }
+.setup-steps a { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 6px; color: var(--ink); }
+.setup-steps a:hover { background: var(--soft); }
+.setup-mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--mud-palette-lines-inputs); font-size: .8rem; font-weight: 700; color: var(--muted); }
+.setup-mark::before { content: counter(step); }
+.setup-steps .done .setup-mark { border-color: transparent; background: var(--mud-palette-success); color: var(--mud-palette-success-text); }
+.setup-steps .done .setup-mark::before { content: "✓"; }
+.setup-steps .done .setup-title { color: var(--muted); }
+.setup-steps .next .setup-mark { border-color: var(--accent); color: var(--accent); }
+.setup-title { font-weight: 600; font-size: .9rem; }
+.setup-hint { font-size: .79rem; color: var(--muted); line-height: 1.7; }
