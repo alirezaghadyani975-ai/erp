@@ -141,7 +141,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         var code = string.IsNullOrWhiteSpace(request.Code) ? await NextCodeAsync(ct) : request.Code;
         if (group.Kind == ItemKind.Goods) await EnsureCategoryAsync(request.CategoryId, null, ct);
         var item = new Item(code, request.Title, group, request.UnitId, request.TaxItemId, request.VatExempt, request.Barcode,
-            request.SalesPrice, request.Notes, clock.GetUtcNow().UtcDateTime, request.CategoryId);
+            request.SalesPrice, request.Notes, clock.GetUtcNow().UtcDateTime, request.CategoryId, request.MinStock);
         if (!request.IsActive) item.Deactivate();
         await EnsureUniqueAsync(item, ct);
         db.Add(item);
@@ -166,7 +166,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         }
 
         item.Update(string.IsNullOrWhiteSpace(request.Code) ? item.Code : request.Code, request.Title, group, request.UnitId,
-            request.TaxItemId, request.VatExempt, request.Barcode, request.SalesPrice, request.Notes, request.CategoryId);
+            request.TaxItemId, request.VatExempt, request.Barcode, request.SalesPrice, request.Notes, request.CategoryId, request.MinStock);
         if (request.IsActive) item.Activate(); else item.Deactivate();
         await EnsureUniqueAsync(item, ct);
         await db.SaveChangesAsync(ct);
@@ -218,7 +218,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         var categories = await db.ItemCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Title, ct);
         return items.Select(i => new ItemDto(i.Id, i.Code, i.Title, i.Kind, i.GroupId, groups.GetValueOrDefault(i.GroupId, "?"),
             i.UnitId, units.GetValueOrDefault(i.UnitId, "?"), i.TaxItemId, i.VatExempt, i.Barcode, i.SalesPrice, i.IsActive, i.Notes, i.CategoryId,
-            i.CategoryId is byte c ? categories.GetValueOrDefault(c) : null)).ToList();
+            i.CategoryId is byte c ? categories.GetValueOrDefault(c) : null, i.MinStock)).ToList();
     }
 }
 

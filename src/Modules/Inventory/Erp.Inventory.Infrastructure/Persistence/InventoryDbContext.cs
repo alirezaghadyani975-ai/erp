@@ -189,6 +189,7 @@ internal class ItemConfiguration : IEntityTypeConfiguration<Item>
         b.Property(i => i.TaxItemId).HasMaxLength(13).IsUnicode(false);
         b.Property(i => i.Barcode).HasMaxLength(50).IsUnicode(false);
         b.Property(i => i.SalesPrice).HasPrecision(24, 4);
+        b.Property(i => i.MinStock).HasPrecision(24, 6);
         b.Property(i => i.Notes).HasMaxLength(500);
         b.Property(i => i.CreatedAt).HasColumnType("datetime2(0)");
         b.Ignore(i => i.DomainEvents);

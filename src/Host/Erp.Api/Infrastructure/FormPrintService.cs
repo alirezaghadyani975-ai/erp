@@ -1,0 +1,238 @@
+using Erp.Api.Components.Shared;
+using Erp.BaseData.Application.Companies;
+using Erp.Expenses.Application;
+using Erp.Inventory.Application;
+using Erp.Inventory.Contracts;
+using Erp.Purchases.Application;
+using Erp.Sales.Application;
+using Erp.Sales.Domain;
+using Erp.SharedKernel.Domain;
+using Erp.Treasury.Application;
+using Erp.Treasury.Domain;
+
+namespace Erp.Api.Infrastructure;
+
+/// <param name="Css">num برای عدد، c برای وسط‌چین، code برای کد.</param>
+/// <param name="Width">پهنا به درصد؛ 0 = باقی‌مانده.</param>
+public sealed record PrintColumn(string Title, string? Css = null, int Width = 0);
+
+/// <summary>یک فرم آماده چاپ در قالب مشترک (FormPrint.razor).</summary>
+public sealed class PrintDoc
+{
+    public required string Title { get; init; }
+    public required string No { get; init; }
+    public required string Date { get; init; }
+    public PrintParty Company { get; set; } = null!;
+    public string? Logo { get; set; }
+    /// <summary>صورتحساب فروش: مشخصات کامل فروشنده و خریدار در دو کادر.</summary>
+    public bool Invoice { get; init; }
+    public string? PartyTitle { get; init; }
+    public PrintParty? Party { get; init; }
+    /// <summary>مشخصات سربرگ (انبار، نوع پرداخت، فاکتور مرجع، ...)؛ مقدار خالی چاپ نمی‌شود.</summary>
+    public List<(string Label, string? Value)> Info { get; init; } = [];
+    public required List<PrintColumn> Columns { get; init; }
+    public required List<string?[]> Rows { get; init; }
+    /// <summary>ردیف جمع جدول، هم‌ستون با Columns؛ خانه اول «جمع».</summary>
+    public string?[]? Footer { get; init; }
+    public List<(string Label, decimal Amount)> Totals { get; init; } = [];
+    /// <summary>مبلغی که به حروف هم نوشته می‌شود.</summary>
+    public decimal? Total { get; init; }
+    public string? Description { get; init; }
+    public string? Note { get; set; }
+    public required string[] Signs { get; init; }
+    public bool Landscape { get; init; }
+}
+
+/// <summary>
+/// ساخت نسخه چاپی فرم‌ها. خود فرم از سرویسش خوانده می‌شود، پس مجوز مشاهده و محدوده داده همان‌جا کنترل می‌شود؛
+/// فرم تازه: یک شاخه در <see cref="LoadAsync"/> و نامش در <see cref="Entities"/> (دکمه چاپ نوار ابزار از همین می‌آید).
+/// </summary>
+public sealed class FormPrintService(IServiceProvider services, AppSession session)
+{
+    public static readonly IReadOnlySet<string> Entities = new HashSet<string>
+    {
+        "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice",
+    };
+
+    private T S<T>() where T : notnull => services.GetRequiredService<T>();
+
+    public async Task<PrintDoc> GetAsync(string entity, long id, CancellationToken ct)
+    {
+        var doc = await LoadAsync(entity, id, ct);
+        var company = S<CompanyProfileService>();
+        doc.Company = await company.SelfAsync(session.Info?.CompanyTitle ?? "", ct);
+        if (await company.GetLogoAsync(ct) is { } logo) doc.Logo = $"data:{logo.ContentType};base64,{Convert.ToBase64String(logo.Content)}";
+        if (entity == "SalesInvoice") doc.Note = (await company.GetAsync(ct))?.InvoiceNote;
+        return doc;
+    }
+
+    private Task<PrintParty?> PartyAsync(int personId, CancellationToken ct) => S<CompanyProfileService>().PersonAsync(personId, ct);
+
+    private static string Q(decimal v) => v.ToString("#,0.######", System.Globalization.CultureInfo.InvariantCulture);
+    private static string M(decimal v) => Format.Amount(v);
+    /// <summary>مبلغ؛ صفر خالی.</summary>
+    private static string Z(decimal v) => v == 0 ? "" : M(v);
+
+    private static readonly PrintColumn RowNo = new("ردیف", "c", 4);
+
+    private async Task<PrintDoc> LoadAsync(string entity, long id, CancellationToken ct)
+    {
+        switch (entity)
+        {
+            case "SalesInvoice":
+            {
+                var f = await S<SalesInvoiceService>().GetAsync(id, ct);
+                return new PrintDoc
+                {
+                    Title = "صورتحساب فروش کالا و خدمات", No = Format.No(f.DocNo), Date = f.Date, Invoice = true, Landscape = true,
+                    PartyTitle = "خریدار", Party = await PartyAsync(f.CustomerId, ct),
+                    Info = [("روش تسویه", f.Settlement == SettlementMethod.Mixed ? $"نقد {M(f.CashAmount ?? 0)} ریال و باقی نسیه" : Titles.Of(f.Settlement)), ("پروژه", f.ProjectTitle)],
+                    Columns = TradeColumns("شرح کالا یا خدمت"),
+                    Rows = f.Lines.Select(l => TradeRow(l.RowNo, l.ItemCode, l.ItemTitle, l.Description, l.Quantity, l.UnitTitle, l.UnitPrice, l.Discount, l.Amount, l.VatAmount)).ToList(),
+                    Footer = TradeFooter(f.GrossAmount, f.DiscountAmount, f.NetAmount, f.VatAmount, f.Total),
+                    Total = f.Total, Description = f.Description, Signs = ["مهر و امضای فروشنده", "مهر و امضای خریدار"],
+                };
+            }
+            case "PurchaseInvoice":
+            {
+                var f = await S<PurchaseInvoiceService>().GetAsync(id, ct);
+                return new PrintDoc
+                {
+                    Title = "فاکتور خرید", No = Format.No(f.DocNo), Date = f.Date, Landscape = true, PartyTitle = "تأمین‌کننده", Party = await PartyAsync(f.SupplierId, ct),
+                    Info = [("شماره فاکتور فروشنده", f.InvoiceNo), ("تاریخ فاکتور فروشنده", f.InvoiceDate), ("شماره مالیاتی", f.SellerTaxId)],
+                    Columns = TradeColumns("کالا"),
+                    Rows = f.Lines.Select(l => TradeRow(l.RowNo, l.ItemCode, l.ItemTitle, l.Description, l.Quantity, l.UnitTitle, l.UnitPrice, l.Discount, l.Amount, l.VatAmount)).ToList(),
+                    Footer = TradeFooter(f.GrossAmount, f.DiscountAmount, f.NetAmount, f.VatAmount, f.Total),
+                    Total = f.Total, Description = f.Description, Signs = ["تنظیم‌کننده", "مسئول خرید", "تأیید مالی"],
+                };
+            }
+            case "SalesReturn":
+            {
+                var f = await S<SalesReturnService>().GetAsync(id, ct);
+                return Return("برگشت از فروش", f.DocNo, f.Date, "خریدار", await PartyAsync(f.CustomerId, ct), $"{Format.No(f.InvoiceDocNo)} — {f.InvoiceDate}", f.Description,
+                    f.Lines.Select(l => (l.RowNo, l.ItemCode, l.ItemTitle, l.Quantity, l.UnitTitle, l.Amount, l.VatAmount)).ToList(), f.Total);
+            }
+            case "PurchaseReturn":
+            {
+                var f = await S<PurchaseReturnService>().GetAsync(id, ct);
+                return Return("برگشت از خرید", f.DocNo, f.Date, "تأمین‌کننده", await PartyAsync(f.SupplierId, ct), $"{Format.No(f.InvoiceDocNo)} — {f.InvoiceDate}", f.Description,
+                    f.Lines.Select(l => (l.RowNo, l.ItemCode, l.ItemTitle, l.Quantity, l.UnitTitle, l.Amount, l.VatAmount)).ToList(), f.Total);
+            }
+            case "StockDoc":
+            {
+                // رسید و حواله تعدادی چاپ می‌شود؛ بها دست انباردار نمی‌رود
+                var f = await S<StockDocService>().GetAsync(id, ct);
+                var consumption = f.Type == StockDocType.Consumption;
+                List<PrintColumn> columns = [RowNo, new("کد کالا", "c code", 12), new("کالا"), new("مقدار", "num", 12), new("واحد", "c", 8)];
+                if (consumption) columns.AddRange([new("عامل هزینه", null, 16), new("مرکز هزینه", null, 16)]);
+                columns.Add(new("شرح", null, 20));
+                return new PrintDoc
+                {
+                    Title = f.Type.Title(), No = Format.No(f.DocNo), Date = f.Date, PartyTitle = f.PartyId is null ? null : f.Type.PartyTitle(),
+                    Party = f.PartyId is int p ? await PartyAsync(p, ct) : null, Info = [("انبار", f.Warehouse)],
+                    Columns = columns,
+                    Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", l.ItemCode, l.ItemTitle, Q(l.Quantity), l.UnitTitle, .. consumption ? [l.CostFactor, l.CostCenter] : Array.Empty<string?>(), l.Description]).ToList(),
+                    Description = f.Description, Signs = f.Type.IsReceipt() ? ["تحویل‌دهنده", "انباردار", "تأییدکننده"] : ["درخواست‌کننده", "انباردار", "تحویل‌گیرنده"],
+                };
+            }
+            case "Receipt":
+            {
+                var f = await S<ReceiptService>().GetAsync(id, ct);
+                return await CashAsync("رسید دریافت", f, "دریافت از", ["پرداخت‌کننده", "صندوق‌دار", "تأیید مالی"], ct);
+            }
+            case "Payment":
+            {
+                var f = await S<PaymentService>().GetAsync(id, ct);
+                return await CashAsync("رسید پرداخت", f, "پرداخت به", ["تنظیم‌کننده", "تأیید مالی", "دریافت‌کننده"], ct);
+            }
+            case "Transfer":
+            {
+                var f = await S<TransferService>().GetAsync(id, ct);
+                return new PrintDoc
+                {
+                    Title = "انتقال وجه", No = Format.No(f.DocNo), Date = f.Date, Info = [("شماره پیگیری", f.RefNo)],
+                    Columns = [new("از"), new("به"), new("مبلغ (ریال)", "num", 20), new("کارمزد (ریال)", "num", 18)],
+                    Rows = [[f.FromTitle, f.ToTitle, M(f.Amount), Z(f.Fee)]],
+                    Total = f.Amount, Description = f.Description, Signs = ["تنظیم‌کننده", "تأیید مالی"],
+                };
+            }
+            case "ImprestSettlement":
+            {
+                var f = await S<ImprestSettlementService>().GetAsync(id, ct);
+                return new PrintDoc
+                {
+                    Title = "صورت‌هزینه تنخواه", No = Format.No(f.DocNo), Date = f.Date, Info = [("تنخواه‌گردان", f.FundTitle)],
+                    Columns = [RowNo, new("هزینه یا طرف حساب"), new("مرکز هزینه", null, 16), new("شرح", null, 24), new("مبلغ (ریال)", "num", 14), new("ارزش افزوده", "num", 12)],
+                    Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", l.FactorTitle ?? $"{l.TypeTitle}: {l.PersonName}", l.CenterTitle, l.Description, M(l.Amount), Z(l.VatAmount)]).ToList(),
+                    Footer = ["جمع", null, null, null, M(f.LinesTotal), Z(f.VatAmount)],
+                    Totals = f.VatAmount == 0 ? [] : [("جمع کل", f.Total)],
+                    Total = f.Total, Description = f.Description, Signs = ["تنخواه‌دار", "رسیدگی‌کننده", "تأیید مالی"],
+                };
+            }
+            case "ExpenseInvoice":
+            {
+                var f = await S<ExpenseInvoiceService>().GetAsync(id, ct);
+                return new PrintDoc
+                {
+                    Title = "شناسایی هزینه", No = Format.No(f.DocNo), Date = f.Date, PartyTitle = "تأمین‌کننده", Party = await PartyAsync(f.SupplierId, ct),
+                    Info = [("شماره فاکتور فروشنده", f.InvoiceNo), ("تاریخ فاکتور فروشنده", f.InvoiceDate)],
+                    Columns = [RowNo, new("عامل هزینه"), new("مرکز هزینه", null, 18), new("شرح", null, 24), new("مبلغ (ریال)", "num", 14), new("ارزش افزوده", "num", 12)],
+                    Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", l.FactorTitle, l.CenterTitle, l.Description, M(l.Amount), Z(l.VatAmount)]).ToList(),
+                    Footer = ["جمع", null, null, null, M(f.LinesTotal), Z(f.VatAmount)],
+                    Totals = f.VatAmount == 0 ? [] : [("جمع کل", f.Total)],
+                    Total = f.Total, Description = f.Description, Signs = ["تنظیم‌کننده", "رسیدگی‌کننده", "تأیید مالی"],
+                };
+            }
+            default: throw new DomainException("این فرم نسخه چاپی ندارد.");
+        }
+    }
+
+    // ---------------- قالب‌های مشترک ----------------
+
+    private static List<PrintColumn> TradeColumns(string item) =>
+    [
+        RowNo, new("کد", "c code", 7), new(item), new("مقدار", "num", 7), new("واحد", "c", 6), new("مبلغ واحد (ریال)", "num", 10), new("مبلغ کل (ریال)", "num", 11),
+        new("تخفیف", "num", 8), new("پس از تخفیف", "num", 11), new("مالیات و عوارض", "num", 9), new("جمع (ریال)", "num", 11),
+    ];
+
+    private static string?[] TradeRow(short no, string code, string title, string? description, decimal qty, string unit, decimal price, decimal discount, decimal amount, decimal vat) =>
+        [$"{no}", code, string.IsNullOrWhiteSpace(description) ? title : $"{title} — {description}", Q(qty), unit, M(price), M(amount + discount), Z(discount), M(amount), Z(vat), M(amount + vat)];
+
+    private static string?[] TradeFooter(decimal gross, decimal discount, decimal net, decimal vat, decimal total) =>
+        ["جمع", null, null, null, null, null, M(gross), Z(discount), M(net), Z(vat), M(total)];
+
+    private static PrintDoc Return(string title, int no, string date, string partyTitle, PrintParty? party, string invoice, string? description,
+        List<(short RowNo, string Code, string Title, decimal Qty, string Unit, decimal Amount, decimal Vat)> lines, decimal total) => new()
+    {
+        Title = title, No = Format.No(no), Date = date, PartyTitle = partyTitle, Party = party, Info = [("فاکتور مرجع", invoice)],
+        Columns = [RowNo, new("کد کالا", "c code", 10), new("کالا"), new("مقدار", "num", 10), new("واحد", "c", 8), new("مبلغ (ریال)", "num", 14), new("مالیات و عوارض", "num", 12), new("جمع (ریال)", "num", 14)],
+        Rows = lines.Select(l => (string?[])[$"{l.RowNo}", l.Code, l.Title, Q(l.Qty), l.Unit, M(l.Amount), Z(l.Vat), M(l.Amount + l.Vat)]).ToList(),
+        Footer = ["جمع", null, null, null, null, M(lines.Sum(l => l.Amount)), Z(lines.Sum(l => l.Vat)), M(total)],
+        Total = total, Description = description, Signs = ["تنظیم‌کننده", "تأیید مالی", partyTitle],
+    };
+
+    private async Task<PrintDoc> CashAsync(string title, ReceiptPaymentDto f, string partyTitle, string[] signs, CancellationToken ct)
+    {
+        var setup = S<TreasurySetupService>();
+        var boxes = (await setup.GetCashBoxesAsync(true, ct)).ToDictionary(b => b.Id, b => b.Title);
+        var banks = (await setup.GetBankAccountsAsync(true, ct)).ToDictionary(b => b.Id, b => b.Title);
+        string Kind(Instrument i) => i switch
+        {
+            Instrument.Cash => "نقد", Instrument.Bank => "بانکی", Instrument.Cheque => "چک", Instrument.SpendCheque => "خرج چک دریافتی", _ => i.ToString()
+        };
+        string? Place(TreasuryLineDto l) => l.BankAccountId is int b ? banks.GetValueOrDefault(b) : l.CashBoxId is int c ? boxes.GetValueOrDefault(c) : null;
+        string Detail(TreasuryLineDto l) => string.Join("، ", new[]
+        {
+            l.Cheque is { } q ? $"چک {q.SerialNo}{(q.BankTitle is null ? "" : $" {q.BankTitle}")}، سررسید {q.DueDate}{(q.SayadId is null ? "" : $"، صیاد {q.SayadId}")}" : null,
+            l.RefNo is null ? null : $"پیگیری {l.RefNo}", l.Description,
+        }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        return new PrintDoc
+        {
+            Title = title, No = Format.No(f.DocNo), Date = f.Date, PartyTitle = partyTitle, Party = await PartyAsync(f.PersonId, ct), Info = [("بابت", f.TypeTitle)],
+            Columns = [RowNo, new("روش", "c", 14), new("صندوق یا بانک", null, 22), new("مشخصات"), new("مبلغ (ریال)", "num", 18)],
+            Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", Kind(l.Instrument), Place(l), Detail(l), M(l.Amount)]).ToList(),
+            Footer = ["جمع", null, null, null, M(f.Total)],
+            Total = f.Total, Description = f.Description, Signs = signs,
+        };
+    }
+}

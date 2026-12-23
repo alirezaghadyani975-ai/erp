@@ -132,6 +132,13 @@
 - **ستون‌ها**: در سربرگ فهرست تازه `<ColumnPicks />` (بعد از `MudSpacer`؛ `js/columns.js`، سرستون یک‌طبقه)؛ `ReportTableView` خودش دارد و در صفحه چندگزارشی `Kind="@_type"` بگیرد.
   چاپ همان صفحه است، اکسل همیشه همه ستون‌ها.
 - **نمودار**: `TrendChart` (HTML/CSS، راست به چپ)؛ گزارش ماهانه با `ReportTable.Chart`؛ ماه بی‌گردش با `MonthSeries.Fill` صفر می‌آید. رنگ‌ها فقط `--chart-1/2`.
+- **چاپ فرم‌ها** (اسکریپت ۳۹): `FormPrintService` (Host) از سرویس خود فرم یک `PrintDoc` می‌سازد و `/print/{Entity}/{Id}` با قالب مشترک نشان می‌دهد؛
+  فرم تازه = یک شاخه در `LoadAsync` و نامش در `Entities` (دکمه چاپ `FormToolbar` خودش می‌آید). سربرگ از `base.CompanyProfile` (`/base/company`،
+  `CompanyProfileService`؛ نشان در `base.CompanyLogo`). رسید و حواله بدون مبلغ چاپ می‌شود.
+- **جستجوی شماره** در Ctrl+K: `FormSearchService` با شماره دقیق پیدا و با `IRecordAccess` کنترل می‌کند (فرم تازه را اضافه کن). آخرین فرم‌ها: `RecentForms` (از عنوان تب).
+- **نقطه سفارش** `inv.Items.MinStock` در برابر جمع موجودی همه انبارها (گزارش `reorder`)؛ کاربر محدود به چند انبار آن را نمی‌بیند.
+- **پشتیبان‌گیری** (اسکریپت مرکزی ۰۳، `BackupService`، `BackupWorker`، `/admin/backup`، مجوز `sec.backup.manage`): مرکزی + شرکت‌های فعال با COPY_ONLY و CHECKSUM؛
+  خودکار پیش‌فرض خاموش، هفت فایل روز هفته و یک فایل هر ماه. بازگردانی در برنامه نیست.
 - صفحه نخست شخصی: `HomeLayout` (ترجیح `/home/layout`) و `HomeSettings`؛ شاخص یا بخش تازه را در `Parts` بیاور.
 - پارامتر string کامپوننت را همیشه با `@` بده (`Value="@_date"`)؛ بدون `@` خود متن «_date» فرستاده می‌شود.
 - **بسته نصب** (`installer/`، راهنما `installer/README.md`): `build.ps1` (publish + Inno Setup 6) ← `ErpSetup-x.exe`؛ IIS، SQL نمونه ERP،
@@ -143,7 +150,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`39_...sql`؛ دیتابیس مرکزی: `database/central/03_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`40_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

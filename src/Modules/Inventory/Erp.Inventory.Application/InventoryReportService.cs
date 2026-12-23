@@ -22,6 +22,7 @@ public class InventoryReportService(IInventoryDbContext db, IAccessControl acces
         ("movement", "گردش کالا", "هر کالا: مانده ابتدای بازه، ورود، خروج و مانده پایان (تعدادی) و ریال ورود و خروج محاسبه‌شده؛ سطح دوم به تفکیک انبار."),
         ("uninvoiced", "رسید و حواله فاکتورنشده", "سندهای انباری که هنوز فاکتور یا برگشتشان صادر نشده، با سن (روز)؛ سطح دوم ردیف‌های فاکتورنشده."),
         ("consumption", "مصرف به تفکیک مرکز", "حواله‌های مصرف هر مرکز هزینه (ریال پس از محاسبه بهای تمام‌شده)؛ سطح دوم به تفکیک عامل هزینه."),
+        ("reorder", "کالاهای زیر نقطه سفارش", "کالاهایی که جمع موجودی امروزشان به نقطه سفارش رسیده یا کمتر است؛ سطح دوم موجودی هر انبار. نقطه سفارش در «کالا و خدمات» تعیین می‌شود."),
         ("ledger", "کنترل موجودی با دفتر", "موجودی ریالی آخرین ماه محاسبه‌شده تا «تا تاریخ» در برابر مانده معین موجودی همان تاریخ؛ سطح دوم به تفکیک نوع کالا."),
     ];
 
@@ -37,6 +38,7 @@ public class InventoryReportService(IInventoryDbContext db, IAccessControl acces
             "movement" => await MovementAsync(f, ct),
             "uninvoiced" => await UninvoicedAsync(f, ct),
             "consumption" => await ConsumptionAsync(f, ct),
+            "reorder" => await ReorderAsync(ct),
             "ledger" => await LedgerAsync(f, ct),
             _ => throw new DomainException("نوع گزارش انبار نامعتبر است.")
         };
@@ -84,6 +86,33 @@ public class InventoryReportService(IInventoryDbContext db, IAccessControl acces
     private static ReportColumn Amt(string key, string title, string? group = null) => new(key, title, ReportColumnKind.Amount, group);
 
     // ---------------- گزارش‌ها ----------------
+
+    /// <summary>کالای فعالی که جمع موجودی‌اش به نقطه سفارش رسیده. نقطه سفارش برای کل شرکت است، پس کاربر محدود به چند انبار این گزارش را ندارد.</summary>
+    internal static async Task<List<(int ItemId, decimal MinStock, Dictionary<int, decimal> Stock)>> BelowMinAsync(IInventoryDbContext db, CancellationToken ct)
+    {
+        var mins = await db.Items.AsNoTracking().Where(i => i.IsActive && i.MinStock != null).Select(i => new { i.Id, Min = i.MinStock!.Value }).ToListAsync(ct);
+        if (mins.Count == 0) return [];
+        var stock = (await db.StockDocs.AsNoTracking()
+            .SelectMany(d => d.Lines.Select(l => new { l.ItemId, d.WarehouseId, Qty = (byte)d.DocType < 10 ? l.Quantity : -l.Quantity }))
+            .Where(l => db.Items.Any(i => i.Id == l.ItemId && i.IsActive && i.MinStock != null))
+            .GroupBy(x => new { x.ItemId, x.WarehouseId }).Select(g => new { g.Key.ItemId, g.Key.WarehouseId, Qty = g.Sum(x => x.Qty) })
+            .ToListAsync(ct)).ToLookup(x => x.ItemId);
+        return mins.Select(m => (m.Id, m.Min, Stock: stock[m.Id].Where(s => s.Qty != 0).ToDictionary(s => s.WarehouseId, s => s.Qty)))
+            .Where(m => m.Stock.Values.Sum() <= m.Min).ToList();
+    }
+
+    private async Task<ReportTable> ReorderAsync(CancellationToken ct)
+    {
+        if (access.WarehouseIds() is not null) throw new DomainException("نقطه سفارش با موجودی همه انبارها سنجیده می‌شود و شما فقط به بعضی انبارها دسترسی دارید.");
+        var below = await BelowMinAsync(db, ct);
+        var (items, warehouses) = (await ItemsAsync(below.Select(b => b.ItemId), ct), await WarehousesAsync(ct));
+        var rows = below.Select(b => (Row: b, Item: items[b.ItemId], Total: b.Stock.Values.Sum())).OrderBy(x => x.Item.Code, StringComparer.Ordinal)
+            .Select(x => Row(x.Row.Stock.Select(s => Row(null, ("title", warehouses.GetValueOrDefault(s.Key, "?")), ("stock", s.Value))).ToList(),
+                ("title", x.Item.Text), ("unit", x.Item.Unit), ("stock", x.Total), ("min", x.Row.MinStock), ("short", x.Row.MinStock - x.Total))).ToList();
+        return new ReportTable("کالاهای زیر نقطه سفارش", [$"موجودی تا {PersianDate.ToPersian(DateOnly.FromDateTime(clock.GetLocalNow().DateTime))}"],
+            [Text("title", "کالا / انبار"), Text("unit", "واحد"), Num("stock", "موجودی", sum: false), Num("min", "نقطه سفارش", sum: false), Num("short", "کمبود", sum: false)],
+            rows, false, "به تفکیک انبار");
+    }
 
     private async Task<ReportTable> MovementAsync(InventoryReportFilter f, CancellationToken ct)
     {

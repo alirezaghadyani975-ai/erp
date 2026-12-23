@@ -1,0 +1,111 @@
+@page "/base/company"
+@using Erp.BaseData.Application.Companies
+@using Erp.BaseData.Domain.Companies
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject Erp.Api.Infrastructure.AppSession Session
+
+<TabTitle Text="مشخصات شرکت" />
+
+<MudText Typo="Typo.h5" Class="mb-1">مشخصات شرکت</MudText>
+<PageHelp>سربرگ همه فرم‌های چاپی و مشخصات فروشنده در صورتحساب فروش از همین‌جا می‌آید. برای صورتحساب رسمی، شناسه ملی، شماره اقتصادی، کد پستی و نشانی را کامل کنید.</PageHelp>
+
+@if (_loading) { <MudProgressLinear Indeterminate="true" /> }
+else
+{
+    <MudPaper Class="pa-4" Elevation="1" Style="max-width:920px">
+        <MudForm @ref="_form" Spacing="0">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="8"><MudTextField @bind-Value="_name" Label="نام شرکت" Required="true" RequiredError="نام شرکت الزامی است." MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="4"><MudTextField @bind-Value="_registration" Label="شماره ثبت" MaxLength="20" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="4"><MudTextField @bind-Value="_nationalId" Label="شناسه ملی" MaxLength="16" Class="code" HelperText="۱۱ رقم؛ فروشنده حقیقی: کد ملی" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="4"><IdField Kind="IdKind.EconomicCode" @bind-Value="_economic" Label="شماره اقتصادی" /></MudItem>
+                <MudItem xs="12" sm="4"><IdField Kind="IdKind.Phone" @bind-Value="_phone" Label="تلفن" /></MudItem>
+                <MudItem xs="12" sm="4"><LookupSelect Category="@LookupCodes.City" @bind-Value="_cityId" Label="شهر" /></MudItem>
+                <MudItem xs="12" sm="4"><IdField Kind="IdKind.PostalCode" @bind-Value="_postal" Label="کد پستی" /></MudItem>
+                <MudItem xs="12"><MudTextField @bind-Value="_address" Label="نشانی" MaxLength="500" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12"><MudTextField @bind-Value="_note" Label="متن پایین صورتحساب فروش (اختیاری)" Lines="2" MaxLength="500" HelperText="مثلاً شماره حساب برای واریز یا شرایط تحویل" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            </MudGrid>
+        </MudForm>
+        <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-3">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="_busy">ذخیره</MudButton>
+        </MudStack>
+
+        <MudDivider Class="my-4" />
+        <h2 class="home-title">نشان شرکت</h2>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
+            @if (_logo is not null) { <img class="fp-logo company-logo" src="@_logo" alt="نشان شرکت" /> }
+            <MudFileUpload @key="_uploads" T="IBrowserFile" FilesChanged="UploadAsync" Accept="@string.Join(",", CompanyProfile.LogoTypes.Keys)" MaximumFileCount="1">
+                <CustomContent Context="upload">
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile" Disabled="_busy || !_saved" OnClick="upload.OpenFilePickerAsync">@(_logo is null ? "انتخاب عکس" : "تعویض عکس")</MudButton>
+                </CustomContent>
+                <SelectedTemplate></SelectedTemplate>
+            </MudFileUpload>
+            @if (_logo is not null) { <MudButton Color="Color.Error" OnClick="RemoveLogoAsync" Disabled="_busy">برداشتن نشان</MudButton> }
+        </MudStack>
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">@(_saved ? "PNG، JPG یا WebP تا ۵۱۲ کیلوبایت؛ روی کاغذ حدود ۲ سانتی‌متر چاپ می‌شود." : "اول مشخصات را ذخیره کنید.")</MudText>
+    </MudPaper>
+}
+
+@code {
+    private MudForm? _form;
+    private string? _name, _nationalId, _economic, _registration, _address, _postal, _phone, _note, _logo;
+    private int? _cityId;
+    private bool _loading = true, _busy, _saved;
+    private int _uploads;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var c = (await Backend.Run<CompanyProfileService, CompanyProfileDto?>(s => s.GetAsync(default))).Value;
+        _saved = c is not null;
+        _name = c?.Name ?? Session.Info?.CompanyTitle;
+        if (c is not null)
+            (_nationalId, _economic, _registration, _cityId, _address, _postal, _phone, _note) =
+                (c.NationalId, c.EconomicCode, c.RegistrationNo, c.CityId, c.Address, c.PostalCode, c.Phone, c.InvoiceNote);
+        await LoadLogoAsync();
+        _loading = false;
+    }
+
+    private async Task LoadLogoAsync()
+    {
+        var logo = (await Backend.Run<CompanyProfileService, CompanyLogo?>(s => s.GetLogoAsync(default))).Value;
+        _logo = logo is null ? null : $"data:{logo.ContentType};base64,{Convert.ToBase64String(logo.Content)}";
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_form is not null) { await _form.ValidateAsync(); if (!_form.IsValid) return; }
+        _busy = true;
+        var request = new CompanyProfileDto(_name, _nationalId, _economic, _registration, _cityId, _address, _postal, _phone, _note);
+        var r = await Backend.Run<CompanyProfileService>(s => s.SaveAsync(request, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _saved = true;
+        Snackbar.Add("مشخصات شرکت ذخیره شد.", Severity.Success);
+    }
+
+    private async Task UploadAsync(IBrowserFile? file)
+    {
+        if (file is null) return;
+        _busy = true;
+        try
+        {
+            if (file.Size > CompanyProfile.MaxLogoBytes) { Snackbar.Add("حجم نشان شرکت حداکثر ۵۱۲ کیلوبایت است.", Severity.Error); return; }
+            using var ms = new MemoryStream();
+            await using (var stream = file.OpenReadStream(CompanyProfile.MaxLogoBytes)) await stream.CopyToAsync(ms);
+            var (name, content) = (file.Name, ms.ToArray());
+            var r = await Backend.Run<CompanyProfileService>(s => s.SetLogoAsync(name, content, default));
+            if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+            await LoadLogoAsync();
+        }
+        catch (Exception e) when (e is IOException or JSException) { Snackbar.Add("خواندن فایل ناتمام ماند؛ دوباره انتخابش کنید.", Severity.Error); }
+        finally { _busy = false; _uploads++; }
+    }
+
+    private async Task RemoveLogoAsync()
+    {
+        var r = await Backend.Run<CompanyProfileService>(s => s.RemoveLogoAsync(default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _logo = null;
+    }
+}

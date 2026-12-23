@@ -17,6 +17,8 @@ public static class DependencyInjection
         services.AddScoped<RoleService>();
         services.AddScoped<CompanyAdminService>();
         services.AddScoped<SecurityLogService>();
+        services.AddScoped<BackupService>();
+        services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, BackupReminders>();
         return services;
     }
 }

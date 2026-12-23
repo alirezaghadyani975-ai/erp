@@ -12,6 +12,8 @@ public interface ISecurityDbContext
     IQueryable<Company> Companies { get; }
     IQueryable<SecurityLogEntry> SecurityLog { get; }
     IQueryable<SecuritySetting> Settings { get; }
+    IQueryable<BackupSettings> BackupSettings { get; }
+    IQueryable<BackupRecord> Backups { get; }
 
     void Add<T>(T entity) where T : class;
     void Remove<T>(T entity) where T : class;

@@ -10,6 +10,7 @@ public static class SecurityPermissions
     public const string Companies = "sec.company.manage";
     public const string Log = "sec.log.view";
     public const string Settings = "sec.settings.edit";
+    public const string Backup = "sec.backup.manage";
     public const string AuditHistory = "sys.audit.history";
     public const string AuditReport = "sys.audit.report";
     public const string Excel = "sys.export.excel";
@@ -20,6 +21,7 @@ public static class SecurityPermissions
         .Add("sec.company", "شرکت‌ها", ("manage", "مدیریت"))
         .Add("sec.log", "لاگ امنیتی", ("view", "مشاهده"))
         .Add("sec.settings", "تنظیمات امنیتی", ("edit", "اصلاح"))
+        .Add("sec.backup", "پشتیبان‌گیری", ("manage", "مدیریت"))
         .Add("sys.audit", "لاگ تغییرات", ("history", "تاریخچه فرم‌ها"), ("report", "گزارش کامل"))
         .Add("sys.export", "خروجی گرفتن", ("excel", "خروجی اکسل گزارش‌ها و فهرست‌ها"));
 }

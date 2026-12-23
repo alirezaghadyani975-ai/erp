@@ -1,0 +1,123 @@
+@page "/print/{Entity}/{Id:long}"
+@* نسخه چاپی فرم‌ها با قالب مشترک؛ داده را FormPrintService از خود فرم می‌سازد. با auto=true پنجره چاپ خودش باز می‌شود. *@
+@using Erp.Api.Infrastructure
+@using Erp.BaseData.Application.Companies
+@inject Backend Backend
+@inject IJSRuntime JS
+@inject AppSession Session
+
+<TabTitle Text="@(_doc is null ? "چاپ فرم" : $"چاپ {_doc.Title} {_doc.No}")" />
+
+@if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+else if (_doc is null) { <MudProgressLinear Indeterminate="true" /> }
+else
+{
+    var d = _doc;
+    <style>@@media print { @@page { size: A4 @(d.Landscape ? "landscape" : "portrait"); margin: 9mm; } }</style>
+    <div class="no-print">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-3">
+            <MudText Typo="Typo.h5">چاپ @d.Title @d.No</MudText>
+            <MudSpacer />
+            @if (d.Company.Address is null && d.Company.NationalId is null && Session.Has(BaseDataPermissions.Company))
+            {
+                <MudButton Href="/base/company" StartIcon="@Icons.Material.Outlined.Business">تکمیل مشخصات شرکت</MudButton>
+            }
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Print" OnClick="@(() => JS.InvokeVoidAsync("print").AsTask())">چاپ</MudButton>
+        </MudStack>
+    </div>
+
+    <div class="fp-scroll">
+    <div class="voucher-print form-print @(d.Landscape ? "is-wide" : null)">
+        <div class="vp-head">
+            <div class="vp-side">@if (d.Logo is not null) { <img class="fp-logo" src="@d.Logo" alt="نشان شرکت" /> }</div>
+            <div class="vp-center">
+                <div class="vp-company">@d.Company.Name</div>
+                <div class="vp-title">@d.Title</div>
+            </div>
+            <div class="vp-side fp-no">
+                <div>شماره: <b class="code">@d.No</b></div>
+                <div>تاریخ: <b class="code">@d.Date</b></div>
+            </div>
+        </div>
+
+        @if (d.Invoice)
+        {
+            @PartyBox("فروشنده", d.Company)
+            @PartyBox(d.PartyTitle!, d.Party)
+        }
+        else if (d.Party is { } party)
+        {
+            <div class="fp-line"><span>@d.PartyTitle: <b>@party.Name</b></span>@if (party.NationalId is not null) { <span>شناسه ملی: <span class="code">@party.NationalId</span></span> }</div>
+        }
+        @if (d.Info.Where(i => !string.IsNullOrWhiteSpace(i.Value)).ToList() is { Count: > 0 } info)
+        {
+            <div class="fp-line">@foreach (var (label, value) in info) { <span>@label: <b>@value</b></span> }</div>
+        }
+
+        <table class="vp-table">
+            <thead><tr>@foreach (var c in d.Columns) { <th style="@(c.Width > 0 ? $"width:{c.Width}%" : null)">@c.Title</th> }</tr></thead>
+            <tbody>
+                @foreach (var row in d.Rows)
+                {
+                    <tr>@for (var i = 0; i < d.Columns.Count; i++) { <td class="@d.Columns[i].Css">@row[i]</td> }</tr>
+                }
+            </tbody>
+            @if (d.Footer is { } footer)
+            {
+                var span = Math.Max(1, footer.Skip(1).TakeWhile(x => x is null).Count() + 1);
+                <tfoot>
+                    <tr>
+                        <td colspan="@span">@footer[0]</td>
+                        @for (var i = span; i < d.Columns.Count; i++) { <td class="@d.Columns[i].Css">@footer[i]</td> }
+                    </tr>
+                </tfoot>
+            }
+        </table>
+
+        @foreach (var (label, amount) in d.Totals) { <div class="fp-total"><span>@label:</span> <b>@Format.Amount(amount) ریال</b></div> }
+        @if (d.Total is decimal total) { <div class="fp-total">مبلغ به حروف: <b>@PersianWords.Rial(total)</b></div> }
+        @if (!string.IsNullOrWhiteSpace(d.Description)) { <div class="fp-text">شرح: @d.Description</div> }
+        @if (!string.IsNullOrWhiteSpace(d.Note)) { <div class="fp-text">@d.Note</div> }
+        <div class="vp-signs">@foreach (var s in d.Signs) { <div>@s</div> }</div>
+        <div class="vp-foot">چاپ: @Session.Info?.DisplayName — @Format.Today() @DateTime.Now.ToString("HH:mm")</div>
+    </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string Entity { get; set; } = "";
+    [Parameter] public long Id { get; set; }
+    [SupplyParameterFromQuery(Name = "auto")] public bool? Auto { get; set; }
+
+    private PrintDoc? _doc;
+    private string? _error;
+    private bool _printPending;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var (entity, id) = (Entity, Id);
+        var r = await Backend.Run<FormPrintService, PrintDoc>(s => s.GetAsync(entity, id, default));
+        (_doc, _error) = (r.Value, r.Error);
+        _printPending = Auto == true && r.Success;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_printPending) return;
+        _printPending = false;
+        await JS.InvokeVoidAsync("erpPrint");
+    }
+
+    private static RenderFragment PartyBox(string title, PrintParty? p) => @<div class="fp-party">
+        <div class="fp-party-title">@title</div>
+        <div class="fp-party-body">
+            <span>نام: <b>@p?.Name</b></span>
+            <span>شناسه ملی: <span class="code">@(p?.NationalId ?? "—")</span></span>
+            <span>شماره اقتصادی: <span class="code">@(p?.EconomicCode ?? "—")</span></span>
+            @if (p?.RegistrationNo is not null) { <span>شماره ثبت: <span class="code">@p.RegistrationNo</span></span> }
+            <span>کد پستی: <span class="code">@(p?.PostalCode ?? "—")</span></span>
+            <span>تلفن: <span class="code">@(p?.Phone ?? "—")</span></span>
+            <span class="fp-wide">نشانی: @(p?.Address ?? "—")</span>
+        </div>
+    </div>;
+}

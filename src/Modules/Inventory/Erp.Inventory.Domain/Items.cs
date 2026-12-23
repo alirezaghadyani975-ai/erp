@@ -60,10 +60,10 @@ public class Item : AggregateRoot<int>
     private Item() { } // EF
 
     public Item(string code, string title, ItemGroup group, short unitId, string? taxItemId, bool vatExempt, string? barcode,
-        decimal? salesPrice, string? notes, DateTime nowUtc, byte? categoryId = null)
+        decimal? salesPrice, string? notes, DateTime nowUtc, byte? categoryId = null, decimal? minStock = null)
     {
         CreatedAt = nowUtc;
-        Update(code, title, group, unitId, taxItemId, vatExempt, barcode, salesPrice, notes, categoryId);
+        Update(code, title, group, unitId, taxItemId, vatExempt, barcode, salesPrice, notes, categoryId, minStock);
     }
 
     public string Code { get; private set; } = null!;
@@ -77,18 +77,21 @@ public class Item : AggregateRoot<int>
     public bool VatExempt { get; private set; }
     public string? Barcode { get; private set; }
     public decimal? SalesPrice { get; private set; }
+    /// <summary>نقطه سفارش: کمترین موجودی مجاز (جمع انبارها)؛ خالی = کنترل نمی‌شود. فقط کالا.</summary>
+    public decimal? MinStock { get; private set; }
     public bool IsActive { get; private set; } = true;
     public string? Notes { get; private set; }
     public DateTime CreatedAt { get; private set; }
 
     public void Update(string code, string title, ItemGroup group, short unitId, string? taxItemId, bool vatExempt, string? barcode,
-        decimal? salesPrice, string? notes, byte? categoryId = null)
+        decimal? salesPrice, string? notes, byte? categoryId = null, decimal? minStock = null)
     {
         if (group.Kind == ItemKind.Goods && categoryId is null) throw new DomainException("نوع کالا (مواد، نیم‌ساخته، محصول، ...) الزامی است.");
         Code = Texts.Required(code, "کد کالا", 30);
         Title = Texts.Required(title, "عنوان کالا", 200);
         if (unitId <= 0) throw new DomainException("واحد سنجش الزامی است.");
         if (salesPrice is < 0) throw new DomainException("قیمت فروش نمی‌تواند منفی باشد.");
+        if (minStock is < 0) throw new DomainException("نقطه سفارش نمی‌تواند منفی باشد.");
 
         var tax = PersianText.NormalizeOrNull(taxItemId)?.Replace(" ", "");
         if (tax is not null && (tax.Length != 13 || !tax.All(char.IsAsciiDigit)))
@@ -104,6 +107,7 @@ public class Item : AggregateRoot<int>
             ? (b.Length <= 50 ? b : throw new DomainException("بارکد حداکثر ۵۰ نویسه است."))
             : null;
         SalesPrice = salesPrice is { } p ? Math.Round(p, 4) : null;
+        MinStock = group.Kind == ItemKind.Goods && minStock is > 0 and var m ? Math.Round(m, 6) : null;
         Notes = Texts.Optional(notes, "توضیحات", 500);
     }
 

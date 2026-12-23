@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.AddScoped<VatRateService>();
         services.AddScoped<UserStateService>();
         services.AddScoped<RecordAttachmentService>();
+        services.AddScoped<Companies.CompanyProfileService>();
         return services;
     }
 }

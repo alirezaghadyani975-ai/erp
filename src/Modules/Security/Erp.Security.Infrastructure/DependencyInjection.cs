@@ -26,6 +26,7 @@ public static class DependencyInjection
         services.TryAddSingleton<DatabaseMigrator>();
         services.AddScoped<ICompanyProvisioner, CompanyProvisioner>();
         services.AddScoped<IScopeItemSource, ScopeItemSource>();
+        services.AddSingleton<IBackupRunner, BackupRunner>();
         services.AddScoped<SecurityBootstrapper>();
         return services;
     }

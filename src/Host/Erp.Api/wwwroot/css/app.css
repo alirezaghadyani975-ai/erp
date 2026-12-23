@@ -212,6 +212,19 @@ kbd { font-family: inherit; font-size: .75rem; padding: 1px 5px; border: 1px sol
 .voucher-print .vp-signs { display: flex; justify-content: space-around; margin-top: 26px; text-align: center; }
 .voucher-print .vp-signs > div { flex: 0 0 25%; border-top: 1px dashed #000; padding-top: 4px; padding-bottom: 28px; }
 .voucher-print .vp-foot { font-size: 8pt; color: #555; text-align: left; margin-top: 6px; }
+/* فرم‌های چاپی (FormPrint) با همان قالب سند */
+.form-print.is-wide { max-width: 1240px; font-size: 9pt; }
+@media screen { .fp-scroll { overflow-x: auto; } .form-print { min-width: 700px; } .form-print.is-wide { min-width: 980px; } }
+.form-print .fp-no { text-align: right; padding-inline-start: 14%; }
+.fp-logo { max-width: 34mm; max-height: 20mm; object-fit: contain; }
+.company-logo { background: #fff; border: 1px solid var(--mud-palette-lines-default); border-radius: 6px; padding: 6px; }
+.fp-party { display: flex; border: 1px solid #000; border-bottom: 0; }
+.fp-party-title { flex: 0 0 26px; display: grid; place-items: center; writing-mode: vertical-rl; font-weight: 700; font-size: 8.5pt; background: #eee; border-inline-end: 1px solid #000; padding: 4px 0; }
+.fp-party-body { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 14px; padding: 5px 8px; line-height: 1.8; }
+.fp-party-body .fp-wide { grid-column: 1 / -1; }
+.fp-line { display: flex; flex-wrap: wrap; gap: 2px 28px; border: 1px solid #000; border-bottom: 0; padding: 5px 8px; line-height: 1.8; }
+.fp-total { padding: 5px 8px; border: 1px solid #000; border-top: 0; }
+.fp-text { margin-top: 6px; line-height: 1.8; white-space: pre-line; }
 .voucher-print.is-draft::after { content: "پیش‌نویس"; position: absolute; top: 40%; left: 0; right: 0; text-align: center;
     font-size: 72pt; font-weight: 800; color: rgba(0,0,0,.07); transform: rotate(-18deg); pointer-events: none; }
 @media print {
@@ -220,6 +233,8 @@ kbd { font-family: inherit; font-size: .75rem; padding: 1px 5px; border: 1px sol
     .voucher-print:last-of-type { page-break-after: auto; break-after: auto; }
     .voucher-print .vp-table th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .voucher-print .vp-table thead { display: table-header-group; }
+    .fp-party-title { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .form-print .vp-table tr { break-inside: avoid; }
 }
 
 /* صورت‌های مالی */

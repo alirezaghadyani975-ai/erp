@@ -1,6 +1,8 @@
+using Erp.BaseData.Application.Companies;
 using Erp.BaseData.Application.Users;
 using Erp.BaseData.Domain.Attachments;
 using Erp.BaseData.Domain.Banks;
+using Erp.BaseData.Domain.Companies;
 using Erp.BaseData.Domain.Lookups;
 using Erp.BaseData.Domain.Persons;
 using Erp.BaseData.Domain.Taxes;
@@ -18,6 +20,11 @@ public interface IBaseDataDbContext
     DbSet<Bank> Banks { get; }
     DbSet<VatRate> VatRates { get; }
     DbSet<Attachment> Attachments { get; }
+    DbSet<CompanyProfile> CompanyProfiles { get; }
+
+    /// <summary>نشان شرکت (base.CompanyLogo)؛ null در ذخیره = برداشتن.</summary>
+    Task<CompanyLogo?> GetCompanyLogoAsync(CancellationToken ct);
+    Task SaveCompanyLogoAsync(CompanyLogo? logo, CancellationToken ct);
 
     /// <summary>محتوای پیوست (base.AttachmentContents) جدا از ردیف آن.</summary>
     Task SaveAttachmentContentAsync(int attachmentId, byte[] content, CancellationToken ct);

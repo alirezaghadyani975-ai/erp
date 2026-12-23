@@ -13,11 +13,13 @@ public static class BaseDataPermissions
     public const string Lookups = "base.lookup.edit";
     public const string Banks = "base.bank.edit";
     public const string VatRates = "base.vat.edit";
+    public const string Company = "base.company.edit";
 
     public static IPermissionSource List { get; } = new PermissionList("اطلاعات پایه")
         .Crud("base.person", "اشخاص")
         .Add("base.personrole", "نقش‌های اشخاص", ("edit", "تعریف و اصلاح"))
         .Add("base.lookup", "جدول‌های پایه", ("edit", "تعریف و اصلاح"))
         .Add("base.bank", "بانک‌ها", ("edit", "تعریف و اصلاح"))
-        .Add("base.vat", "نرخ مالیات و عوارض", ("edit", "تعریف و اصلاح"));
+        .Add("base.vat", "نرخ مالیات و عوارض", ("edit", "تعریف و اصلاح"))
+        .Add("base.company", "مشخصات شرکت", ("edit", "اصلاح"));
 }

@@ -17,6 +17,8 @@ public class SecurityDbContext(DbContextOptions<SecurityDbContext> options) : Db
     public IQueryable<Company> Companies => Set<Company>();
     public IQueryable<SecurityLogEntry> SecurityLog => Set<SecurityLogEntry>();
     public IQueryable<SecuritySetting> Settings => Set<SecuritySetting>();
+    public IQueryable<BackupSettings> BackupSettings => Set<BackupSettings>();
+    public IQueryable<BackupRecord> Backups => Set<BackupRecord>();
 
     void ISecurityDbContext.Add<T>(T entity) => Set<T>().Add(entity);
     void ISecurityDbContext.Remove<T>(T entity) => Set<T>().Remove(entity);
@@ -104,6 +106,25 @@ public class SecurityDbContext(DbContextOptions<SecurityDbContext> options) : Db
             b.Property(l => l.Ip).HasMaxLength(45).IsUnicode(false);
             b.Property(l => l.Details).HasMaxLength(1000);
             b.Property(l => l.At).HasColumnType("datetime2(3)");
+        });
+
+        m.Entity<BackupSettings>(b =>
+        {
+            b.ToTable("BackupSettings");
+            b.HasKey(s => s.Id);
+            b.Property(s => s.Folder).HasMaxLength(200);
+        });
+
+        m.Entity<BackupRecord>(b =>
+        {
+            b.ToTable("Backups");
+            b.HasKey(r => r.Id);
+            b.Property(r => r.DatabaseName).HasMaxLength(128);
+            b.Property(r => r.FilePath).HasMaxLength(400);
+            b.Property(r => r.Error).HasMaxLength(500);
+            b.Property(r => r.UserName).HasMaxLength(50);
+            b.Property(r => r.StartedAt).HasColumnType("datetime2(0)");
+            b.Property(r => r.FinishedAt).HasColumnType("datetime2(0)");
         });
 
         m.Entity<SecuritySetting>(b =>

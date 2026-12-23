@@ -289,7 +289,7 @@ public static class AuditLabels
         ["PostingTemplate"] = "الگوی صدور سند", ["PostingTemplateLine"] = "ردیف الگوی سند",
         ["Person"] = "شخص", ["PersonRole"] = "نقش شخص", ["PersonAddress"] = "نشانی شخص", ["PersonContact"] = "رابط شخص",
         ["PersonBankAccount"] = "حساب بانکی شخص", ["PersonAttachment"] = "پیوست شخص", ["Attachment"] = "پیوست", ["PersonRoleType"] = "نقش اشخاص",
-        ["LookupItem"] = "قلم جدول پایه", ["Bank"] = "بانک", ["VatRate"] = "نرخ مالیات و عوارض",
+        ["LookupItem"] = "قلم جدول پایه", ["Bank"] = "بانک", ["VatRate"] = "نرخ مالیات و عوارض", ["CompanyProfile"] = "مشخصات شرکت",
         ["CostFactor"] = "عامل هزینه", ["CostCenter"] = "مرکز هزینه", ["CostCenterType"] = "نوع مرکز هزینه",
         ["CostCenterAllocation"] = "تسهیم مرکز هزینه",
         ["ExpenseInvoice"] = "شناسایی هزینه", ["ExpenseInvoiceLine"] = "ردیف شناسایی هزینه",
@@ -384,7 +384,7 @@ public static class AuditLabels
         "Voucher", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ChequeOperation", "Guarantee", "ExpenseInvoice",
         "Person", "Account", "DetailType", "DetailAccount", "FiscalYear", "PostingTemplate", "CostCenter", "CostFactor",
         "CostCenterType", "CashBox", "BankAccount", "ImprestFund", "TransactionType", "InstrumentBook", "BankGuarantee",
-        "Bank", "LookupItem", "PersonRoleType", "VatRate",
+        "Bank", "LookupItem", "PersonRoleType", "VatRate", "CompanyProfile",
     ];
 
     public static string Field(string name) => Fields.GetValueOrDefault(name, name);

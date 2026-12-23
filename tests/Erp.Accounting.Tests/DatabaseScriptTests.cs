@@ -32,7 +32,8 @@ public class DatabaseScriptTests
              "Erp.Database.Migrations.33_bom_edit.sql", "Erp.Database.Migrations.34_cost_elements.sql",
              "Erp.Database.Migrations.35_bank_reconciliation_voucher_templates.sql",
              "Erp.Database.Migrations.36_late_invoice_leave_carry.sql",
-             "Erp.Database.Migrations.37_user_states.sql", "Erp.Database.Migrations.38_attachments.sql"],
+             "Erp.Database.Migrations.37_user_states.sql", "Erp.Database.Migrations.38_attachments.sql",
+             "Erp.Database.Migrations.39_company_profile_reorder.sql"],
             names);
     }
 
@@ -41,6 +42,6 @@ public class DatabaseScriptTests
     {
         var assembly = typeof(Erp.Database.DatabaseMigrator).Assembly;
         var names = assembly.GetManifestResourceNames().Where(n => n.StartsWith("Erp.Database.Central.")).Order().ToList();
-        Assert.Equal(["Erp.Database.Central.01_security.sql", "Erp.Database.Central.02_warehouse_scope.sql"], names);
+        Assert.Equal(["Erp.Database.Central.01_security.sql", "Erp.Database.Central.02_warehouse_scope.sql", "Erp.Database.Central.03_backups.sql"], names);
     }
 }

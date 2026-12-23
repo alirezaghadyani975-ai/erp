@@ -45,6 +45,7 @@
             <MudTh><MudTableSortLabel T="ItemDto" SortBy="@(x => x.TaxItemId)">شناسه مودیان</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ItemDto" SortBy="@(x => x.VatExempt)">ارزش افزوده</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="ItemDto" SortBy="@(x => x.SalesPrice)">قیمت فروش</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="ItemDto" SortBy="@(x => x.MinStock)">نقطه سفارش</MudTableSortLabel></MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>
@@ -63,6 +64,7 @@
             </MudTd>
             <MudTd>@(context.VatExempt ? "معاف" : "مشمول")</MudTd>
             <MudTd Class="num">@(context.SalesPrice is { } p ? Format.Amount(p) : "")</MudTd>
+            <MudTd Class="num">@context.MinStock?.ToString("#,0.######")</MudTd>
             <MudTd Style="text-align:left">
                 <IfAllowed Permission="@InventoryPermissions.ItemDelete">
                     <span @onclick:stopPropagation="true">
@@ -129,6 +131,13 @@
                 <MudNumericField T="decimal?" @bind-Value="_price" Label="قیمت پیش‌فرض فروش (ریال)" Format="#,0.####" HideSpinButtons="true" Min="0"
                                  Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
+            @if (IsGoods)
+            {
+                <MudItem xs="12" sm="6">
+                    <MudNumericField T="decimal?" @bind-Value="_min" Label="نقطه سفارش (اختیاری)" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num"
+                                     HelperText="با رسیدن جمع موجودی انبارها به این مقدار یادآوری می‌شود" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+            }
             <MudItem xs="12" sm="6" Class="d-flex align-center">
                 <MudSwitch T="bool" @bind-Value="_exempt" Color="Color.Warning" Label="معاف از ارزش افزوده" />
             </MudItem>
@@ -160,7 +169,7 @@
     private byte? _category;
     private List<ItemCategoryDto> _categories = [];
     private bool IsGoods => _groups.FirstOrDefault(g => g.Id == _groupEdit)?.Kind != ItemKind.Service;
-    private decimal? _price;
+    private decimal? _price, _min;
     private bool _exempt, _active = true;
 
     private IEnumerable<ItemDto> Visible => _items
@@ -190,7 +199,7 @@
         (_editId, _code, _title, _taxItemId, _barcode, _notes, _price, _exempt, _active) = (null, null, null, null, null, null, null, false, true);
         _groupEdit = _group ?? (_groups.FirstOrDefault(g => g.IsActive && g.Kind == ItemKind.Goods) ?? _groups.FirstOrDefault(g => g.IsActive))?.Id;
         _unit = (_units.FirstOrDefault(u => u.Title == "عدد") ?? _units.FirstOrDefault())?.Id;
-        _category = null;
+        (_category, _min) = (null, null);
         _editOpen = true;
         return Task.CompletedTask;
     }
@@ -199,13 +208,13 @@
     {
         (_editId, _code, _title, _taxItemId, _barcode, _notes, _price, _exempt, _active, _groupEdit, _unit) =
             (i.Id, i.Code, i.Title, i.TaxItemId, i.Barcode, i.Notes, i.SalesPrice, i.VatExempt, i.IsActive, i.GroupId, i.UnitId);
-        _category = i.CategoryId;
+        (_category, _min) = (i.CategoryId, i.MinStock);
         _editOpen = true;
     }
 
     private async Task SaveAsync()
     {
-        var request = new SaveItemRequest(_code, _title!, _groupEdit!.Value, _unit!.Value, _taxItemId, _exempt, _barcode, _price, _active, _notes, IsGoods ? _category : null);
+        var request = new SaveItemRequest(_code, _title!, _groupEdit!.Value, _unit!.Value, _taxItemId, _exempt, _barcode, _price, _active, _notes, IsGoods ? _category : null, IsGoods ? _min : null);
         var error = _editId is int id
             ? (await Backend.Run<ItemService>(s => s.UpdateAsync(id, request, default))).Error
             : (await Backend.Run<ItemService, int>(s => s.CreateAsync(request, default))).Error;
@@ -234,5 +243,6 @@
         new("شناسه مودیان", i => i.TaxItemId, ExcelKind.Code),
         new("ارزش افزوده", i => i.VatExempt ? "معاف" : "مشمول"),
         new("قیمت فروش", i => i.SalesPrice, ExcelKind.Amount),
+        new("نقطه سفارش", i => i.MinStock, ExcelKind.Number),
     ], Visible.ToList());
 }

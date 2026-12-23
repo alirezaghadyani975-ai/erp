@@ -54,6 +54,12 @@
         {
             <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.ReceiptLong" OnClick="() => Tabs.Go(VoucherUrl(vid))">مشاهده سند</MudButton>
         }
+        @if (!IsNew && !Editing && AuditEntity is not null && AuditId > 0 && Erp.Api.Infrastructure.FormPrintService.Entities.Contains(AuditEntity))
+        {
+            <MudTooltip Text="چاپ">
+                <MudIconButton Icon="@Icons.Material.Outlined.Print" Href="@($"/print/{AuditEntity}/{AuditId}?auto=true")" aria-label="چاپ" />
+            </MudTooltip>
+        }
         @if (!IsNew && CanAttach && RecordId > 0 && (AttachEntity ?? AuditEntity) is { } attachTo && attachTo != "Person")
         {
             <AttachmentButton Entity="@attachTo" Id="RecordId.Value" Title="@Title" CanAdd="@(Allowed("create") || Allowed("edit"))" CanDelete="@Allowed("edit")" />

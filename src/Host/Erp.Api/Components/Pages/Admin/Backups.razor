@@ -1,0 +1,108 @@
+@page "/admin/backup"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject Erp.Api.Infrastructure.AppSession Session
+@inject ReminderCenter Reminders
+
+<TabTitle Text="پشتیبان‌گیری" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">پشتیبان‌گیری</MudText>
+    <MudSpacer />
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Backup" OnClick="RunAsync" Disabled="_busy || _settings is null">@(_running ? "در حال پشتیبان‌گیری …" : "پشتیبان بگیر")</MudButton>
+</MudStack>
+<PageHelp>
+    از دیتابیس مرکزی (کاربران و دسترسی‌ها) و دیتابیس همه شرکت‌های فعال پشتیبان کامل گرفته می‌شود. فایل‌ها روی سرور SQL نوشته می‌شوند، نه روی این دستگاه؛
+    یک نسخه را مرتب روی دیسک یا دستگاه دیگری ببرید، چون خرابی همان دیسک هم داده و هم پشتیبان را از بین می‌برد.
+</PageHelp>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+@if (_running) { <MudProgressLinear Indeterminate="true" Class="mb-2" /> }
+
+@if (_settings is not null)
+{
+    <MudPaper Class="pa-4 mb-3" Elevation="1">
+        <h2 class="home-title">پشتیبان خودکار روزانه</h2>
+        <MudGrid Spacing="2" Class="align-end">
+            <MudItem xs="12" sm="3" md="2"><MudSwitch T="bool" @bind-Value="_enabled" Color="Color.Success" Label="@(_enabled ? "روشن" : "خاموش")" /></MudItem>
+            <MudItem xs="12" sm="3" md="2">
+                <MudSelect T="int" @bind-Value="_hour" Label="ساعت شروع" ToStringFunc="@(h => $"{h:00}:00")" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Disabled="!_enabled">
+                    @for (var h = 0; h < 24; h++) { var hour = h; <MudSelectItem T="int" Value="hour">@($"{hour:00}:00")</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="6">
+                <MudTextField T="string" @bind-Value="_folder" Label="پوشه روی سرور" Placeholder="@_settings.DefaultFolder" MaxLength="200" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="12" md="2"><MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">ذخیره تنظیم</MudButton></MudItem>
+        </MudGrid>
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">
+            پوشه خالی یعنی پوشه پیش‌فرض SQL Server. هفت نسخه روزانه (هر روز هفته یک فایل) و یک نسخه برای هر ماه می‌ماند. پشتیبان دستی هم در همین پوشه است و خودش پاک نمی‌شود.
+        </MudText>
+    </MudPaper>
+
+    <MudPaper Class="pa-3" Elevation="1">
+        <h2 class="home-title">سابقه</h2>
+        <MudTable T="BackupDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading">
+            <HeaderContent><MudTh>زمان</MudTh><MudTh>دیتابیس</MudTh><MudTh>نتیجه</MudTh><MudTh>فایل</MudTh><MudTh Class="num">حجم</MudTh><MudTh>نوع</MudTh></HeaderContent>
+            <RowTemplate>
+                <MudTd><span class="code">@context.StartedAt</span></MudTd>
+                <MudTd><span class="code">@context.Database</span></MudTd>
+                <MudTd>
+                    <MudChip T="string" Size="Size.Small" Color="@(context.Ok ? Color.Success : Color.Error)">@(context.Ok ? "موفق" : "ناموفق")</MudChip>
+                    @if (!context.Ok) { <div class="select-hint">@context.Error</div> }
+                </MudTd>
+                <MudTd><span class="code">@context.FilePath</span></MudTd>
+                <MudTd Class="num">@(context.SizeBytes is long b ? $"{b / 1024.0 / 1024.0:#,0.0} MB" : "")</MudTd>
+                <MudTd>@(context.IsAutomatic ? "خودکار" : $"دستی ({context.UserName})")</MudTd>
+            </RowTemplate>
+            <NoRecordsContent><MudText Class="pa-4">هنوز از داخل برنامه پشتیبانی گرفته نشده است.</MudText></NoRecordsContent>
+        </MudTable>
+    </MudPaper>
+}
+
+@code {
+    private BackupSettingsDto? _settings;
+    private List<BackupDto> _rows = [];
+    private bool _enabled, _busy, _running, _loading = true;
+    private int _hour = 22;
+    private string? _folder, _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var s = await Backend.Run<BackupService, BackupSettingsDto>(x => x.GetSettingsAsync(default));
+        if (!s.Success) { (_error, _loading) = (s.Error, false); return; }
+        _settings = s.Value!;
+        (_enabled, _hour, _folder) = (_settings.IsEnabled, _settings.Hour, _settings.Folder);
+        _rows = (await Backend.Run<BackupService, List<BackupDto>>(x => x.HistoryAsync(default))).Value ?? [];
+        _loading = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var (enabled, hour, folder) = (_enabled, _hour, _folder);
+        var r = await Backend.Run<BackupService>(s => s.SaveSettingsAsync(enabled, hour, folder, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        Snackbar.Add("تنظیم پشتیبان‌گیری ذخیره شد.", Severity.Success);
+        await LoadAsync();
+        await Reminders.RefreshAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        _busy = _running = true;
+        var user = Session.UserName;
+        var r = await Backend.Run<BackupService, List<BackupDto>>(s => s.RunNowAsync(user, default));
+        _busy = _running = false;
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        else if (r.Value!.Any(b => !b.Ok)) Snackbar.Add("پشتیبان بعضی دیتابیس‌ها گرفته نشد؛ علت در سابقه نوشته شده است.", Severity.Error);
+        else Snackbar.Add($"پشتیبان {r.Value!.Count} دیتابیس گرفته شد.", Severity.Success);
+        await LoadAsync();
+        await Reminders.RefreshAsync();
+    }
+}

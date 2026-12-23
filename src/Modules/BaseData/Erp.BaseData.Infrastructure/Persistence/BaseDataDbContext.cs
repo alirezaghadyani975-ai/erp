@@ -1,7 +1,9 @@
 using Erp.BaseData.Application.Abstractions;
+using Erp.BaseData.Application.Companies;
 using Erp.BaseData.Application.Users;
 using Erp.BaseData.Domain.Attachments;
 using Erp.BaseData.Domain.Banks;
+using Erp.BaseData.Domain.Companies;
 using Erp.BaseData.Domain.Lookups;
 using Erp.BaseData.Domain.Persons;
 using Erp.BaseData.Domain.Taxes;
@@ -27,6 +29,18 @@ public class BaseDataDbContext : DbContext, IBaseDataDbContext
     public DbSet<Bank> Banks => Set<Bank>();
     public DbSet<VatRate> VatRates => Set<VatRate>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
+
+    public Task<CompanyLogo?> GetCompanyLogoAsync(CancellationToken ct) =>
+        Database.SqlQuery<CompanyLogo>($"SELECT ContentType, Content FROM base.CompanyLogo").FirstOrDefaultAsync(ct);
+
+    public async Task SaveCompanyLogoAsync(CompanyLogo? logo, CancellationToken ct)
+    {
+        if (logo is null) { await Database.ExecuteSqlAsync($"DELETE base.CompanyLogo", ct); return; }
+        var changed = await Database.ExecuteSqlAsync($"UPDATE base.CompanyLogo SET ContentType = {logo.ContentType}, Content = {logo.Content}", ct);
+        if (changed == 0)
+            await Database.ExecuteSqlAsync($"INSERT base.CompanyLogo (CompanyId, ContentType, Content) VALUES ({CompanyProfile.TheId}, {logo.ContentType}, {logo.Content})", ct);
+    }
 
     public Task SaveAttachmentContentAsync(int attachmentId, byte[] content, CancellationToken ct) =>
         Database.ExecuteSqlInterpolatedAsync($"INSERT base.AttachmentContents (AttachmentId, Content) VALUES ({attachmentId}, {content})", ct);

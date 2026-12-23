@@ -175,6 +175,7 @@ public static class AppMenu
         ]),
         new("اطلاعات پایه", Icons.Material.Outlined.Storage, Children:
         [
+            new("مشخصات شرکت", Icons.Material.Outlined.Business, "/base/company", P(B.Company)),
             new("اشخاص", Icons.Material.Outlined.People, "/persons", P(B.PersonView)),
             new("نقش‌های اشخاص", Icons.Material.Outlined.Label, "/base/roles", P(B.PersonRoles)),
             new("جدول‌های پایه", Icons.Material.Outlined.ListAlt, "/base/lookups", P(B.Lookups)),
@@ -186,6 +187,7 @@ public static class AppMenu
             new("کاربران", Icons.Material.Outlined.ManageAccounts, "/admin/users", P(S.Users)),
             new("نقش‌ها و مجوزها", Icons.Material.Outlined.Key, "/admin/roles", P(S.Roles)),
             new("شرکت‌ها", Icons.Material.Outlined.Business, "/admin/companies", P(S.Companies)),
+            new("پشتیبان‌گیری", Icons.Material.Outlined.Backup, "/admin/backup", P(S.Backup)),
             new("لاگ تغییرات", Icons.Material.Outlined.History, "/admin/audit", P(S.AuditReport)),
             new("لاگ امنیتی", Icons.Material.Outlined.Shield, "/admin/security-log", P(S.Log)),
             new("تنظیمات امنیتی", Icons.Material.Outlined.Settings, "/admin/settings", P(S.Settings)),
@@ -289,10 +291,12 @@ public static class AppMenu
         ("/base/lookups", P(B.Lookups)),
         ("/base/banks", P(B.Banks)),
         ("/base/vat-rates", P(B.VatRates)),
+        ("/base/company", P(B.Company)),
         ("/admin/users", P(S.Users)),
         ("/admin/roles", P(S.Roles)),
         ("/admin/companies", P(S.Companies)),
         ("/admin/audit", P(S.AuditReport)),
+        ("/admin/backup", P(S.Backup)),
         ("/admin/security-log", P(S.Log)),
         ("/admin/settings", P(S.Settings)),
     ];

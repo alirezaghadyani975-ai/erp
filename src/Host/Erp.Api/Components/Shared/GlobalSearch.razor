@@ -1,11 +1,12 @@
-@* جستجوی سراسری (Ctrl+K): فرم‌ها، معین‌ها (← دفتر معین) و اشخاص *@
+@* جستجوی سراسری (Ctrl+K): فرم‌ها، شماره فرم و چک، معین‌ها (← دفتر معین) و اشخاص؛ خالی = آخرین فرم‌های بازشده *@
 @inject Backend Backend
 @inject NavigationManager Nav
 @inject Erp.Api.Infrastructure.AppSession Session
+@inject RecentForms Recent
 
 <div id="global-search" class="global-search">
     <MudAutocomplete T="SearchHit" @ref="_box" Value="_value" ValueChanged="Go" SearchFunc="Search"
-                     ToStringFunc="@(h => h?.Title)" Placeholder="جستجو: فرم، معین، شخص   (Ctrl+K)"
+                     ToStringFunc="@(h => h?.Title)" Placeholder="جستجو: فرم، شماره، معین، شخص   (Ctrl+K)"
                      DebounceInterval="200" MaxItems="25" Dense="true" ResetValueOnEmptyText="true" SelectValueOnTab="true"
                      Variant="Variant.Outlined" Margin="Margin.Dense" AdornmentIcon="@Icons.Material.Outlined.Search" AdornmentAriaLabel="نمایش فرم‌ها" aria-label="جستجوی سراسری"
                      Class="global-search-box">
@@ -29,9 +30,18 @@
     private async Task<IEnumerable<SearchHit>> Search(string? term, CancellationToken ct)
     {
         term = PersianText.NormalizeOrNull(term);
-        if (term is null) return AppForms.Visible(Session).Take(10).Select(Form);
+        if (term is null)
+            return (await Recent.ListAsync()).Where(r => AppMenu.CanOpen(Session, r.Url)).Take(6).Select(r => new SearchHit(r.Title, "اخیر", r.Url, Icons.Material.Outlined.History))
+                .Concat(AppForms.Visible(Session).Take(10).Select(Form));
 
         var hits = AppForms.Visible(Session).Where(f => f.Title.Contains(term) || f.Keywords.Contains(term)).Select(Form).ToList();
+
+        // عدد (شماره فرم، سند یا چک) یا متنی که رقم دارد (شماره فاکتور فروشنده)
+        if (term.Any(char.IsAsciiDigit))
+        {
+            var forms = await Backend.Run<Erp.Api.Infrastructure.FormSearchService, List<Erp.Api.Infrastructure.FormHit>>(s => s.FindAsync(term, ct));
+            hits.AddRange((forms.Value ?? []).Select(f => new SearchHit(f.Title, f.Subtitle, f.Url, Icons.Material.Outlined.Description)));
+        }
 
         var accounts = Session.Has(Erp.Accounting.Application.AccountingPermissions.Ledger)
             ? await Backend.Run<AccountService, List<AccountDto>>(s => s.SearchPostableAsync(term, ct))

@@ -279,12 +279,12 @@ public sealed record SaveItemGroupRequest(string Title, ItemKind Kind, int Sales
 
 public sealed record ItemDto(int Id, string Code, string Title, ItemKind Kind, int GroupId, string GroupTitle,
     short UnitId, string UnitTitle, string? TaxItemId, bool VatExempt, string? Barcode, decimal? SalesPrice, bool IsActive, string? Notes,
-    byte? CategoryId = null, string? CategoryTitle = null);
+    byte? CategoryId = null, string? CategoryTitle = null, decimal? MinStock = null);
 
 /// <param name="Code">خالی = کد بعدی خودکار.</param>
 public sealed record SaveItemRequest(string? Code, string Title, int GroupId, short UnitId, string? TaxItemId = null,
     bool VatExempt = false, string? Barcode = null, decimal? SalesPrice = null, bool IsActive = true, string? Notes = null,
-    byte? CategoryId = null);
+    byte? CategoryId = null, decimal? MinStock = null);
 
 public sealed record ItemUnitDto(short Id, string Title);
 

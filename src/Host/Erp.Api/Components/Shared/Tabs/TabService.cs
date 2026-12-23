@@ -33,6 +33,12 @@ public sealed class TabService(NavigationManager nav)
 
     public event Action? Changed;
 
+    /// <summary>عنوان یک تب معلوم شد (کلید، عنوان).</summary>
+    public event Action<string, string>? Titled;
+
+    /// <summary>رکورد این تب حذف شد.</summary>
+    public event Action<string>? Deleted;
+
     // ---------------- تغییرات ذخیره‌نشده ----------------
 
     private readonly HashSet<string> _dirty = [];
@@ -122,7 +128,11 @@ public sealed class TabService(NavigationManager nav)
     public void CloseCurrentAndGo(string uri)
     {
         var current = ActiveKey;
-        if (current is not null and not HomeKey) _tabs.RemoveAll(t => t.Key == current);
+        if (current is not null and not HomeKey)
+        {
+            _tabs.RemoveAll(t => t.Key == current);
+            Deleted?.Invoke(current);
+        }
         ActiveKey = null;
         nav.NavigateTo(uri);
     }
@@ -163,6 +173,7 @@ public sealed class TabService(NavigationManager nav)
         var tab = _tabs.FirstOrDefault(t => t.Key == key);
         if (tab is null || tab.Title == title) return;
         tab.Title = title;
+        Titled?.Invoke(key, title);
         Changed?.Invoke();
     }
 
