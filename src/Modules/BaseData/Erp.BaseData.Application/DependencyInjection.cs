@@ -1,3 +1,4 @@
+using Erp.BaseData.Application.Attachments;
 using Erp.BaseData.Application.Banks;
 using Erp.BaseData.Application.Lookups;
 using Erp.BaseData.Application.Persons;
@@ -17,6 +18,7 @@ public static class DependencyInjection
         services.AddScoped<BankService>();
         services.AddScoped<VatRateService>();
         services.AddScoped<UserStateService>();
+        services.AddScoped<RecordAttachmentService>();
         return services;
     }
 }

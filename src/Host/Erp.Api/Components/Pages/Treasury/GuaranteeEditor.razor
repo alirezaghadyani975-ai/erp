@@ -70,7 +70,7 @@
         </MudItem>
         <MudItem xs="12" sm="6" md="3"><PersianDateField @bind-Value="_date" Label="تاریخ ثبت" Required="true" Disabled="ReadOnly" /></MudItem>
         <MudItem xs="12" md="6">
-            <PersonPicker @bind-PersonId="_personId" PersonName="@_personName" Required="true" Disabled="ReadOnly"
+            <PersonPicker @bind-PersonId="_personId" PersonName="@_personName" NewRole="customer" Required="true" Disabled="ReadOnly"
                           Label="@(_direction == GuaranteeDirection.Received ? "تضمین‌دهنده" : "ذی‌نفع (گیرنده تضمین)")" />
         </MudItem>
 

@@ -58,7 +58,7 @@
             <PersianDateField @bind-Value="_date" Label="تاریخ" Required="true" Disabled="ReadOnly" />
         </MudItem>
         <MudItem xs="12" sm="6" md="5">
-            <PersonPicker @bind-PersonId="_personId" PersonName="@_personName" Label="@(IsPayment ? "دریافت‌کننده (طرف حساب)" : "پرداخت‌کننده (طرف حساب)")"
+            <PersonPicker @bind-PersonId="_personId" PersonName="@_personName" NewRole="@(IsPayment ? "supplier" : "customer")" Label="@(IsPayment ? "دریافت‌کننده (طرف حساب)" : "پرداخت‌کننده (طرف حساب)")"
                           Required="true" Disabled="ReadOnly" />
         </MudItem>
         <MudItem xs="12" sm="6" md="4">
@@ -102,7 +102,7 @@
         <tbody>
             @foreach (var (line, i) in _lines.Select((l, i) => (l, i)))
             {
-                <tr>
+                <tr @key="line">
                     <td class="code">@(i + 1)</td>
                     <td>
                         <MudSelect T="Instrument" Value="line.Instrument" ValueChanged="v => InstrumentChanged(line, v)" Dense="true" Disabled="ReadOnly"

@@ -74,7 +74,7 @@
         @if (_type.HasParty())
         {
             <MudItem xs="12" sm="6" md="3">
-                <PersonPicker PersonId="_partyId" PersonIdChanged="PartyChanged" PersonName="@_partyName" Label="@_type.PartyTitle()"
+                <PersonPicker PersonId="_partyId" PersonIdChanged="PartyChanged" PersonName="@_partyName" NewRole="@(_type.IsReturn() ? null : Receipts ? "supplier" : "customer")" Label="@_type.PartyTitle()"
                               Required="true" Disabled="@(ReadOnly || (_type.IsReturn() && _lines.Count > 0))" ShowErrors="_check" />
             </MudItem>
         }
@@ -130,7 +130,7 @@
             <tbody>
                 @foreach (var (line, i) in _lines.Select((l, i) => (l, i)))
                 {
-                    <tr>
+                    <tr @key="line">
                         <td class="code">@(i + 1)</td>
                         <td>
                             @if (line.SourceLineId is not null)
@@ -140,11 +140,7 @@
                             }
                             else
                             {
-                                <MudAutocomplete T="ItemDto" Value="line.Item" ValueChanged="it => line.Item = it" SearchFunc="SearchItems"
-                                                 ToStringFunc="@(it => it is null ? null : $"{it.Code} - {it.Title}")" Placeholder="کد، نام یا بارکد"
-                                                 ResetValueOnEmptyText="true" Dense="true" MaxItems="40" Disabled="ReadOnly"
-                                                 Error="@(_check && line.Item is null)" ErrorText="کالا را انتخاب کنید"
-                                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                <ItemPicker @bind-Value="line.Item" Items="_items" Filter="@(i => i.Kind == ItemKind.Goods)" Disabled="ReadOnly" ShowErrors="_check" />
                             }
                             @if (line.Invoice is { } inv)
                             {
@@ -208,7 +204,8 @@
         </div>
         @if (!ReadOnly && !_type.IsReturn())
         {
-            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="() => _lines.Add(new LineModel())" Class="mt-1">ردیف جدید</MudButton>
+            <MudButton data-add-line Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="() => _lines.Add(new LineModel())" Class="mt-1">ردیف جدید</MudButton>
+            <PasteLines TLine="LineModel" Columns="PasteColumns" Parse="ParseLineAsync" OnAdd="AddPasted" />
         }
         <MudDivider Class="my-3" />
         <MudText Typo="Typo.body2">جمع مقدار: <b class="num">@_lines.Sum(l => l.Quantity).ToString("#,0.######")</b> در @_lines.Count ردیف</MudText>
@@ -389,12 +386,33 @@
             $"{x.Date} · {x.PartyName ?? x.Warehouse}", x.TotalQuantity.ToString("#,0.######"))).ToList();
     }
 
-    private Task<IEnumerable<ItemDto>> SearchItems(string? term, CancellationToken ct)
+    private PasteColumn[] PasteColumns => _type switch
     {
-        IEnumerable<ItemDto> list = _items.Where(i => i.IsActive && i.Kind == ItemKind.Goods);
-        term = PersianText.NormalizeOrNull(term);
-        if (term is not null) list = list.Where(i => i.Title.Contains(term) || i.Code.StartsWith(term) || i.Barcode == term);
-        return Task.FromResult(list);
+        StockDocType.Opening => [ItemColumn, new("مقدار", "تعداد"), new("فی", "قیمت", "بهای واحد"), new("شرح")],
+        StockDocType.Consumption => [ItemColumn, new("مقدار", "تعداد"), new("عامل هزینه", "عامل"), new("مرکز هزینه", "مرکز"), new("شرح")],
+        _ => [ItemColumn, new("مقدار", "تعداد"), new("شرح")],
+    };
+    private static readonly PasteColumn ItemColumn = new("کالا", "کد کالا", "نام کالا", "بارکد", "کد");
+
+    private Task<LineModel> ParseLineAsync(ExcelRow row)
+    {
+        var line = new LineModel
+        {
+            Item = PasteLookup.Item(_items.Where(i => i.IsActive && i.Kind == ItemKind.Goods), row.Text("کالا")),
+            Quantity = PasteLookup.Positive(row, "مقدار"), Price = HasPrice ? row.Number("فی") : null, Description = row.Text("شرح"),
+        };
+        if (_type == StockDocType.Consumption)
+        {
+            line.Factor = row.Text("عامل هزینه") is null ? null : PasteLookup.Factor(_factors, row.Text("عامل هزینه"));
+            if (line.Factor?.Nature != CostNature.Finance && row.Text("مرکز هزینه") is { } center) line.CenterId = PasteLookup.Center(_centers, center).Id;
+        }
+        return Task.FromResult(line);
+    }
+
+    private void AddPasted(List<LineModel> lines)
+    {
+        _lines.RemoveAll(l => l.Item is null);
+        _lines.AddRange(lines);
     }
 
     private Task<IEnumerable<CostFactorDto>> SearchFactors(string? term, CancellationToken ct)

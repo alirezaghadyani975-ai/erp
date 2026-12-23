@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Unicode;
 using Erp.SharedKernel.Abstractions;
+using Erp.SharedKernel.Domain;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -205,6 +206,14 @@ public sealed class AuditInterceptor(ICurrentUser user, AuditScope scope, IServi
             if (sync) context.Database.ExecuteSqlRaw(sql.ToString(), parameters);
             else await context.Database.ExecuteSqlRawAsync(sql.ToString(), parameters, ct);
         }
+
+        // پیوست‌های فرم حذف‌شده در همان تراکنش پاک می‌شوند (کلید خارجی ندارند)
+        foreach (var p in list.Where(p => p is { Action: 'D', Parent: null, EntityId: > 0 }))
+        {
+            FormattableString delete = $"DELETE base.Attachments WHERE EntityName = {p.Entity} AND EntityId = {p.EntityId}";
+            if (sync) context.Database.ExecuteSqlInterpolated(delete);
+            else await context.Database.ExecuteSqlInterpolatedAsync(delete, ct);
+        }
     }
 
     private static string NameOf(EntityEntry e) => e.Metadata.ClrType.Name;
@@ -236,6 +245,7 @@ public sealed class AuditInterceptor(ICurrentUser user, AuditScope scope, IServi
     private static (string Entity, long Id)? ParentOf(DbContext context, EntityEntry e, bool original, int depth = 0)
     {
         if (depth > 3) return null;
+        if (e.Entity is IAttachedTo attached) return (attached.EntityName, attached.EntityId);
         foreach (var fk in e.Metadata.GetForeignKeys())
         {
             if (fk.PrincipalToDependent is null && !fk.IsOwnership) continue;

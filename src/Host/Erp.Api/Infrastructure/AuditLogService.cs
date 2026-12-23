@@ -22,7 +22,7 @@ public sealed record AuditFilter(string? FromDate = null, string? ToDate = null,
 /// <summary>
 /// خواندن لاگ تغییرات (audit.ChangeLog) دیتابیس شرکت جاری: تاریخچه یک فرم (با ردیف‌هایش) و گزارش کامل با فیلتر.
 /// </summary>
-public sealed class AuditLogService(CompanyConnection connection, IAccessControl access, IServiceProvider services)
+public sealed class AuditLogService(CompanyConnection connection, IAccessControl access, IRecordAccess records)
 {
     private const string Columns =
         "Id, [At], EntityName, EntityId, [Action], OldValue, NewValue, UserName, Ip, OperationId, ParentEntity, ParentId";
@@ -48,32 +48,9 @@ public sealed class AuditLogService(CompanyConnection connection, IAccessControl
     private async Task DemandCanSeeAsync(string entity, long id, CancellationToken ct)
     {
         if (access.IsSystemAdmin) return;
-        T S<T>() where T : notnull => services.GetRequiredService<T>();
         try
         {
-            switch (entity)
-            {
-                case "Voucher": await S<Erp.Accounting.Application.Vouchers.VoucherService>().GetAsync(id, ct); break;
-                case "Receipt": await S<Erp.Treasury.Application.ReceiptService>().GetAsync(id, ct); break;
-                case "Payment": await S<Erp.Treasury.Application.PaymentService>().GetAsync(id, ct); break;
-                case "Transfer": await S<Erp.Treasury.Application.TransferService>().GetAsync(id, ct); break;
-                case "ImprestSettlement": await S<Erp.Treasury.Application.ImprestSettlementService>().GetAsync(id, ct); break;
-                case "ChequeOperation": await S<Erp.Treasury.Application.ChequeOperationService>().GetAsync(id, ct); break;
-                case "Guarantee": await S<Erp.Treasury.Application.GuaranteeService>().GetAsync(id, ct); break;
-                case "ExpenseInvoice": await S<Erp.Expenses.Application.ExpenseInvoiceService>().GetAsync(id, ct); break;
-                case "SalesInvoice": await S<Erp.Sales.Application.SalesInvoiceService>().GetAsync(id, ct); break;
-                case "SalesReturn": await S<Erp.Sales.Application.SalesReturnService>().GetAsync(id, ct); break;
-                case "PurchaseInvoice": await S<Erp.Purchases.Application.PurchaseInvoiceService>().GetAsync(id, ct); break;
-                case "PurchaseReturn": await S<Erp.Purchases.Application.PurchaseReturnService>().GetAsync(id, ct); break;
-                case "StockDoc": await S<Erp.Inventory.Application.StockDocService>().GetAsync(id, ct); break;
-                case "Employee": await S<Erp.Personnel.Application.EmployeeService>().GetAsync((int)id, ct); break;
-                case "Decree": await S<Erp.Payroll.Application.DecreeService>().GetAsync((int)id, ct); break;
-                case "PayRun": await S<Erp.Payroll.Application.PayRunService>().GetAsync((int)id, ct); break;
-                case "Person": await S<Erp.BaseData.Application.Persons.PersonService>().GetAsync((int)id, ct); break;
-                case "CostCenter": await S<Erp.Costing.Application.Centers.CostCenterService>().GetAsync((int)id, ct); break;
-                default:
-                    throw new ForbiddenException("تاریخچه این مورد فقط از گزارش «لاگ تغییرات» دیده می‌شود.");
-            }
+            await records.DemandAsync(entity, id, RecordAction.View, ct);
         }
         catch (Erp.SharedKernel.Domain.NotFoundException)
         {
@@ -191,7 +168,8 @@ public sealed class AuditLogService(CompanyConnection connection, IAccessControl
 
     /// <summary>فیلدهای فنی که به کاربر نشان داده نمی‌شوند: شناسه، کلید والد و شناسه ردیف‌ها.</summary>
     private static bool IsTechnical(string field, RawEntry e) =>
-        field == "Id" || field.EndsWith("LineId", StringComparison.Ordinal) || field is "SourceEntityId" or "OperationId"
+        (e.Entity == "Attachment" && field is "EntityName" or "EntityId" or "UploadedBy" or "UploadedAt")
+        || field == "Id" || field.EndsWith("LineId", StringComparison.Ordinal) || field is "SourceEntityId" or "OperationId"
             or "InvoiceId" or "PaymentId" or "ReceiptId" or "SettlementId"
         || (e.ParentEntity is not null && field == e.ParentEntity + "Id");
 
@@ -310,7 +288,7 @@ public static class AuditLabels
         ["DetailType"] = "گروه تفصیلی", ["DetailAccount"] = "حساب تفصیلی", ["FiscalYear"] = "سال مالی", ["FiscalPeriod"] = "دوره مالی",
         ["PostingTemplate"] = "الگوی صدور سند", ["PostingTemplateLine"] = "ردیف الگوی سند",
         ["Person"] = "شخص", ["PersonRole"] = "نقش شخص", ["PersonAddress"] = "نشانی شخص", ["PersonContact"] = "رابط شخص",
-        ["PersonBankAccount"] = "حساب بانکی شخص", ["PersonAttachment"] = "پیوست شخص", ["PersonRoleType"] = "نقش اشخاص",
+        ["PersonBankAccount"] = "حساب بانکی شخص", ["PersonAttachment"] = "پیوست شخص", ["Attachment"] = "پیوست", ["PersonRoleType"] = "نقش اشخاص",
         ["LookupItem"] = "قلم جدول پایه", ["Bank"] = "بانک", ["VatRate"] = "نرخ مالیات و عوارض",
         ["CostFactor"] = "عامل هزینه", ["CostCenter"] = "مرکز هزینه", ["CostCenterType"] = "نوع مرکز هزینه",
         ["CostCenterAllocation"] = "تسهیم مرکز هزینه",
@@ -325,6 +303,7 @@ public static class AuditLabels
 
     private static readonly Dictionary<string, string> Fields = new()
     {
+        ["FileName"] = "نام فایل", ["SizeBytes"] = "حجم (بایت)", ["UploadedByName"] = "پیوست‌کننده",
         ["Title"] = "عنوان", ["Code"] = "کد", ["Description"] = "شرح", ["Notes"] = "توضیحات", ["IsActive"] = "فعال", ["IsOpening"] = "اول دوره",
         ["Amount"] = "مبلغ", ["VatAmount"] = "ارزش افزوده", ["Debit"] = "بدهکار", ["Credit"] = "بستانکار", ["Total"] = "جمع",
         ["Fee"] = "کارمزد", ["DocNo"] = "شماره", ["DocDate"] = "تاریخ", ["VoucherDate"] = "تاریخ سند", ["Date"] = "تاریخ",

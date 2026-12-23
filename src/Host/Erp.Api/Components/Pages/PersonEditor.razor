@@ -241,7 +241,7 @@
                             <tr>
                                 <td>@f.Title</td>
                                 <td><MudLink Href="@($"/api/base/persons/attachments/{f.Id}")" Target="_blank">@f.FileName</MudLink></td>
-                                <td class="code">@FileSize(f.SizeBytes)</td>
+                                <td class="code">@Format.FileSize(f.SizeBytes)</td>
                                 <td class="code">@f.UploadedAt</td>
                                 <td style="text-align:left">
                                     <MudIconButton Icon="@Icons.Material.Outlined.Delete" Color="Color.Error" Size="Size.Small"
@@ -336,13 +336,6 @@
     }
 
     private static string Counted(string title, int count) => count == 0 ? title : $"{title} ({count})";
-
-    private static string FileSize(int bytes) => bytes switch
-    {
-        < 1024 => $"{bytes} B",
-        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
-        _ => $"{bytes / 1024.0 / 1024.0:0.#} MB"
-    };
 
     private void KindChanged(PersonKind kind)
     {

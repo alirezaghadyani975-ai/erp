@@ -1,0 +1,93 @@
+@* تنظیم صفحه نخست برای همین کاربر: چه بخش‌هایی دیده شود و کدام فرم‌ها در دسترسی سریع باشند. *@
+@inject UserPrefs Prefs
+@inject Erp.Api.Infrastructure.AppSession Session
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">تنظیم صفحه نخست</MudText></TitleContent>
+    <DialogContent>
+        <h3 class="home-title">دسترسی سریع</h3>
+        <ul class="home-sort">
+            @foreach (var f in _edit.QuickForms(Session))
+            {
+                <li>
+                    <MudIcon Icon="@f.Icon" />
+                    <span>@f.Title</span>
+                    <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp" Size="Size.Small" OnClick="() => Move(f.Url, -1)" aria-label="@($"بالا بردن {f.Title}")" />
+                    <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" OnClick="() => Move(f.Url, 1)" aria-label="@($"پایین بردن {f.Title}")" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="() => _edit.Quick.Remove(f.Url)" aria-label="@($"برداشتن {f.Title}")" />
+                </li>
+            }
+        </ul>
+        <MudAutocomplete @key="_edit.Quick.Count" T="AppForms.Item" Value="null" ValueChanged="Add" SearchFunc="Search" ToStringFunc="@(f => f?.Title)" MaxItems="30"
+                         Label="افزودن فرم" Placeholder="نام فرم یا گزارش" Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_edit.Quick.Count >= MaxQuick">
+            <ItemTemplate Context="f">@f.Title <span class="select-hint">(@f.Group)</span></ItemTemplate>
+        </MudAutocomplete>
+
+        @if (Parts.Count > 0)
+        {
+            <h3 class="home-title mt-4">بخش‌های صفحه</h3>
+            @foreach (var (key, title) in Parts)
+            {
+                <MudCheckBox T="bool" Value="_edit.Shows(key)" ValueChanged="v => Show(key, v)" Label="@title" Dense="true" Color="Color.Primary" />
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _edit = new()">چیدمان اولیه</MudButton>
+        <MudSpacer />
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private const int MaxQuick = 12;
+
+    /// <summary>بخش‌هایی که این کاربر می‌بیند: کلید و عنوان.</summary>
+    [Parameter] public IReadOnlyList<(string Key, string Title)> Parts { get; set; } = [];
+    [Parameter] public EventCallback<HomeLayout> Changed { get; set; }
+
+    private HomeLayout _edit = new();
+    private bool _open;
+
+    public void Open(HomeLayout current)
+    {
+        (_edit, _open) = (current.Copy(), true);
+        StateHasChanged();
+    }
+
+    private void Show(string key, bool show)
+    {
+        _edit.Hidden.Remove(key);
+        if (!show) _edit.Hidden.Add(key);
+    }
+
+    /// <summary>جابه‌جایی میان فرم‌هایی که کاربر می‌بیند.</summary>
+    private void Move(string url, int step)
+    {
+        var visible = _edit.QuickForms(Session).Select(f => f.Url).ToList();
+        var to = visible.IndexOf(url) + step;
+        if (to < 0 || to >= visible.Count) return;
+        var (a, b) = (_edit.Quick.IndexOf(url), _edit.Quick.IndexOf(visible[to]));
+        (_edit.Quick[a], _edit.Quick[b]) = (_edit.Quick[b], _edit.Quick[a]);
+    }
+
+    private void Add(AppForms.Item? form)
+    {
+        if (form is not null && !_edit.Quick.Contains(form.Url)) _edit.Quick.Add(form.Url);
+    }
+
+    private Task<IEnumerable<AppForms.Item>> Search(string? term, CancellationToken ct)
+    {
+        term = PersianText.NormalizeOrNull(term);
+        return Task.FromResult(AppForms.Visible(Session).Where(f => !_edit.Quick.Contains(f.Url)
+            && (term is null || f.Title.Contains(term) || f.Group.Contains(term) || f.Keywords.Contains(term))));
+    }
+
+    private async Task SaveAsync()
+    {
+        await _edit.SaveAsync(Prefs);
+        _open = false;
+        await Changed.InvokeAsync(_edit);
+    }
+}

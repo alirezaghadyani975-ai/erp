@@ -1,0 +1,116 @@
+@* تعریف سریع شخص از داخل فرم: فقط نام، شناسه ملی، موبایل و نقش؛ بقیه بعداً از فرم اشخاص. همان PersonService.CreateAsync. *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">شخص تازه</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3" Style="white-space:pre-line">@_error</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="12">
+                <MudRadioGroup T="PersonKind" @bind-Value="_p.Kind">
+                    <MudRadio T="PersonKind" Value="PersonKind.Natural" Dense="true">حقیقی</MudRadio>
+                    <MudRadio T="PersonKind" Value="PersonKind.Legal" Dense="true">حقوقی</MudRadio>
+                </MudRadioGroup>
+            </MudItem>
+            @if (_p.Kind == PersonKind.Natural)
+            {
+                <MudItem xs="12" sm="6"><MudTextField @bind-Value="_p.FirstName" Label="نام" Required="true" RequiredError="نام الزامی است." Immediate="true" AutoFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="6"><MudTextField @bind-Value="_p.LastName" Label="نام خانوادگی" Required="true" RequiredError="نام خانوادگی الزامی است." Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            }
+            else
+            {
+                <MudItem xs="12"><MudTextField @bind-Value="_p.LegalName" Label="نام شرکت یا سازمان" Required="true" RequiredError="نام الزامی است." Immediate="true" AutoFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            }
+            <MudItem xs="12" sm="6">
+                <MudTextField @bind-Value="_p.NationalId" Label="@(_p.Kind == PersonKind.Natural ? "کد ملی" : "شناسه ملی")" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="6"><MudTextField @bind-Value="_p.Mobile" Label="@(_p.Kind == PersonKind.Natural ? "موبایل" : "موبایل رابط")" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="6">
+                <MudSelect T="short?" @bind-Value="_role" Label="نقش" Required="true" RequiredError="نقش الزامی است." Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var r in _roles.Where(r => r.Code != "employee")) { <MudSelectItem T="short?" Value="r.Id">@r.Title</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+        @if (_similar.Count > 0)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">
+                شخص مشابه از قبل هست؛ اگر همان است انتخابش کنید:
+                @foreach (var d in _similar)
+                {
+                    <div><MudLink OnClick="() => PickAsync(d.Id)">@d.DisplayName</MudLink> <span class="select-hint">(@d.Reason)</span></div>
+                }
+            </MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy || !Ready">@(_similar.Count > 0 ? "شخص دیگری است؛ ثبت شود" : "ثبت و انتخاب")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>شخص ثبت‌شده (یا شخص مشابهی که کاربر انتخاب کرده).</summary>
+    [Parameter, EditorRequired] public EventCallback<PersonListItemDto> OnCreated { get; set; }
+
+    private SavePersonRequest _p = new();
+    private List<PersonRoleTypeDto> _roles = [];
+    private short? _role;
+    private List<DuplicateDto> _similar = [];
+    private bool _open, _busy;
+    private string? _error;
+
+    private bool Ready => _role is not null && (_p.Kind == PersonKind.Natural
+        ? !string.IsNullOrWhiteSpace(_p.FirstName) && !string.IsNullOrWhiteSpace(_p.LastName) : !string.IsNullOrWhiteSpace(_p.LegalName));
+
+    /// <param name="name">متنی که کاربر جستجو کرده؛ به نام و نام خانوادگی یا نام شرکت تبدیل می‌شود.</param>
+    /// <param name="roleCode">نقش پیش‌فرض (customer یا supplier).</param>
+    public async Task OpenAsync(string? name, string? roleCode)
+    {
+        if (_roles.Count == 0) _roles = (await Backend.Run<PersonService, List<PersonRoleTypeDto>>(s => s.GetRoleTypesAsync(false, default))).Value ?? [];
+        (_p, _similar, _error) = (new(), [], null);
+        _role = _roles.FirstOrDefault(r => r.Code == roleCode)?.Id;
+        name = PersianText.NormalizeOrNull(name);
+        if (name is not null && !name.Any(char.IsDigit))
+        {
+            var parts = name.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts[0] is "شرکت" or "موسسه" or "مؤسسه" or "فروشگاه" or "بانک" or "سازمان" or "کارخانه")
+                (_p.Kind, _p.LegalName) = (PersonKind.Legal, name);
+            else if (parts.Length == 2) (_p.FirstName, _p.LastName) = (parts[0], parts[1]);
+            else _p.LastName = name;
+        }
+        _open = true;
+        StateHasChanged();
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            _error = null;
+            _p.RoleIds = [_role!.Value];
+            if (_p.Kind == PersonKind.Natural) _p.LegalName = null; else (_p.FirstName, _p.LastName) = (null, null);
+            var request = _p;
+            if (_similar.Count == 0)
+            {
+                var d = await Backend.Run<PersonService, List<DuplicateDto>>(s => s.FindDuplicatesAsync(request, null, default));
+                if (d.Value is { Count: > 0 } found) { _similar = found; return; }
+            }
+            var r = await Backend.Run<PersonService, int>(s => s.CreateAsync(request, default));
+            if (!r.Success) { _error = r.Error; return; }
+            Snackbar.Add("شخص ثبت و انتخاب شد.", Severity.Success);
+            await PickAsync(r.Value);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task PickAsync(int id)
+    {
+        var name = _similar.FirstOrDefault(d => d.Id == id)?.DisplayName
+            ?? (_p.Kind == PersonKind.Natural ? $"{_p.FirstName} {_p.LastName}" : _p.LegalName!);
+        var found = (await Backend.Run<PersonService, List<PersonListItemDto>>(s => s.SearchAsync(name, null, null, true, default))).Value?.FirstOrDefault(p => p.Id == id);
+        _open = false;
+        await OnCreated.InvokeAsync(found ?? new PersonListItemDto(id, _p.Kind, name, null, null, true, [], null, null, null));
+    }
+}

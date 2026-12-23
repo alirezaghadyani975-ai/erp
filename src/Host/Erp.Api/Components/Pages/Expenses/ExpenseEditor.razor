@@ -40,7 +40,7 @@
             <PersianDateField @bind-Value="_date" Label="تاریخ" Required="true" Disabled="ReadOnly" />
         </MudItem>
         <MudItem xs="12" sm="6" md="4">
-            <PersonPicker @bind-PersonId="_supplierId" PersonName="@_supplierName" Label="تأمین‌کننده (طرف حساب)" Required="true" Disabled="ReadOnly" />
+            <PersonPicker @bind-PersonId="_supplierId" PersonName="@_supplierName" NewRole="supplier" Label="تأمین‌کننده (طرف حساب)" Required="true" Disabled="ReadOnly" />
         </MudItem>
         <MudItem xs="12" sm="6" md="2">
             <MudTextField @bind-Value="_invoiceNo" Label="ش. فاکتور فروشنده" MaxLength="50" Disabled="ReadOnly"
@@ -83,7 +83,7 @@
         <tbody>
             @foreach (var (line, i) in _lines.Select((l, i) => (l, i)))
             {
-                <tr>
+                <tr @key="line">
                     <td class="code">@(i + 1)</td>
                     <td>
                         <MudAutocomplete T="CostFactorDto" Value="line.Factor" ValueChanged="f => FactorChanged(line, f)" SearchFunc="SearchFactors"
@@ -137,7 +137,8 @@
     </table>
     @if (!ReadOnly)
     {
-        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="AddLine" Class="mt-1">ردیف جدید</MudButton>
+        <MudButton data-add-line Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="AddLine" Class="mt-1">ردیف جدید</MudButton>
+        <PasteLines TLine="LineModel" Columns="PasteColumns" Parse="ParseLineAsync" OnAdd="AddPasted" />
     }
 
     <MudDivider Class="my-3" />
@@ -228,6 +229,22 @@
     {
         var last = _lines.LastOrDefault();
         _lines.Add(new LineModel { CenterId = last?.CenterId });
+    }
+
+    private static readonly PasteColumn[] PasteColumns =
+        [new("عامل هزینه", "عامل", "کد عامل"), new("مرکز هزینه", "مرکز", "کد مرکز"), new("مبلغ"), new("ارزش افزوده", "مالیات", "ارزش‌افزوده"), new("شرح")];
+
+    private Task<LineModel> ParseLineAsync(ExcelRow row)
+    {
+        var line = new LineModel { Factor = PasteLookup.Factor(_factors, row.Text("عامل هزینه")), Amount = PasteLookup.Positive(row, "مبلغ"), Vat = row.Number("ارزش افزوده") ?? 0, Description = row.Text("شرح") };
+        if (line.Factor!.Nature != CostNature.Finance && row.Text("مرکز هزینه") is { } center) line.CenterId = PasteLookup.Center(_centers, center).Id;
+        return Task.FromResult(line);
+    }
+
+    private void AddPasted(List<LineModel> lines)
+    {
+        _lines.RemoveAll(l => l.Factor is null && l.Amount == 0);
+        _lines.AddRange(lines);
     }
 
     private static void FactorChanged(LineModel line, CostFactorDto? factor)

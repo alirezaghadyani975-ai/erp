@@ -1,0 +1,175 @@
+@* چسباندن ردیف‌ها از اکسل در جدول ثبت: با Ctrl+V داخل جدول یا دکمه «چسباندن از اکسل». پیش‌نمایش با تطبیق ستون‌ها و خطای هر ردیف
+   نشان داده می‌شود و فقط ردیف‌های بی‌خطا اضافه می‌شوند. کنار دکمه «ردیف جدید» همان جدول گذاشته شود. *@
+@typeparam TLine where TLine : class
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject TabService Tabs
+@inject ISnackbar Snackbar
+
+<span data-paste-root="@_id" class="paste-lines edit-only">
+    <MudTooltip Text="ردیف‌ها را در اکسل کپی کنید و همین‌جا یا داخل جدول Ctrl+V بزنید">
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.ContentPaste" OnClick="Open">چسباندن از اکسل</MudButton>
+    </MudTooltip>
+    <span class="grid-keys">Enter خانه بعد، ↑ ↓ ردیف دیگر، Ctrl+D مثل بالا@(Keys is null ? "" : $"، {Keys}")</span>
+</span>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">چسباندن ردیف‌ها از اکسل</MudText></TitleContent>
+    <DialogContent>
+        @if (_rows.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="mb-2">
+                ردیف‌ها را در اکسل انتخاب و کپی کنید، بعد در کادر زیر Ctrl+V بزنید. ترتیب ستون‌ها: @string.Join("، ", Columns.Select(c => c.Title)).
+                اگر سطر سرستون را هم کپی کنید، ترتیب مهم نیست.
+            </MudText>
+            <textarea class="paste-box" data-paste-box="@_id" data-no-draft rows="6" aria-label="جای چسباندن ردیف‌های اکسل" placeholder="Ctrl+V"></textarea>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Class="mb-2">
+                @Good.Count ردیف آماده است@(Bad > 0 ? $" و {Bad} ردیف خطا دارد (اضافه نمی‌شود)" : "").
+                @if (_rows.Count > PreviewRows) { <span>@PreviewRows ردیف اول@(Bad > 0 ? " (خطادارها بالاتر)" : "") نمایش داده شده است.</span> }
+            </MudText>
+            <div class="paste-preview">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            @for (var c = 0; c < _map.Length; c++)
+                            {
+                                var index = c;
+                                <th>
+                                    <select aria-label="@($"ستون {index + 1}")" value="@(_map[index] ?? -1)" @onchange="e => MapChangedAsync(index, e.Value)">
+                                        <option value="-1">(نادیده)</option>
+                                        @for (var k = 0; k < Columns.Count; k++) { <option value="@k">@Columns[k].Title</option> }
+                                    </select>
+                                </th>
+                            }
+                            <th>وضعیت</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in _parsed.OrderByDescending(r => r.Error is not null).ThenBy(r => r.No).Take(PreviewRows))
+                        {
+                            <tr class="@(r.Error is null ? null : "bad")">
+                                <td>@r.No</td>
+                                @for (var c = 0; c < _map.Length; c++) { <td>@(c < r.Cells.Length ? r.Cells[c] : "")</td> }
+                                <td>@(r.Error ?? "✓")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        @if (_rows.Count > 0) { <MudButton OnClick="Clear">از نو</MudButton> }
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddAsync" Disabled="Good.Count == 0 || _busy">افزودن @Good.Count ردیف</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private const int PreviewRows = 100;
+
+    [CascadingParameter] public TabContext? Context { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<PasteColumn> Columns { get; set; } = [];
+    /// <summary>ساخت ردیف فرم؛ خطای هر ردیف با FormatException و پیام فارسی.</summary>
+    [Parameter, EditorRequired] public Func<ExcelRow, Task<TLine>> Parse { get; set; } = null!;
+    /// <summary>ردیف‌های بی‌خطا؛ فرم به انتها اضافه (یا جایگزین ردیف خالی) می‌کند.</summary>
+    [Parameter, EditorRequired] public EventCallback<List<TLine>> OnAdd { get; set; }
+    /// <summary>میانبرهای ویژه این جدول برای راهنمای کنار دکمه.</summary>
+    [Parameter] public string? Keys { get; set; }
+
+    private sealed record Row(int No, string[] Cells, TLine? Line, string? Error);
+
+    private readonly string _id = Guid.NewGuid().ToString("N");
+    private DotNetObjectReference<PasteLines<TLine>>? _self;
+    private List<string[]> _rows = [];
+    private int?[] _map = [];
+    private bool _open, _busy;
+    private List<Row> _parsed = [];
+
+    private List<TLine> Good => _parsed.Where(r => r.Line is not null).Select(r => r.Line!).ToList();
+    private int Bad => _parsed.Count(r => r.Error is not null);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("erpPaste.attach", _id, _self);
+    }
+
+    private void Open() { Clear(); _open = true; }
+
+    private void Clear() => (_rows, _map, _parsed) = ([], [], []);
+
+    [JSInvokable]
+    public async Task OnPasteAsync(IJSStreamReference data)
+    {
+        string text;
+        try
+        {
+            await using var stream = await data.OpenReadStreamAsync(PasteText.MaxBytes);
+            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+            text = await reader.ReadToEndAsync();
+        }
+        catch (Exception e) when (e is IOException or ArgumentOutOfRangeException)
+        {
+            Snackbar.Add("متن کپی‌شده خیلی بزرگ است؛ در چند نوبت بچسبانید.", Severity.Warning);
+            return;
+        }
+        var rows = PasteText.Parse(text);
+        if (rows.Count == 0) return;
+        if (rows.Count > PasteText.MaxRows) { Snackbar.Add($"حداکثر {PasteText.MaxRows} ردیف در هر نوبت چسبانده می‌شود.", Severity.Warning); return; }
+        (_map, var header) = PasteText.Detect(rows, Columns);
+        _rows = header ? rows[1..] : rows;
+        if (_rows.Count == 0) { Snackbar.Add("فقط سطر سرستون کپی شده است.", Severity.Warning); return; }
+        await ParseAsync();
+        _open = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task MapChangedAsync(int column, object? value)
+    {
+        var k = int.Parse(value?.ToString() ?? "-1");
+        for (var c = 0; c < _map.Length; c++) if (_map[c] == k) _map[c] = null;
+        _map[column] = k < 0 ? null : k;
+        await ParseAsync();
+    }
+
+    private async Task ParseAsync()
+    {
+        _busy = true;
+        var parsed = new List<Row>();
+        for (var i = 0; i < _rows.Count; i++)
+        {
+            var cells = new Dictionary<string, string?>();
+            for (var c = 0; c < _map.Length && c < _rows[i].Length; c++)
+                if (_map[c] is int k) cells[ExcelImport.Key(Columns[k].Title)] = PersianText.Normalize(_rows[i][c]).Trim();
+            try { parsed.Add(new Row(i + 1, _rows[i], await Parse(new ExcelRow(i + 1, cells)), null)); }
+            catch (FormatException e) { parsed.Add(new Row(i + 1, _rows[i], null, e.Message)); }
+        }
+        _parsed = parsed;
+        _busy = false;
+    }
+
+    private async Task AddAsync()
+    {
+        var lines = Good;
+        _open = false;
+        await OnAdd.InvokeAsync(lines);
+        Tabs.MarkDirty(Context?.Key);
+        Snackbar.Add($"{lines.Count} ردیف اضافه شد{(Bad > 0 ? $"؛ {Bad} ردیف خطادار اضافه نشد" : "")}. هنوز ذخیره نشده است.", Bad > 0 ? Severity.Warning : Severity.Info);
+        Clear();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_self is null) return;
+        try { await JS.InvokeVoidAsync("erpPaste.detach", _id); }
+        catch (Exception e) when (e is JSDisconnectedException or OperationCanceledException) { }
+        _self.Dispose();
+    }
+}

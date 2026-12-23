@@ -14,6 +14,13 @@ public static class Format
     /// <summary>شماره سیستمی فرم‌ها، ۶ رقمی (000001).</summary>
     public static string No(int value) => value.ToString("000000", CultureInfo.InvariantCulture);
 
+    public static string FileSize(int bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} بایت",
+        < 1024 * 1024 => $"{bytes / 1024.0:0.#} کیلوبایت",
+        _ => $"{bytes / 1024.0 / 1024.0:0.#} مگابایت"
+    };
+
     public static string Status(VoucherStatus s) => s switch
     {
         VoucherStatus.Draft => "پیش‌نویس",

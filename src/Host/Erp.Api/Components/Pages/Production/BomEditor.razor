@@ -13,7 +13,7 @@
     return;
 }
 
-<FormToolbar Title="@(Id is null ? "فرمول ساخت جدید" : $"فرمول ساخت {_code}")" Permission="prd.bom" IsNew="Id is null" Editing="_editing" Busy="_busy" CanDelete="_reportCount == 0"
+<FormToolbar Title="@(Id is null ? "فرمول ساخت جدید" : $"فرمول ساخت {_code}")" Permission="prd.bom" AttachEntity="Bom" AttachId="Id" IsNew="Id is null" Editing="_editing" Busy="_busy" CanDelete="_reportCount == 0"
              OnNew="@(() => Tabs.Go("/production/boms/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_reportCount > 0) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">در @_reportCount گزارش تولید</MudChip> }
@@ -72,7 +72,7 @@
             {
                 var row = _materials[i];
                 var no = i + 1;
-                <tr>
+                <tr @key="row">
                     <td class="num">@no</td>
                     <td><ProdItemPicker @bind-Value="row.ItemId" Items="_items" Filter="@(x => x.CanInput)" Label="ماده" Compact="true" /></td>
                     <td><NumCell @bind-Value="row.Quantity" Label="مقدار" /></td>
@@ -109,7 +109,7 @@
             {
                 var row = _scraps[i];
                 var no = i + 1;
-                <tr>
+                <tr @key="row">
                     <td class="num">@no</td>
                     <td><ProdItemPicker @bind-Value="row.ItemId" Items="_items" Filter="@(x => x.IsScrap)" Label="ضایعات" Compact="true" /></td>
                     <td><NumCell @bind-Value="row.Quantity" Label="مقدار" /></td>

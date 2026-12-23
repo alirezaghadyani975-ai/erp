@@ -17,7 +17,7 @@
 else
 {
     <FormToolbar Title="@(Id is null ? "سند جدید" : $"سند حسابداری {_tempNo}")" Permission="acc.voucher" AuditEntity="Voucher" AuditId="Id" IsNew="Id is null" Editing="_editing" Busy="_busy"
-                 CanEdit="CanChange" CanDelete="CanChange" SaveText="ذخیره پیش‌نویس"
+                 CanEdit="CanChange" CanDelete="CanChange" CanAttach="!IsSystem" SaveText="ذخیره پیش‌نویس"
                  OnNew="NewVoucher" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
         <Chips>
             @if (Id is not null)
@@ -181,7 +181,7 @@ else
                         <td class="col-actions">
                             <MudTooltip Text="اختلاف سند را در این ردیف بنشان">
                                 <MudIconButton Icon="@Icons.Material.Outlined.Balance" Size="Size.Small"
-                                               OnClick="() => Balance(line)" aria-label="تراز کردن با این ردیف" />
+                                               OnClick="() => Balance(line)" data-balance aria-label="تراز کردن با این ردیف" />
                             </MudTooltip>
                             <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error"
                                            OnClick="() => RemoveLine(line)" aria-label="حذف ردیف" />
@@ -213,7 +213,7 @@ else
                     <td>
                         @if (!ReadOnly)
                         {
-                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="AddLine">ردیف جدید</MudButton>
+                            <MudButton data-add-line Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="AddLine">ردیف جدید</MudButton>
                         }
                     </td>
                     <td class="total-label">جمع</td>
@@ -231,6 +231,10 @@ else
                 </tr>
             </tfoot>
         </table>
+        @if (!ReadOnly)
+        {
+            <PasteLines TLine="LineModel" Columns="PasteColumns" Parse="ParseLineAsync" OnAdd="AddPasted" Keys="= نشاندن اختلاف" />
+        }
     </MudPaper>
     </div>
 }
@@ -520,6 +524,39 @@ else
     }
 
     private void AddLine() => _lines.Add(new LineModel());
+
+    private static readonly PasteColumn[] PasteColumns =
+        [new("کد حساب", "معین", "حساب", "کد معین"), .. Enumerable.Range(1, 6).Select(i => new PasteColumn($"تفصیلی {i}", $"کد تفصیلی {i}")),
+         new("شرح", "شرح ردیف"), new("بدهکار"), new("بستانکار")];
+
+    private readonly Dictionary<string, AccountDto?> _pasteAccounts = [];
+    private readonly Dictionary<string, DetailAccountDto?> _pasteDetails = [];
+
+    /// <summary>ردیف چسبانده‌شده: معین و تفصیلی‌ها با کد؛ مجاز بودن تفصیلی در هر سطح هنگام ذخیره کنترل می‌شود.</summary>
+    private async Task<LineModel> ParseLineAsync(ExcelRow row)
+    {
+        var code = row.Code("کد حساب") ?? throw new FormatException("کد حساب خالی است.");
+        if (!_pasteAccounts.TryGetValue(code, out var account))
+            _pasteAccounts[code] = account = (await Backend.Run<AccountService, List<AccountDto>>(s => s.SearchPostableAsync(code, default))).Value?.FirstOrDefault(a => a.Code == code);
+        if (account is null) throw new FormatException($"معین با کد «{code}» پیدا نشد.");
+        var line = new LineModel { Account = account, Description = row.Text("شرح"), Debit = row.Number("بدهکار") ?? 0, Credit = row.Number("بستانکار") ?? 0 };
+        if (line.Debit < 0 || line.Credit < 0) throw new FormatException("مبلغ منفی پذیرفته نیست.");
+        if (line.Debit > 0 && line.Credit > 0) throw new FormatException("ردیف هم بدهکار دارد هم بستانکار.");
+        for (var i = 1; i <= 6; i++)
+        {
+            if (row.Code($"تفصیلی {i}") is not { } detail) continue;
+            if (!_pasteDetails.TryGetValue(detail, out var found))
+                _pasteDetails[detail] = found = (await Backend.Run<DetailService, List<DetailAccountDto>>(s => s.SearchAsync(null, null, detail, null, null, default))).Value?.FirstOrDefault(d => d.Code == detail);
+            line.Details[i - 1] = found ?? throw new FormatException($"تفصیلی «{detail}» پیدا نشد.");
+        }
+        return line;
+    }
+
+    private void AddPasted(List<LineModel> lines)
+    {
+        _lines.RemoveAll(l => l.Account is null && l.Debit == 0 && l.Credit == 0);
+        _lines.AddRange(lines);
+    }
 
     private void RemoveLine(LineModel line)
     {

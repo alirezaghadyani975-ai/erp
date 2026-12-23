@@ -5,6 +5,7 @@
 @inject TabService Tabs
 @inject NavigationManager Nav
 @inject Erp.Api.Infrastructure.AppSession Session
+@inject UserPrefs Prefs
 
 <TabTitle Text="صفحه نخست" />
 
@@ -17,6 +18,7 @@
         </MudText>
     }
     <MudSpacer />
+    <MudButton StartIcon="@Icons.Material.Outlined.Tune" OnClick="() => _settings?.Open(_layout)">تنظیم صفحه</MudButton>
     <MudButton StartIcon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync">به‌روزرسانی</MudButton>
 </MudStack>
 
@@ -30,11 +32,12 @@
 }
 
 <SetupGuide @ref="_guide" />
+<HomeSettings @ref="_settings" Parts="Parts" Changed="l => _layout = l" />
 
-@if (_data is { FiscalYearId: not null })
+@if (_data is { FiscalYearId: not null } && _data.Kpis.Any(k => _layout.Shows(HomeLayout.Kpi(k.Key))))
 {
     <div class="kpi-row">
-        @foreach (var k in _data.Kpis)
+        @foreach (var k in _data.Kpis.Where(k => _layout.Shows(HomeLayout.Kpi(k.Key))))
         {
             <a class="kpi" href="@k.Url">
                 <div class="kpi-title">@k.Title</div>
@@ -58,7 +61,7 @@
         {
             <MudAlert Severity="Severity.Info">هنوز سال مالی تعریف نشده است. از <MudLink Href="/fiscal-years">سال و دوره مالی</MudLink> شروع کنید.</MudAlert>
         }
-        else if (_data is not null)
+        else if (_data is not null && _layout.Shows(HomeLayout.Vouchers))
         {
             <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1">
                 <h2 class="home-title">آخرین سندها</h2>
@@ -106,7 +109,7 @@
                 </div>
             </div>
         }
-        @if (_alerts.Count > 0 || _data is { DraftCount: > 0 } or { TemporaryCount: > 0 })
+        @if (_layout.Shows(HomeLayout.Tasks) && (_alerts.Count > 0 || _data is { DraftCount: > 0 } or { TemporaryCount: > 0 }))
         {
             <div>
                 <h2 class="home-title">کارهای مانده</h2>
@@ -142,11 +145,17 @@
 </div>
 
 @code {
-    private static readonly string[] QuickUrls =
-        ["/vouchers/new", "/treasury/receipts/new", "/treasury/payments/new", "/expenses/new", "/persons/new", "/reports/trial-balance", "/reports/review", "/treasury/reports/balances"];
+    private HomeLayout _layout = new();
+    private HomeSettings? _settings;
 
-    private List<AppForms.Item> Quick => QuickUrls.Select(u => AppForms.All.First(f => f.Url == u))
-        .Where(f => AppMenu.CanOpen(Session, f.Url)).ToList();
+    private List<AppForms.Item> Quick => _layout.QuickForms(Session);
+
+    private List<(string Key, string Title)> Parts =>
+    [
+        .. (_data?.Kpis ?? []).Select(k => (HomeLayout.Kpi(k.Key), $"شاخص «{k.Title}»")),
+        .. CanSeeDashboard ? [(HomeLayout.Vouchers, "آخرین سندها")] : Array.Empty<(string, string)>(),
+        (HomeLayout.Tasks, "کارهای مانده"),
+    ];
 
     private bool CanSeeDashboard => Session.Has(Erp.Accounting.Application.AccountingPermissions.Dashboard);
 
@@ -157,6 +166,7 @@
     protected override async Task OnInitializedAsync()
     {
         Tabs.Changed += OnTabsChanged;
+        _layout = await HomeLayout.LoadAsync(Prefs);
         await LoadAsync();
     }
 

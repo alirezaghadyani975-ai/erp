@@ -1,0 +1,83 @@
+@* تعریف سریع کالا یا خدمت از داخل فرم؛ همان ItemService.CreateAsync با کد خودکار. *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_kind == ItemKind.Service ? "خدمت تازه" : "کالای تازه")</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">@_error</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="12"><MudTextField @bind-Value="_title" Label="عنوان" Required="true" RequiredError="عنوان الزامی است." MaxLength="200" Immediate="true" AutoFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="6">
+                <MudSelect T="int?" @bind-Value="_group" Label="گروه" Required="true" RequiredError="گروه الزامی است." Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var g in _groups.Where(g => g.Kind == _kind)) { <MudSelectItem T="int?" Value="g.Id">@g.Title</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            @if (_kind == ItemKind.Goods)
+            {
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="byte?" @bind-Value="_category" Label="نوع کالا" Required="true" RequiredError="نوع کالا الزامی است." Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        @foreach (var c in _categories) { <MudSelectItem T="byte?" Value="c.Id">@c.Title</MudSelectItem> }
+                    </MudSelect>
+                </MudItem>
+            }
+            <MudItem xs="12" sm="6">
+                <MudSelect T="short?" @bind-Value="_unit" Label="واحد سنجش" Required="true" RequiredError="واحد الزامی است." Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var u in _units) { <MudSelectItem T="short?" Value="u.Id">@u.Title</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" Class="d-flex align-center"><MudSwitch T="bool" @bind-Value="_exempt" Color="Color.Warning" Label="معاف از ارزش افزوده" /></MudItem>
+        </MudGrid>
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">کد خودکار داده می‌شود؛ بارکد، قیمت و شناسه مودیان را بعداً در «کالا و خدمات» کامل کنید.</MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync"
+                   Disabled="@(_busy || string.IsNullOrWhiteSpace(_title) || _group is null || _unit is null || (_kind == ItemKind.Goods && _category is null))">ثبت و انتخاب</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter, EditorRequired] public EventCallback<ItemDto> OnCreated { get; set; }
+
+    private List<ItemGroupDto> _groups = [];
+    private List<ItemUnitDto> _units = [];
+    private List<ItemCategoryDto> _categories = [];
+    private ItemKind _kind;
+    private string? _title, _error;
+    private int? _group;
+    private byte? _category;
+    private short? _unit;
+    private bool _exempt, _open, _busy;
+
+    public async Task OpenAsync(string? title, ItemKind kind)
+    {
+        if (_units.Count == 0)
+        {
+            _groups = (await Backend.Run<ItemGroupService, List<ItemGroupDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+            _units = (await Backend.Run<ItemService, List<ItemUnitDto>>(s => s.GetUnitsAsync(default))).Value ?? [];
+            _categories = (await Backend.Run<ItemCategoryService, List<ItemCategoryDto>>(s => s.GetAllAsync(default))).Value ?? [];
+        }
+        var groups = _groups.Where(g => g.Kind == kind && g.IsActive).ToList();
+        (_kind, _title, _error, _category, _exempt) = (kind, PersianText.NormalizeOrNull(title), null, null, false);
+        _group = groups.Count == 1 ? groups[0].Id : null;
+        _unit = (_units.FirstOrDefault(u => u.Title == "عدد") ?? _units.FirstOrDefault())?.Id;
+        _open = true;
+        StateHasChanged();
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            var request = new SaveItemRequest(null, _title!, _group!.Value, _unit!.Value, VatExempt: _exempt, CategoryId: _kind == ItemKind.Goods ? _category : null);
+            var r = await Backend.Run<ItemService, ItemDto>(async s => await s.GetAsync(await s.CreateAsync(request, default), default));
+            if (!r.Success) { _error = r.Error; return; }
+            _open = false;
+            Snackbar.Add($"«{r.Value!.Title}» با کد {r.Value.Code} ثبت شد.", Severity.Success);
+            await OnCreated.InvokeAsync(r.Value);
+        }
+        finally { _busy = false; }
+    }
+}

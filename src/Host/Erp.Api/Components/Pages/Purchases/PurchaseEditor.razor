@@ -54,7 +54,7 @@
             <PersianDateField @bind-Value="_date" Label="تاریخ" Required="true" Disabled="ReadOnly" ShowErrors="_check" />
         </MudItem>
         <MudItem xs="12" sm="6" md="5">
-            <PersonPicker @bind-PersonId="_supplierId" PersonName="@_supplierName" Label="تأمین‌کننده" Required="true" ShowErrors="_check"
+            <PersonPicker @bind-PersonId="_supplierId" PersonName="@_supplierName" NewRole="supplier" Label="تأمین‌کننده" Required="true" ShowErrors="_check"
                           Disabled="@(ReadOnly || _lines.Any(l => l.StockLineId is not null))" />
         </MudItem>
         <MudItem xs="12" md="4">

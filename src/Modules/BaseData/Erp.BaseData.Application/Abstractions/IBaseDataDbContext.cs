@@ -1,4 +1,5 @@
 using Erp.BaseData.Application.Users;
+using Erp.BaseData.Domain.Attachments;
 using Erp.BaseData.Domain.Banks;
 using Erp.BaseData.Domain.Lookups;
 using Erp.BaseData.Domain.Persons;
@@ -16,6 +17,11 @@ public interface IBaseDataDbContext
     DbSet<LookupItem> LookupItems { get; }
     DbSet<Bank> Banks { get; }
     DbSet<VatRate> VatRates { get; }
+    DbSet<Attachment> Attachments { get; }
+
+    /// <summary>محتوای پیوست (base.AttachmentContents) جدا از ردیف آن.</summary>
+    Task SaveAttachmentContentAsync(int attachmentId, byte[] content, CancellationToken ct);
+    Task<byte[]?> GetAttachmentContentAsync(int attachmentId, CancellationToken ct);
 
     /// <summary>وضعیت‌های کاربر (base.UserStates)؛ بیرون از ChangeTracker تا در لاگ تغییرات نیاید.</summary>
     Task<UserStateDto?> GetUserStateAsync(int userId, byte kind, string key, CancellationToken ct);

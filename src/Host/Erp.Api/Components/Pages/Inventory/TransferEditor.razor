@@ -53,7 +53,7 @@
     <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1">
         <MudText Typo="Typo.h6">کالاها</MudText>
         <MudSpacer />
-        <MudButton Class="edit-only" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => _lines.Add(new Line()))">ردیف جدید</MudButton>
+        <MudButton data-add-line Class="edit-only" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => _lines.Add(new Line()))">ردیف جدید</MudButton>
     </MudStack>
     <table class="voucher-grid">
         <thead><tr><th>#</th><th>کالا</th><th>مقدار</th><th>واحد</th><th>شرح</th><th></th></tr></thead>
@@ -62,12 +62,10 @@
             {
                 var line = _lines[i];
                 var no = i + 1;
-                <tr>
+                <tr @key="line">
                     <td class="num">@no</td>
                     <td style="min-width:260px">
-                        <MudAutocomplete T="ItemDto" Value="line.Item" ValueChanged="it => line.Item = it" SearchFunc="SearchItems"
-                                         ToStringFunc="@(it => it is null ? null : $"{it.Code} - {it.Title}")" Placeholder="کد، نام یا بارکد"
-                                         ResetValueOnEmptyText="true" Dense="true" MaxItems="40" Variant="Variant.Text" Margin="Margin.Dense" />
+                        <ItemPicker @bind-Value="line.Item" Items="_items" Filter="@(i => i.Kind == ItemKind.Goods)" Disabled="!_editing" />
                     </td>
                     <td><NumCell @bind-Value="line.Quantity" Label="مقدار" /></td>
                     <td>@line.Item?.UnitTitle</td>
@@ -77,6 +75,7 @@
             }
         </tbody>
     </table>
+    <PasteLines TLine="Line" Columns="PasteColumns" Parse="ParseLineAsync" OnAdd="AddPasted" />
     <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">
         جمع مقدار: @_lines.Sum(l => l.Quantity).ToString("#,0.######") در @_lines.Count(l => l.Item is not null) ردیف. موجودی انبار مبدأ در تاریخ انتقال کنترل می‌شود.
     </MudText>
@@ -136,12 +135,18 @@
 
     private string? WarehouseTitle(int? id) => id is int i ? _warehouses.FirstOrDefault(w => w.Id == i)?.Title : null;
 
-    private Task<IEnumerable<ItemDto>> SearchItems(string? term, CancellationToken ct)
+    private static readonly PasteColumn[] PasteColumns = [new("کالا", "کد کالا", "نام کالا", "بارکد", "کد"), new("مقدار", "تعداد"), new("شرح")];
+
+    private Task<Line> ParseLineAsync(ExcelRow row) => Task.FromResult(new Line
     {
-        IEnumerable<ItemDto> list = _items.Where(i => i.IsActive && i.Kind == ItemKind.Goods);
-        term = PersianText.NormalizeOrNull(term);
-        if (term is not null) list = list.Where(i => i.Title.Contains(term) || i.Code.StartsWith(term) || i.Barcode == term);
-        return Task.FromResult(list);
+        Item = PasteLookup.Item(_items.Where(i => i.IsActive && i.Kind == ItemKind.Goods), row.Text("کالا")),
+        Quantity = PasteLookup.Positive(row, "مقدار"), Description = row.Text("شرح"),
+    });
+
+    private void AddPasted(List<Line> lines)
+    {
+        _lines.RemoveAll(l => l.Item is null);
+        _lines.AddRange(lines);
     }
 
     private async Task SaveAsync()

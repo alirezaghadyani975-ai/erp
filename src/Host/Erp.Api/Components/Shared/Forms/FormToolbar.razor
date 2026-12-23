@@ -54,6 +54,10 @@
         {
             <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.ReceiptLong" OnClick="() => Tabs.Go(VoucherUrl(vid))">مشاهده سند</MudButton>
         }
+        @if (!IsNew && CanAttach && RecordId > 0 && (AttachEntity ?? AuditEntity) is { } attachTo && attachTo != "Person")
+        {
+            <AttachmentButton Entity="@attachTo" Id="RecordId.Value" Title="@Title" CanAdd="@(Allowed("create") || Allowed("edit"))" CanDelete="@Allowed("edit")" />
+        }
         @if (!IsNew && AuditEntity is not null && AuditId is long aid && aid > 0
              && Session.Has(Erp.Security.Application.SecurityPermissions.AuditHistory))
         {
@@ -101,6 +105,14 @@
     /// <summary>نام موجودیت در لاگ تغییرات (مثلاً Payment) و شناسه رکورد برای دکمه «تاریخچه».</summary>
     [Parameter] public string? AuditEntity { get; set; }
     [Parameter] public long? AuditId { get; set; }
+
+    /// <summary>فرمی که پیوست دارد ولی تاریخچه ندارد (نام موجودیت در RecordAccess)؛ شناسه‌اش AttachId. شخص مدارک خودش را دارد.</summary>
+    [Parameter] public string? AttachEntity { get; set; }
+    [Parameter] public long? AttachId { get; set; }
+    /// <summary>سند خودکار پیوست نمی‌گیرد (فایل به فرم مبدأ).</summary>
+    [Parameter] public bool CanAttach { get; set; } = true;
+
+    private long? RecordId => AttachId ?? AuditId;
 
     private bool _historyOpen;
 

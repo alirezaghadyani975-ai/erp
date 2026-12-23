@@ -69,7 +69,7 @@
   (`PermissionCatalog.WithImplied`؛ در ذخیره نقش خودکار اضافه می‌شود).
 - **لاگ تغییرات**: `AuditInterceptor` (Erp.Database) روی همه DbContextهای شرکت (`UseCompanyDatabase`) هر تغییر را در `audit.ChangeLog`
   می‌نویسد (داده و لاگ در یک تراکنش)؛ نمایش با `AuditLogService` و `AuditTimeline`. «تاریخچه» فقط برای فرمی که کاربر اجازه
-  دیدنش را دارد (`DemandCanSeeAsync`: فرم جدیدِ دارای تاریخچه را آنجا اضافه کن). خطای فنی در `logs/erp-*.log` با کد پیگیری (`ErrorCode`).
+  دیدنش را دارد (`RecordAccess.LoadAsync`: فرم جدیدِ دارای تاریخچه را آنجا اضافه کن). خطای فنی در `logs/erp-*.log` با کد پیگیری (`ErrorCode`).
 - فرهنگ برنامه ثابت (Invariant) است؛ به تنظیمات منطقه‌ای ویندوز تکیه نکن. ورود ناموفق به ازای IP محدود است (`LoginThrottle`).
 - **`run-test.bat` را هم‌زمان دو بار اجرا نکن** (هر دو روی `ErpCompany_Test` کار می‌کنند و اجرای دوم برنامه را می‌بندد).
 - **کالا، خرید و فروش** (ماژول‌های `Inventory` schema `inv`، `Purchases` schema `pur`، `Sales` schema `sls`؛ طرح: `docs/sales-purchase-design.md`):
@@ -118,6 +118,14 @@
   «ذخیره‌نشده» را `erpDirty` در `App.razor` از `FormToolbar` در حال ویرایش می‌فهمد؛ صفحه بدون `FormToolbar` خودش `Tabs.MarkDirty`/`MarkClean` بزند
   (`PayRunEditor`). محتوای بی‌ربط به فرم: `data-no-draft`. فیلتر گزارش با `UserPrefs` می‌ماند (بازه آماده، نه تاریخ ثابت؛ مقدار حتماً شیء JSON)،
   بازه‌ها با `<DateRangePicks>`، سرستون فهرست تازه با `MudTableSortLabel` و `<MudTable SortLabel="مرتب‌سازی">`. راهنمای شرکت تازه: `SetupGuide`.
+- **ورود ردیف** (جدول‌های `table.voucher-grid`): صفحه‌کلید در `wwwroot/js/grid.js` (Enter خانه بعد و در آخر ردیف تازه، ↑↓، Insert، Ctrl+Delete، Ctrl+D،
+  `=` با دکمه `data-balance`)؛ دکمه «ردیف جدید» هر جدول `data-add-line` بگیرد و هر `<tr>` ردیف `@key="line"` (وگرنه وضعیت `LineVat` روی ردیف دیگر می‌ماند).
+  چسباندن از اکسل با `<PasteLines TLine Columns Parse OnAdd>` کنار همان دکمه (`PasteText`، `PasteLookup`؛ خطای ردیف = `FormatException` فارسی).
+  انتخاب کالا فقط با `ItemPicker` (کالای تازه = `QuickItem`)؛ در `PersonPicker` با `NewRole="customer|supplier"` شخص تازه (`QuickPerson`) ساخته می‌شود، در فیلتر گزارش نه.
+- **پیوست فرم‌ها** (اسکریپت ۳۸، `base.Attachments` با محتوای جدا، `RecordAttachmentService`): دکمه‌اش را `FormToolbar` از `AuditEntity`/`AuditId`
+  (یا `AttachEntity`/`AttachId`) می‌سازد. مجوز و قفل هر فرم در `RecordAccess` (Host، برای تاریخچه هم)؛ فرم تازه را آنجا اضافه کن.
+  با حذف فرم در همان تراکنش پاک می‌شود (`AuditInterceptor`)؛ سند خودکار پیوست نمی‌گیرد. مدارک شخص جداست.
+- صفحه نخست شخصی: `HomeLayout` (ترجیح `/home/layout`) و `HomeSettings`؛ شاخص یا بخش تازه را در `Parts` بیاور.
 - پارامتر string کامپوننت را همیشه با `@` بده (`Value="@_date"`)؛ بدون `@` خود متن «_date» فرستاده می‌شود.
 - **بسته نصب** (`installer/`، راهنما `installer/README.md`): `build.ps1` (publish + Inno Setup 6) ← `ErpSetup-x.exe`؛ IIS، SQL نمونه ERP،
   `Erp.Api.exe --setup` (`InstallSetup`: دیتابیس‌ها، admin، `--grant` هویت IIS، حافظه SQL). کلیدهای ورود در `App_Data\keys`.
@@ -128,7 +136,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`38_...sql`؛ دیتابیس مرکزی: `database/central/03_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`39_...sql`؛ دیتابیس مرکزی: `database/central/03_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

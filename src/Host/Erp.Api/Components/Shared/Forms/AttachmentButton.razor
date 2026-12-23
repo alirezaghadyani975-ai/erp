@@ -1,0 +1,131 @@
+@* پیوست‌های فرم: دکمه با تعداد در نوار ابزار و پنجره دیدن، افزودن و حذف. مجوز از خود فرم می‌آید (IRecordAccess). *@
+@using Erp.BaseData.Application.Attachments
+@using Erp.BaseData.Domain.Attachments
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<MudTooltip Text="@(_files.Count == 0 ? "پیوست فایل (اسکن فاکتور، رسید، قرارداد، ...)" : $"{_files.Count} فایل پیوست")">
+    <span class="attachment-badge">
+        <MudIconButton Icon="@Icons.Material.Outlined.AttachFile" OnClick="() => _open = true" aria-label="@($"پیوست‌ها ({_files.Count})")" />
+        @if (_files.Count > 0) { <span class="count" aria-hidden="true">@_files.Count</span> }
+    </span>
+</MudTooltip>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">پیوست‌های @Title</MudText></TitleContent>
+    <DialogContent>
+        <div data-no-draft>
+            @if (_error is not null) { <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">@_error</MudAlert> }
+            @if (_files.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="py-3">فایلی پیوست نشده است.</MudText>
+            }
+            else
+            {
+                <ul class="attachments">
+                    @foreach (var f in _files)
+                    {
+                        <li>
+                            <MudIcon Icon="@IconOf(f)" />
+                            <div>
+                                <a href="@($"/api/attachments/{f.Id}{(f.CanPreview ? "?view=true" : "")}")" target="_blank" rel="noopener">@f.FileName</a>
+                                <span class="select-hint">@Format.FileSize(f.SizeBytes)، <span class="code">@f.UploadedAt</span>@(f.UploadedBy is null ? "" : $"، {f.UploadedBy}")</span>
+                            </div>
+                            <MudIconButton Icon="@Icons.Material.Outlined.Download" Size="Size.Small" Href="@($"/api/attachments/{f.Id}")" Target="_blank" aria-label="@($"دانلود {f.FileName}")" />
+                            @if (CanDelete)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteAsync(f)" aria-label="@($"حذف {f.FileName}")" />
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            @if (_busy) { <MudProgressLinear Indeterminate="true" Class="my-2" /> }
+            @if (CanAdd)
+            {
+                <MudFileUpload @key="_uploads" T="IReadOnlyList<IBrowserFile>" FilesChanged="UploadAsync" MaximumFileCount="MaxFiles" AppendMultipleFiles="false" Accept="@Accept" Class="mt-2">
+                    <CustomContent Context="upload">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" Disabled="_busy" OnClick="upload.OpenFilePickerAsync">افزودن فایل</MudButton>
+                    </CustomContent>
+                    <SelectedTemplate></SelectedTemplate>
+                </MudFileUpload>
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">PDF، عکس، اکسل، ورد، متن یا فایل فشرده؛ هر فایل حداکثر ۱۰ مگابایت.</MudText>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions><MudButton OnClick="() => _open = false">بستن</MudButton></DialogActions>
+</MudDialog>
+
+@code {
+    private const int MaxFiles = 10;
+    private static readonly string Accept = string.Join(",", Attachment.Extensions);
+
+    [Parameter, EditorRequired] public string Entity { get; set; } = "";
+    [Parameter, EditorRequired] public long Id { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public bool CanAdd { get; set; }
+    [Parameter] public bool CanDelete { get; set; }
+
+    private List<RecordAttachmentDto> _files = [];
+    private (string, long) _loaded;
+    private bool _open, _busy;
+    private int _uploads; // بعد از هر بارگذاری کادر انتخاب فایل از نو ساخته می‌شود
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == (Entity, Id)) return;
+        _loaded = (Entity, Id);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var (entity, id) = _loaded;
+        var r = await Backend.Run<RecordAttachmentService, List<RecordAttachmentDto>>(s => s.ListAsync(entity, id, default));
+        if (_loaded != (entity, id)) return;
+        (_files, _error) = (r.Value ?? [], r.Error);
+    }
+
+    private async Task UploadAsync(IReadOnlyList<IBrowserFile>? files)
+    {
+        if (files is null || files.Count == 0) return;
+        (_busy, _error) = (true, null);
+        var errors = new List<string>();
+        var (entity, id) = _loaded;
+        try
+        {
+            foreach (var file in files)
+            {
+                if (file.Size > Attachment.MaxBytes) { errors.Add($"«{file.Name}» بزرگ‌تر از ۱۰ مگابایت است."); continue; }
+                using var ms = new MemoryStream();
+                await using (var stream = file.OpenReadStream(Attachment.MaxBytes)) await stream.CopyToAsync(ms);
+                var content = ms.ToArray();
+                var r = await Backend.Run<RecordAttachmentService, int>(s => s.AddAsync(entity, id, file.Name, content, default));
+                if (!r.Success) errors.Add(r.Error!);
+            }
+        }
+        catch (Exception e) when (e is IOException or JSException)
+        {
+            errors.Add("خواندن فایل ناتمام ماند؛ دوباره انتخابش کنید.");
+        }
+        finally { _busy = false; }
+        _uploads++;
+        await LoadAsync();
+        if (errors.Count > 0) _error = string.Join(" ", errors.Distinct());
+        if (errors.Count < files.Count) Snackbar.Add(files.Count - errors.Count == 1 ? "فایل پیوست شد." : $"{files.Count - errors.Count} فایل پیوست شد.", Severity.Success);
+    }
+
+    private async Task DeleteAsync(RecordAttachmentDto f)
+    {
+        if (!await Dialogs.DeleteAsync($"فایل «{f.FileName}»")) return;
+        var r = await Backend.Run<RecordAttachmentService>(s => s.DeleteAsync(f.Id, default));
+        await LoadAsync();
+        if (!r.Success) _error = r.Error;
+    }
+
+    private static string IconOf(RecordAttachmentDto f) =>
+        f.ContentType.StartsWith("image/") ? Icons.Material.Outlined.Image
+        : f.ContentType == "application/pdf" ? Icons.Material.Outlined.PictureAsPdf : Icons.Material.Outlined.InsertDriveFile;
+}

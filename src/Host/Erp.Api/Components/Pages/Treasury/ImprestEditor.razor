@@ -76,7 +76,7 @@
         <tbody>
             @foreach (var (line, i) in _lines.Select((l, i) => (l, i)))
             {
-                <tr>
+                <tr @key="line">
                     <td class="code">@(i + 1)</td>
                     <td>
                         <MudSelect T="ImprestLineKind" Value="line.Kind" ValueChanged="k => KindChanged(line, k)" Dense="true" Disabled="ReadOnly"
@@ -123,7 +123,7 @@
                                 }
                             </MudSelect>
                         </td>
-                        <td><PersonPicker @bind-PersonId="line.PersonId" PersonName="@line.PersonName" Label="" HelperText="@null" Disabled="ReadOnly" /></td>
+                        <td><PersonPicker @bind-PersonId="line.PersonId" PersonName="@line.PersonName" NewRole="supplier" Label="" HelperText="@null" Disabled="ReadOnly" /></td>
                     }
                     <td>
                         <MudNumericField T="decimal" @bind-Value="line.Amount" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num"
@@ -150,8 +150,9 @@
     @if (!ReadOnly)
     {
         <MudStack Row="true" Spacing="1" Class="mt-1">
-            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="() => AddLine(ImprestLineKind.Expense)">ردیف هزینه</MudButton>
+            <MudButton data-add-line Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="() => AddLine(ImprestLineKind.Expense)">ردیف هزینه</MudButton>
             <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="() => AddLine(ImprestLineKind.Payment)">پرداخت به طرف حساب</MudButton>
+            <PasteLines TLine="LineModel" Columns="PasteColumns" Parse="ParseLineAsync" OnAdd="AddPasted" />
         </MudStack>
     }
 
@@ -181,6 +182,23 @@
         public decimal Amount { get; set; }
         public decimal Vat { get; set; }
         public string? Description { get; set; }
+    }
+
+    /// <summary>چسباندن از اکسل فقط برای ردیف‌های هزینه.</summary>
+    private static readonly PasteColumn[] PasteColumns =
+        [new("عامل هزینه", "عامل", "کد عامل"), new("مرکز هزینه", "مرکز", "کد مرکز"), new("مبلغ"), new("ارزش افزوده", "مالیات", "ارزش‌افزوده"), new("شرح")];
+
+    private Task<LineModel> ParseLineAsync(ExcelRow row)
+    {
+        var line = new LineModel { Factor = PasteLookup.Factor(_factors, row.Text("عامل هزینه")), Amount = PasteLookup.Positive(row, "مبلغ"), Vat = row.Number("ارزش افزوده") ?? 0, Description = row.Text("شرح") };
+        if (line.Factor!.Nature != CostNature.Finance && row.Text("مرکز هزینه") is { } center) line.CenterId = PasteLookup.Center(_centers, center).Id;
+        return Task.FromResult(line);
+    }
+
+    private void AddPasted(List<LineModel> lines)
+    {
+        _lines.RemoveAll(l => l.Kind == ImprestLineKind.Expense && l.Factor is null && l.Amount == 0);
+        _lines.AddRange(lines);
     }
 
     private bool IsNew => Id is null;

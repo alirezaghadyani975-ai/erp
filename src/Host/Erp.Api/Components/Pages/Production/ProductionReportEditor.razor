@@ -13,7 +13,7 @@
     return;
 }
 
-<FormToolbar Title="@(Id is null ? "گزارش تولید جدید" : $"گزارش تولید {Format.No(_docNo)}")" Permission="prd.report" IsNew="Id is null" Editing="_editing" Busy="_busy"
+<FormToolbar Title="@(Id is null ? "گزارش تولید جدید" : $"گزارش تولید {Format.No(_docNo)}")" Permission="prd.report" AttachEntity="ProductionReport" AttachId="Id" IsNew="Id is null" Editing="_editing" Busy="_busy"
              OnNew="@(() => Tabs.Go("/production/reports/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
     </Chips>
@@ -83,7 +83,7 @@
                 var row = _materials[i];
                 var no = i + 1;
                 var first = row.BomMaterialId is int bm && _materials.First(m => m.BomMaterialId == bm) == row;
-                <tr>
+                <tr @key="row">
                     <td class="num">@no</td>
                     <td>
                         @if (row.BomMaterialId is null) { <ProdItemPicker @bind-Value="row.ItemId" Items="_items" Filter="@(x => x.CanInput)" Label="ماده" Compact="true" /> }
@@ -135,7 +135,7 @@
             {
                 var row = _scraps[i];
                 var no = i + 1;
-                <tr>
+                <tr @key="row">
                     <td class="num">@no</td>
                     <td><ProdItemPicker @bind-Value="row.ItemId" Items="_items" Filter="@(x => x.IsScrap)" Label="ضایعات" Compact="true" /></td>
                     <td>

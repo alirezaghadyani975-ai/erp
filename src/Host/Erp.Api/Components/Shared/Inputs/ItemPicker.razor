@@ -1,0 +1,67 @@
+@* انتخاب کالا یا خدمت از فهرست آماده فرم با کد، نام یا بارکد؛ با مجوز ثبت کالا، «کالای تازه» از همین‌جا تعریف می‌شود. *@
+@inject Erp.Api.Infrastructure.AppSession Session
+
+<MudAutocomplete @ref="_input" T="ItemDto" Value="Value" ValueChanged="ValueChanged" SearchFunc="Search"
+                 ToStringFunc="@(it => it is null ? null : $"{it.Code} - {it.Title}")" Placeholder="@Placeholder"
+                 ResetValueOnEmptyText="true" Dense="true" MaxItems="40" Disabled="Disabled"
+                 Error="@(ShowErrors && Value is null)" ErrorText="@ErrorText"
+                 Variant="Variant.Outlined" Margin="Margin.Dense">
+    <ItemTemplate Context="it">
+        <span class="code ml-2">@it.Code</span> @it.Title
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Inline="true" Class="mr-1">(@it.UnitTitle)</MudText>
+    </ItemTemplate>
+    <NoItemsTemplate>
+        <div class="px-3 py-1">پیدا نشد.</div>
+        @if (CanCreate) { @CreateButton }
+    </NoItemsTemplate>
+    <AfterItemsTemplate>@if (CanCreate) { @CreateButton }</AfterItemsTemplate>
+</MudAutocomplete>
+@if (CanCreate) { <QuickItem @ref="_quick" OnCreated="CreatedAsync" /> }
+
+@code {
+    [Parameter] public ItemDto? Value { get; set; }
+    [Parameter] public EventCallback<ItemDto?> ValueChanged { get; set; }
+    /// <summary>فهرست فرم؛ کالای تازه به همین فهرست اضافه می‌شود.</summary>
+    [Parameter, EditorRequired] public List<ItemDto> Items { get; set; } = [];
+    [Parameter] public Func<ItemDto, bool>? Filter { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "کد، نام یا بارکد";
+    [Parameter] public string ErrorText { get; set; } = "کالا را انتخاب کنید";
+    [Parameter] public ItemKind NewKind { get; set; } = ItemKind.Goods;
+    [Parameter] public bool ShowErrors { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private MudAutocomplete<ItemDto>? _input;
+    private QuickItem? _quick;
+    private string? _term;
+
+    private bool CanCreate => !Disabled && Session.Has(InventoryPermissions.ItemCreate);
+
+    private RenderFragment CreateButton => __builder =>
+    {
+        <MudButton Class="quick-create" FullWidth="true" StartIcon="@Icons.Material.Filled.Add" Color="Color.Primary" OnClick="CreateAsync">
+            @(NewKind == ItemKind.Service ? "خدمت تازه" : "کالای تازه")@(string.IsNullOrWhiteSpace(_term) ? "" : $" «{_term}»")
+        </MudButton>
+    };
+
+    private Task<IEnumerable<ItemDto>> Search(string? term, CancellationToken ct)
+    {
+        IEnumerable<ItemDto> list = Items.Where(i => i.IsActive && (Filter?.Invoke(i) ?? true));
+        term = PersianText.NormalizeOrNull(term);
+        _term = Value is not null && term == $"{Value.Code} - {Value.Title}" ? null : term;
+        if (term is not null) list = list.Where(i => i.Title.Contains(term) || i.Code.StartsWith(term) || i.Barcode == term);
+        return Task.FromResult(list);
+    }
+
+    private async Task CreateAsync()
+    {
+        var term = _term;
+        if (_input is not null) await _input.CloseMenuAsync();
+        await _quick!.OpenAsync(term, NewKind);
+    }
+
+    private async Task CreatedAsync(ItemDto item)
+    {
+        Items.Add(item);
+        await ValueChanged.InvokeAsync(item);
+    }
+}

@@ -1,5 +1,6 @@
 using Erp.BaseData.Application.Abstractions;
 using Erp.BaseData.Application.Users;
+using Erp.BaseData.Domain.Attachments;
 using Erp.BaseData.Domain.Banks;
 using Erp.BaseData.Domain.Lookups;
 using Erp.BaseData.Domain.Persons;
@@ -25,6 +26,13 @@ public class BaseDataDbContext : DbContext, IBaseDataDbContext
     public DbSet<LookupItem> LookupItems => Set<LookupItem>();
     public DbSet<Bank> Banks => Set<Bank>();
     public DbSet<VatRate> VatRates => Set<VatRate>();
+    public DbSet<Attachment> Attachments => Set<Attachment>();
+
+    public Task SaveAttachmentContentAsync(int attachmentId, byte[] content, CancellationToken ct) =>
+        Database.ExecuteSqlInterpolatedAsync($"INSERT base.AttachmentContents (AttachmentId, Content) VALUES ({attachmentId}, {content})", ct);
+
+    public Task<byte[]?> GetAttachmentContentAsync(int attachmentId, CancellationToken ct) =>
+        Database.SqlQuery<byte[]?>($"SELECT Content AS Value FROM base.AttachmentContents WHERE AttachmentId = {attachmentId}").FirstOrDefaultAsync(ct);
 
     public Task<UserStateDto?> GetUserStateAsync(int userId, byte kind, string key, CancellationToken ct) =>
         Database.SqlQuery<UserStateDto>($"""

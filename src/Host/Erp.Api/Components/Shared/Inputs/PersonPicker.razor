@@ -2,8 +2,9 @@
    SelectOnActivation و OpenOnFocus خاموش است: در Blazor Server باز شدن فهرست هنگام فوکوس با تأخیر می‌رسد و متنی را که
    کاربر تایپ کرده انتخاب می‌کند و جستجوی اول را از بین می‌برد. *@
 @inject Backend Backend
+@inject Erp.Api.Infrastructure.AppSession Session
 
-<MudAutocomplete T="PersonListItemDto" Value="_value" ValueChanged="OnChanged" SearchFunc="Search"
+<MudAutocomplete @ref="_input" T="PersonListItemDto" Value="_value" ValueChanged="OnChanged" SearchFunc="Search"
                  ToStringFunc="@(p => p?.DisplayName)" Label="@Label" Required="Required" RequiredError="@($"{Label} را انتخاب کنید")" Disabled="Disabled"
                  Error="@(ShowErrors && Required && PersonId is null)" ErrorText="@($"{Label} را انتخاب کنید")"
                  ResetValueOnEmptyText="true" DebounceInterval="250" Dense="true" MaxItems="30"
@@ -15,7 +16,13 @@
         @if (p.DetailCode is not null) { <span class="code mr-2 select-hint">@p.DetailCode</span> }
         @if (p.Roles.Count > 0) { <span class="select-hint mr-2">(@string.Join("، ", p.Roles))</span> }
     </ItemTemplate>
+    <NoItemsTemplate>
+        <div class="px-3 py-1">شخصی پیدا نشد.</div>
+        @if (CanCreate) { @CreateButton }
+    </NoItemsTemplate>
+    <AfterItemsTemplate>@if (CanCreate) { @CreateButton }</AfterItemsTemplate>
 </MudAutocomplete>
+@if (CanCreate) { <QuickPerson @ref="_quick" OnCreated="OnChanged" /> }
 
 @code {
     [Parameter] public int? PersonId { get; set; }
@@ -29,7 +36,29 @@
     [Parameter] public bool ShowErrors { get; set; }
     [Parameter] public bool Disabled { get; set; }
 
+    /// <summary>نقش پیش‌فرض شخص تازه (customer یا supplier)؛ خالی یعنی در این فرم شخص تازه تعریف نمی‌شود (مثلاً فیلتر گزارش).</summary>
+    [Parameter] public string? NewRole { get; set; }
+
     private PersonListItemDto? _value;
+    private MudAutocomplete<PersonListItemDto>? _input;
+    private QuickPerson? _quick;
+    private string? _term;
+
+    private bool CanCreate => NewRole is not null && !Disabled && Session.Has(BaseDataPermissions.PersonCreate);
+
+    private RenderFragment CreateButton => __builder =>
+    {
+        <MudButton Class="quick-create" FullWidth="true" StartIcon="@Icons.Material.Filled.Add" Color="Color.Primary" OnClick="CreateAsync">
+            شخص تازه@(string.IsNullOrWhiteSpace(_term) ? "" : $" «{_term}»")
+        </MudButton>
+    };
+
+    private async Task CreateAsync()
+    {
+        var term = _term;
+        if (_input is not null) await _input.CloseMenuAsync();
+        await _quick!.OpenAsync(term, NewRole);
+    }
 
     protected override void OnParametersSet()
     {
@@ -40,6 +69,7 @@
 
     private async Task<IEnumerable<PersonListItemDto>> Search(string? term, CancellationToken ct)
     {
+        _term = term == _value?.DisplayName ? null : term;
         if (string.IsNullOrWhiteSpace(term)) return [];
         var r = await Backend.Run<PersonService, List<PersonListItemDto>>(s => s.SearchAsync(term, null, null, false, ct));
         return r.Value ?? [];

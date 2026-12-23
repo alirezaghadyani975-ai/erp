@@ -17,7 +17,7 @@
     <tbody>
         @foreach (var (line, i) in Lines.Select((l, i) => (l, i)))
         {
-            <tr>
+            <tr @key="line">
                 <td class="code">@(i + 1)</td>
                 <td>
                     @if (line.StockLineId is not null)
@@ -27,16 +27,9 @@
                     }
                     else
                     {
-                        <MudAutocomplete T="ItemDto" Value="line.Item" ValueChanged="it => ItemChanged(line, it)" SearchFunc="Search"
-                                         ToStringFunc="@(it => it is null ? null : $"{it.Code} - {it.Title}")" Placeholder="@(StockMode ? "خدمت: کد یا نام" : "کد، نام یا بارکد")"
-                                         ResetValueOnEmptyText="true" Dense="true" MaxItems="40" Disabled="ReadOnly"
-                                         Error="@(ShowErrors && line.Item is null)" ErrorText="کالا یا خدمت را انتخاب کنید"
-                                         Variant="Variant.Outlined" Margin="Margin.Dense">
-                            <ItemTemplate Context="it">
-                                <span class="code ml-2">@it.Code</span> @it.Title
-                                <MudText Typo="Typo.caption" Color="Color.Secondary" Inline="true" Class="mr-1">(@it.UnitTitle)</MudText>
-                            </ItemTemplate>
-                        </MudAutocomplete>
+                        <ItemPicker Value="line.Item" ValueChanged="it => ItemChanged(line, it)" Items="Items" Filter="CanPick" Disabled="ReadOnly" ShowErrors="ShowErrors"
+                                    Placeholder="@(StockMode ? "خدمت: کد یا نام" : "کد، نام یا بارکد")" ErrorText="کالا یا خدمت را انتخاب کنید"
+                                    NewKind="@(StockMode ? ItemKind.Service : ItemKind.Goods)" />
                     }
                     @if (line.Item?.TaxItemId is null && line.Item is not null && WarnTaxId)
                     {
@@ -84,7 +77,7 @@
             </tr>
             @if (HasDescription(line))
             {
-                <tr class="trade-line-desc">
+                <tr @key="(line, 1)" class="trade-line-desc">
                     <td></td>
                     <td colspan="7">
                         <MudTextField @bind-Value="line.Description" Placeholder="شرح ردیف" MaxLength="500" Disabled="ReadOnly"
@@ -116,7 +109,8 @@
         }
         @if (!StockMode || !GoodsOnly)
         {
-            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">@(StockMode ? "ردیف خدمت" : "ردیف جدید")</MudButton>
+            <MudButton data-add-line="@(!StockMode || Lines.Any(l => l.StockLineId is null) ? "true" : null)" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">@(StockMode ? "ردیف خدمت" : "ردیف جدید")</MudButton>
+            <PasteLines TLine="LineModel" Columns="PasteColumns" Parse="ParseLineAsync" OnAdd="AddPasted" />
         }
     </MudStack>
 }
@@ -174,7 +168,7 @@
 
     [Parameter, EditorRequired] public List<LineModel> Lines { get; set; } = [];
     /// <summary>کالاهای قابل انتخاب (از پیش بارگذاری‌شده).</summary>
-    [Parameter, EditorRequired] public IReadOnlyList<ItemDto> Items { get; set; } = [];
+    [Parameter, EditorRequired] public List<ItemDto> Items { get; set; } = [];
     [Parameter] public string? Date { get; set; }
     [Parameter] public bool ReadOnly { get; set; }
     /// <summary>فقط کالا (خرید) یا کالا و خدمت (فروش).</summary>
@@ -239,13 +233,26 @@
 
     private Task RemoveAsync(LineModel line) { Lines.Remove(line); return Notify(); }
 
-    private Task<IEnumerable<ItemDto>> Search(string? term, CancellationToken ct)
+    private bool CanPick(ItemDto i) => StockMode ? i.Kind == ItemKind.Service : !GoodsOnly || i.Kind == ItemKind.Goods;
+
+    private static readonly PasteColumn[] PasteColumns =
+        [new("کالا یا خدمت", "کالا", "خدمت", "کد", "کد کالا", "کد خدمت", "عنوان"), new("مقدار", "تعداد"), new("فی", "قیمت", "قیمت واحد"), new("تخفیف"), new("شرح")];
+
+    private Task<LineModel> ParseLineAsync(ExcelRow row)
     {
-        IEnumerable<ItemDto> list = Items.Where(i => i.IsActive && (StockMode ? i.Kind == ItemKind.Service : !GoodsOnly || i.Kind == ItemKind.Goods));
-        term = PersianText.NormalizeOrNull(term);
-        if (term is not null)
-            list = list.Where(i => i.Title.Contains(term) || i.Code.StartsWith(term) || i.Barcode == term);
-        return Task.FromResult(list);
+        var item = PasteLookup.Item(Items.Where(i => i.IsActive && CanPick(i)), row.Text("کالا یا خدمت"));
+        return Task.FromResult(new LineModel
+        {
+            Item = item, Quantity = row.Text("مقدار") is null ? 1 : PasteLookup.Positive(row, "مقدار"),
+            UnitPrice = row.Number("فی") ?? (UseSalesPrice ? item.SalesPrice : null) ?? 0, Discount = row.Number("تخفیف") ?? 0, Description = row.Text("شرح"),
+        });
+    }
+
+    private Task AddPasted(List<LineModel> lines)
+    {
+        Lines.RemoveAll(l => l.Item is null);
+        Lines.AddRange(lines);
+        return Notify();
     }
 
     private async Task ItemChanged(LineModel line, ItemDto? item)

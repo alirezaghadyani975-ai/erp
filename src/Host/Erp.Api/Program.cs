@@ -72,6 +72,7 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddMudServices(o => o.SnackbarConfiguration.PositionClass = MudBlazor.Defaults.Classes.Position.BottomCenter);
 builder.Services.AddScoped<Backend>();
 builder.Services.AddScoped<AuditLogService>();
+builder.Services.AddScoped<Erp.SharedKernel.Security.IRecordAccess, RecordAccess>();
 builder.Services.AddScoped<UiLookups>();
 builder.Services.AddScoped<Erp.Api.Components.Shared.Tabs.TabService>();
 builder.Services.AddScoped<Erp.Api.Components.Shared.Forms.UiPrefs>();
