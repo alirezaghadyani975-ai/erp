@@ -1,0 +1,59 @@
+@page "/hr/employees/import"
+@using Erp.Api.Infrastructure
+@inject Backend Backend
+
+<ExcelImportView TRequest="EmployeeImportRow" Title="ورود کارکنان از اکسل" Noun="کارمند" DoneUrl="/hr/employees" DoneText="پرونده پرسنلی ثبت شد."
+                 RequiredHeaders="@(["کد ملی", "کارگاه", "مرکز هزینه", "تاریخ استخدام"])" Columns="Columns" Parse="Parse" Prepare="PrepareAsync"
+                 Save="@((rows, commit) => Backend.Run<EmployeeImportService, List<string?>>(s => s.ImportAsync(rows, commit, default)))"
+                 Template="@(() => ImportTemplates.Employees(_workshops, _jobs, _centers))">
+    هر سطر یک پرونده پرسنلی می‌سازد. اگر شخصی با همان کد ملی در «اشخاص» باشد، پرونده برای همان شخص ثبت می‌شود و نقش کارمند می‌گیرد؛
+    وگرنه خود شخص هم ساخته می‌شود. کارگاه، شغل و مرکز هزینه باید از قبل تعریف شده باشند. اگر حتی یک سطر خطا داشته باشد چیزی ثبت نمی‌شود.
+</ExcelImportView>
+
+@code {
+    private static readonly ExcelImportView<EmployeeImportRow>.Column[] Columns =
+    [
+        new("شماره پرسنلی", x => x.Text("شماره پرسنلی"), true), new("نام", x => $"{x.Text("نام")} {x.Text("نام خانوادگی")}".Trim()),
+        new("کد ملی", x => x.Code("کد ملی"), true), new("کارگاه", x => x.Text("کارگاه")), new("شغل", x => x.Text("شغل")),
+        new("مرکز هزینه", x => x.Text("مرکز هزینه")), new("تاریخ استخدام", x => x.Text("تاریخ استخدام"), true),
+    ];
+
+    private List<WorkshopDto> _workshops = [];
+    private List<JobDto> _jobs = [];
+    private List<CostCenterListItemDto> _centers = [];
+
+    private async Task PrepareAsync()
+    {
+        _workshops = (await Backend.Run<WorkshopService, List<WorkshopDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+        _jobs = (await Backend.Run<JobService, List<JobDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+        _centers = (await Backend.Run<CostCenterService, List<CostCenterListItemDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+    }
+
+    private EmployeeImportRow Parse(ExcelRow x)
+    {
+        T? Find<T>(IEnumerable<T> list, Func<T, bool> match, string header, bool required) where T : class
+        {
+            if (x.Text(header) is not { } text) return required ? throw new FormatException($"«{header}» خالی است.") : null;
+            return list.FirstOrDefault(match) ?? throw new FormatException($"{header} «{text}» تعریف نشده است.");
+        }
+        bool Same(string title, string header) => ExcelImport.Key(title) == ExcelImport.Key(x.Text(header)!);
+        TEnum Pick<TEnum>(string header, TEnum fallback) where TEnum : struct, Enum
+        {
+            if (x.Text(header) is not { } text) return fallback;
+            foreach (var v in Enum.GetValues<TEnum>())
+                if (ExcelImport.Key(Titles.Of(v)) == ExcelImport.Key(text)) return v;
+            throw new FormatException($"{header} «{text}» نامعتبر است؛ یکی از: {string.Join("، ", Enum.GetValues<TEnum>().Select(v => Titles.Of(v)))}.");
+        }
+
+        var workshop = Find(_workshops, w => Same(w.Title, "کارگاه") || w.Code == x.Text("کارگاه"), "کارگاه", true)!;
+        var center = Find(_centers, c => Same(c.Title, "مرکز هزینه") || c.Code == x.Text("مرکز هزینه"), "مرکز هزینه", true)!;
+        var job = Find(_jobs, j => Same(j.Title, "شغل"), "شغل", false);
+        var children = x.Number("تعداد فرزند") ?? 0;
+        if (children is < 0 or > 20 || children != decimal.Truncate(children)) throw new FormatException("تعداد فرزند باید عددی بین ۰ و ۲۰ باشد.");
+        var hired = x.Text("تاریخ استخدام") ?? throw new FormatException("«تاریخ استخدام» خالی است.");
+        if (!PersianDate.TryParse(hired, out _)) throw new FormatException($"تاریخ استخدام «{hired}» نامعتبر است؛ مثل 1405/01/01.");
+        return new EmployeeImportRow(x.Code("کد ملی") ?? throw new FormatException("«کد ملی» خالی است."), x.Text("نام"), x.Text("نام خانوادگی"), x.Text("نام پدر"),
+            x.Code("موبایل"), new SaveEmployeeRequest(0, x.Text("شماره پرسنلی"), workshop.Id, job?.Id, Pick("نوع قرارداد", ContractType.Temporary),
+                hired, x.Code("شماره بیمه"), Pick("وضعیت بیمه", InsuranceStatus.Insured), (byte)children, center.Id, x.Code("شبا")));
+    }
+}

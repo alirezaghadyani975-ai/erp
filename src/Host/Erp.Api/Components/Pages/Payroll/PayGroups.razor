@@ -19,7 +19,7 @@
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable SortLabel="مرتب‌سازی" T="EmploymentGroupDto" Items="_groups" Dense="true" Hover="true" Elevation="0" Loading="_loading"
-              OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
+              OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="EmploymentGroupDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="EmploymentGroupDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
@@ -147,6 +147,17 @@
         _open = true;
     }
 
+    private RecordVersion? _version;
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
+    private async Task OpenAsync(int id)
+    {
+        _version = await Backend.VersionAsync("EmploymentGroup", id);
+        await LoadAsync();
+        if (_groups.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);
+        else Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+
     private void Edit(EmploymentGroupDto g)
     {
         (_id, _code, _title, _notes, _employeeRate, _employerRate, _unemploymentRate, _active) =
@@ -163,7 +174,7 @@
         var request = new SaveGroupRequest(_code ?? "", _title ?? "", _employeeRate, _employerRate, _unemploymentRate, _active, _notes, parameters);
         _busy = true;
         string? error;
-        if (_id is int id) error = (await Backend.Run<PayTemplateService>(s => s.UpdateGroupAsync(id, request, default))).Error;
+        if (_id is int id) error = (await Backend.Run<PayTemplateService>(s => s.UpdateGroupAsync(id, request, default), _version)).Error;
         else error = (await Backend.Run<PayTemplateService, int>(s => s.CreateGroupAsync(request, default))).Error;
         _busy = false;
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }

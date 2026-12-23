@@ -18,7 +18,7 @@ public static class Auth
     public const string ChangePasswordPath = "/account/change-password";
     public const string LogoutPath = "/account/logout";
 
-    public static IServiceCollection AddErpAuth(this IServiceCollection services)
+    public static IServiceCollection AddErpAuth(this IServiceCollection services, bool requireHttps)
     {
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(o =>
@@ -26,7 +26,7 @@ public static class Auth
                 o.Cookie.Name = "erp.auth";
                 o.Cookie.HttpOnly = true;
                 o.Cookie.SameSite = SameSiteMode.Strict;
-                o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                o.Cookie.SecurePolicy = requireHttps ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
                 o.LoginPath = LoginPath;
                 o.LogoutPath = LogoutPath;
                 o.AccessDeniedPath = LoginPath;

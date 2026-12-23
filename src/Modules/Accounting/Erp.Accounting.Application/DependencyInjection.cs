@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<AccountAnalysisService>();
         services.AddScoped<DashboardService>();
         services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, AccountingReminders>();
+        services.AddScoped<FundGuard>();
         services.AddScoped<IVoucherPosting, PostingService>();
         services.AddScoped<PostingTemplateService>();
         return services;

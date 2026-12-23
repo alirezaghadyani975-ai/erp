@@ -1,0 +1,168 @@
+@* ورود گروهی از اکسل (اشخاص، کالا، کارکنان، ...): بارگذاری، بررسی همه سطرها پیش از ثبت، نمایش خطای هر سطر، و ثبت همه یا هیچ.
+   صفحه فقط می‌گوید هر سطر چطور خوانده (Parse) و چطور بررسی/ثبت می‌شود (Save با commit). *@
+@typeparam TRequest where TRequest : class
+@inject ISnackbar Snackbar
+@inject TabService Tabs
+@inject IJSRuntime JS
+
+<TabTitle Text="@Title" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-3" Spacing="2">
+    <MudText Typo="Typo.h5">@Title</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Text" StartIcon="@Icons.Custom.FileFormats.FileExcel" OnClick="TemplateAsync">دریافت فایل نمونه</MudButton>
+    <MudFileUpload T="IBrowserFile" FilesChanged="LoadFileAsync" MaximumFileCount="1" Accept=".xlsx">
+        <CustomContent Context="upload">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile"
+                       Disabled="_busy" OnClick="upload.OpenFilePickerAsync">انتخاب فایل اکسل</MudButton>
+        </CustomContent>
+    </MudFileUpload>
+</MudStack>
+<PageHelp>@ChildContent</PageHelp>
+
+@if (_busy)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" />
+}
+@if (_fileError is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_fileError</MudAlert>
+}
+
+@if (_rows.Count > 0)
+{
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="3">
+            <MudText><b>@_fileName</b> — @_rows.Count @Noun</MudText>
+            <MudSpacer />
+            @if (ErrorCount == 0)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="_busy || _saved">
+                    ثبت @_rows.Count @Noun
+                </MudButton>
+            }
+            else
+            {
+                <MudChip T="string" Color="Color.Error" Size="Size.Small">@ErrorCount سطر خطا دارد؛ فایل را اصلاح و دوباره بارگذاری کنید</MudChip>
+            }
+        </MudStack>
+    </MudPaper>
+
+    <MudTable T="Row" Items="_rows" Dense="true" Hover="true" Bordered="true" Elevation="1" Class="report-table"
+              Filter="r => !_errorsOnly || r.Error is not null" HorizontalScrollbar="true">
+        <ToolBarContent>
+            <MudCheckBox @bind-Value="_errorsOnly" Label="فقط سطرهای دارای خطا" Dense="true" Color="Color.Error" />
+        </ToolBarContent>
+        <HeaderContent>
+            <MudTh>سطر اکسل</MudTh>
+            @foreach (var c in Columns) { <MudTh>@c.Title</MudTh> }
+            <MudTh>بررسی</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@context.ExcelRow</span></MudTd>
+            @foreach (var c in Columns) { <MudTd><span class="@(c.IsCode ? "code" : null)">@c.Value(context.Source)</span></MudTd> }
+            <MudTd>
+                @if (context.Error is null)
+                {
+                    <MudIcon Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" />
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Error">@context.Error</MudText>
+                }
+            </MudTd>
+        </RowTemplate>
+        <PagerContent><MudTablePager PageSizeOptions="[50, 200, 1000]" RowsPerPageString="سطر در صفحه" InfoFormat="{first_item} تا {last_item} از {all_items}" /></PagerContent>
+    </MudTable>
+}
+
+@code {
+    /// <summary>ستون پیش‌نمایش: همان متن فایل.</summary>
+    public sealed record Column(string Title, Func<ExcelRow, string?> Value, bool IsCode = false);
+
+    private sealed record Row(int ExcelRow, ExcelRow Source, TRequest? Request, string? Error);
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>نام یک رکورد در پیام‌ها (شخص، کالا، کارمند).</summary>
+    [Parameter, EditorRequired] public string Noun { get; set; } = "";
+    [Parameter, EditorRequired] public string DoneUrl { get; set; } = "";
+    [Parameter, EditorRequired] public string DoneText { get; set; } = "";
+    [Parameter, EditorRequired] public string[] RequiredHeaders { get; set; } = [];
+    [Parameter, EditorRequired] public Column[] Columns { get; set; } = [];
+    /// <summary>سطر ← درخواست؛ خطا با FormatException فارسی.</summary>
+    [Parameter, EditorRequired] public Func<ExcelRow, TRequest> Parse { get; set; } = null!;
+    /// <summary>بررسی (commit = false) یا ثبت همه سطرها؛ خروجی خطای هر سطر به ترتیب.</summary>
+    [Parameter, EditorRequired] public Func<List<TRequest>, bool, Task<Result<List<string?>>>> Save { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<ExcelFile> Template { get; set; } = null!;
+    /// <summary>پیش از خواندن فایل و ساخت نمونه: داده‌های مرجع (گروه، واحد، ...) تازه خوانده شوند.</summary>
+    [Parameter] public Func<Task>? Prepare { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private List<Row> _rows = [];
+    private string? _fileName, _fileError;
+    private bool _busy, _errorsOnly, _saved;
+
+    private int ErrorCount => _rows.Count(r => r.Error is not null);
+
+    private async Task LoadFileAsync(IBrowserFile? file)
+    {
+        if (file is null) return;
+        (_fileError, _rows, _saved, _fileName) = (null, [], false, file.Name);
+        if (file.Size > ExcelImport.MaxBytes) { _fileError = "حجم فایل بیش از ۱۰ مگابایت است."; return; }
+        _busy = true;
+        try
+        {
+            using var ms = new MemoryStream();
+            await using (var stream = file.OpenReadStream(ExcelImport.MaxBytes)) await stream.CopyToAsync(ms);
+            ms.Position = 0;
+            if (Prepare is not null) await Prepare();
+            var rows = ExcelImport.Read(ms, RequiredHeaders);
+            if (rows.Count == 0) { _fileError = "در فایل سطری نیست."; return; }
+            _rows = rows.Select(ParseRow).ToList();
+        }
+        catch (FormatException ex)
+        {
+            _fileError = ex.Message;
+            return;
+        }
+        finally { _busy = false; }
+        await CheckAsync(commit: false);
+    }
+
+    private Row ParseRow(ExcelRow x)
+    {
+        try { return new Row(x.RowNumber, x, Parse(x), null); }
+        catch (FormatException ex) { return new Row(x.RowNumber, x, null, ex.Message); }
+    }
+
+    private async Task<bool> CheckAsync(bool commit)
+    {
+        var valid = _rows.Where(r => r.Request is not null).ToList();
+        if (valid.Count == 0) return false;
+        _busy = true;
+        var result = await Save(valid.Select(r => r.Request!).ToList(), commit);
+        _busy = false;
+        if (!result.Success) { _fileError = result.Error; return false; }
+        var errors = valid.Select((r, i) => (r.ExcelRow, Error: result.Value![i])).ToDictionary(x => x.ExcelRow, x => x.Error);
+        _rows = _rows.Select(r => r.Request is null ? r : r with { Error = errors.GetValueOrDefault(r.ExcelRow) }).ToList();
+        return result.Value!.All(e => e is null);
+    }
+
+    private async Task SaveAsync()
+    {
+        _fileError = null;
+        if (ErrorCount > 0 || !await CheckAsync(commit: true)) return;
+        _saved = true;
+        Snackbar.Add($"{_rows.Count} {DoneText}", Severity.Success);
+        Tabs.CloseCurrentAndGo(DoneUrl);
+    }
+
+    private async Task TemplateAsync()
+    {
+        if (Prepare is not null) await Prepare();
+        var file = Template();
+        using var stream = new MemoryStream(file.Content);
+        using var streamRef = new DotNetStreamReference(stream);
+        await JS.InvokeVoidAsync("erpDownload", file.FileName, streamRef);
+    }
+}

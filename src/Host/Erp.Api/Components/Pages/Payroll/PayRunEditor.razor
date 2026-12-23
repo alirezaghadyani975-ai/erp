@@ -529,6 +529,18 @@ else
         _busy = false;
     }
 
+    /// <summary>کارکرد هر ماه را چند نفر با هم پر می‌کنند؛ فقط اگر ردیف همان کارمند را کس دیگری در این فاصله عوض کرده باشد جلوی ذخیره گرفته می‌شود.</summary>
+    private async Task<string?> ChangedByOthersAsync()
+    {
+        var now = await Backend.Run<PayRunService, PayRunDto>(s => s.GetAsync(Id, default));
+        if (!now.Success) return now.Error;
+        static string Text(object row) => System.Text.Json.JsonSerializer.Serialize(row);
+        var seen = _run!.Rows.ToDictionary(r => r.Id, r => Text(r));
+        var changed = now.Value!.Rows.Where(r => _dirty.Contains(r.Id) && seen.GetValueOrDefault(r.Id) != Text(r)).Select(r => r.Name).ToList();
+        return changed.Count == 0 ? null
+            : $"از وقتی این صفحه را باز کرده‌اید، کارکرد {string.Join("، ", changed.Take(5))}{(changed.Count > 5 ? " و ..." : "")} را کاربر دیگری تغییر داده است. ذخیره نشد؛ صفحه را دوباره باز کنید و تغییر خودتان را روی مقدار تازه بزنید.";
+    }
+
     private async Task<bool> SaveCoreAsync()
     {
         if (_dirty.Count == 0) return true;
@@ -537,6 +549,7 @@ else
             Snackbar.Add("روز بیمه باید عدد صحیح باشد.", Severity.Error);
             return false;
         }
+        if (await ChangedByOthersAsync() is { } conflict) { Snackbar.Add(conflict, Severity.Error); return false; }
         var rows = DirtyRequests();
         var r = await Backend.Run<PayRunService>(s => s.SaveAttendanceAsync(Id, rows, default));
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return false; }

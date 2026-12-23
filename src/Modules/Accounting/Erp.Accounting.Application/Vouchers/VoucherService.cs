@@ -1,5 +1,6 @@
 using Erp.SharedKernel.Security;
 using Erp.Accounting.Application.Abstractions;
+using Erp.Accounting.Application.Posting;
 using Erp.Accounting.Domain.ChartOfAccounts;
 using Erp.Accounting.Domain.Details;
 using Erp.Accounting.Domain.FiscalYears;
@@ -18,7 +19,7 @@ internal static class VoucherLocks
     public static string VoucherNo(short fiscalYearId) => $"no:VoucherFinal:{fiscalYearId}";
 }
 
-public class VoucherService(IAccountingDbContext db, ICurrentUser user, TimeProvider clock, IUnitOfWork uow, IAccessControl access)
+public class VoucherService(IAccountingDbContext db, ICurrentUser user, TimeProvider clock, IUnitOfWork uow, IAccessControl access, FundGuard funds)
 {
     /// <param name="latest">فقط این تعداد سند آخر (بر اساس شماره موقت)؛ برای فهرست کنار فرم روی داده سنگین.</param>
     public async Task<List<VoucherSummaryDto>> ListAsync(short fiscalYearId, VoucherStatus? status, CancellationToken ct, int? latest = null)
@@ -227,8 +228,12 @@ public class VoucherService(IAccountingDbContext db, ICurrentUser user, TimeProv
     {
         var voucher = await LoadAsync(id, ct);
         if (manualOnly) await EnsureManualAsync(voucher, ct);
+        var before = FundGuard.Of(voucher);
+        await using var tx = await uow.BeginAsync(ct);
         change(voucher);
         await db.SaveChangesAsync(ct);
+        await funds.CheckAsync(before, FundGuard.Of(voucher), ct);
+        await tx.CommitAsync(ct);
     }
 
     private async Task AddLinesAsync(Voucher voucher, List<VoucherLineRequest> lines, CancellationToken ct,

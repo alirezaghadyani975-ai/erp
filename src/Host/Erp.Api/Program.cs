@@ -42,7 +42,7 @@ builder.Logging.AddProvider(new FileLoggerProvider(
 var centralConnection = builder.Configuration.GetConnectionString("Central")
     ?? throw new InvalidOperationException("رشته اتصال دیتابیس مرکزی (ConnectionStrings:Central) تعریف نشده است.");
 builder.Services.AddSecurityModule(centralConnection);
-builder.Services.AddErpAuth();
+builder.Services.AddErpAuth(builder.Configuration.GetValue("Security:RequireHttps", false));
 
 // ماژول‌ها — ماژول‌های بعدی (انبار، فروش، خرید، کارگزینی، ...) همین‌جا اضافه می‌شوند
 builder.Services.AddBaseDataModule();
@@ -81,6 +81,7 @@ builder.Services.AddScoped<UserPrefs>();
 builder.Services.AddScoped<ReminderService>();
 builder.Services.AddScoped<FormPrintService>();
 builder.Services.AddScoped<FormSearchService>();
+builder.Services.AddScoped<EmployeeImportService>();
 builder.Services.AddScoped<RecentForms>();
 builder.Services.AddHostedService<BackupWorker>();
 builder.Services.AddScoped<ReminderCenter>();
@@ -93,12 +94,35 @@ var keysPath = builder.Configuration["DataProtection:KeysPath"] is { Length: > 0
     ? configuredKeys : Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys");
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysPath)).SetApplicationName("Erp");
 
+// HTTPS: با Security:RequireHttps همه درخواست‌ها به آدرس امن می‌روند و کوکی ورود فقط روی آن فرستاده می‌شود (گواهی و پورت در IIS؛ installer/README.md)
+var requireHttps = builder.Configuration.GetValue("Security:RequireHttps", false);
+if (requireHttps)
+{
+    builder.Services.AddHttpsRedirection(o => o.HttpsPort = builder.Configuration.GetValue("Security:HttpsPort", 443));
+    builder.Services.AddHsts(o => o.MaxAge = TimeSpan.FromDays(180));
+}
+
 var app = builder.Build();
 
 // نصب و به‌روزرسانی دیتابیس‌ها از نصب‌کننده: Erp.Api.exe --setup [--admin-password ...] [--grant "IIS APPPOOL\Erp"]
 if (InstallSetup.IsRequested(args)) return await InstallSetup.RunAsync(app, args);
 
 app.UseExceptionHandler();
+if (requireHttps)
+{
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
+// برنامه داخل صفحه سایت دیگری باز نشود، نوع فایل‌ها حدس زده نشود و آدرس صفحه‌ها به بیرون نرود
+app.Use((http, next) =>
+{
+    var h = http.Response.Headers;
+    h.XContentTypeOptions = "nosniff";
+    h.XFrameOptions = "SAMEORIGIN";
+    h.ContentSecurityPolicy = "frame-ancestors 'self'";
+    h["Referrer-Policy"] = "same-origin";
+    return next();
+});
 
 // دیتابیس مرکزی: اسکریپت‌ها، شرکت‌های appsettings (بخش Companies) و کاربر admin در اولین اجرا
 IReadOnlyList<Erp.Security.Domain.Company> companies;

@@ -11,6 +11,7 @@
     <MudSpacer />
     <ColumnPicks />
     <IfAllowed Permission="@PersonnelPermissions.EmployeeCreate">
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.UploadFile" Href="/hr/employees/import">ورود از اکسل</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NewAsync">پرونده جدید</MudButton>
     </IfAllowed>
 </MudStack>

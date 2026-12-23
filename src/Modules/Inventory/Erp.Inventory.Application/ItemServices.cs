@@ -156,6 +156,50 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         return item.Id;
     }
 
+    /// <summary>
+    /// ورود گروهی کالا (از اکسل): همه سطرها با همان قواعد فرم بررسی می‌شوند و با <paramref name="commit"/> فقط اگر هیچ سطری خطا ندارد
+    /// با هم ثبت می‌شوند. خروجی: خطای هر سطر به ترتیب (null = بی‌خطا).
+    /// </summary>
+    public async Task<List<string?>> ImportAsync(List<SaveItemRequest> rows, bool commit, CancellationToken ct)
+    {
+        access.Demand(InventoryPermissions.ItemCreate);
+        var groups = await db.ItemGroups.Where(g => g.IsActive).ToDictionaryAsync(g => g.Id, ct);
+        var units = (await db.Units.Where(u => u.IsActive).Select(u => u.Id).ToListAsync(ct)).ToHashSet();
+        var categories = (await db.ItemCategories.Select(c => c.Id).ToListAsync(ct)).ToHashSet();
+        await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync("code:Item", ct);
+        var existing = await db.Items.Select(i => new { i.Code, i.Barcode, i.Title }).ToListAsync(ct);
+        var codes = existing.Select(i => i.Code).ToHashSet();
+        var barcodes = existing.Select(i => i.Barcode).OfType<string>().ToHashSet();
+        var titles = existing.Select(i => i.Title).ToHashSet();
+        // کدهای خودکار بعد از بزرگ‌ترین کد دیتابیس و خود فایل
+        var next = codes.Concat(rows.Select(r => PersianText.NormalizeOrNull(r.Code) ?? "")).Select(c => long.TryParse(c, out var n) ? n : 0).DefaultIfEmpty(0).Max();
+        var now = clock.GetUtcNow().UtcDateTime;
+        var errors = new List<string?>(rows.Count);
+        foreach (var r in rows)
+        {
+            try
+            {
+                var group = groups.GetValueOrDefault(r.GroupId) ?? throw new DomainException("گروه کالا پیدا نشد یا غیرفعال است.");
+                if (!units.Contains(r.UnitId)) throw new DomainException("واحد سنجش پیدا نشد یا غیرفعال است.");
+                if (group.Kind == ItemKind.Goods && (r.CategoryId is not byte cid || !categories.Contains(cid)))
+                    throw new DomainException("نوع کالا (مواد، نیم‌ساخته، محصول، ...) الزامی است.");
+                var item = new Item(string.IsNullOrWhiteSpace(r.Code) ? (++next).ToString("000000") : r.Code, r.Title, group, r.UnitId, r.TaxItemId, r.VatExempt,
+                    r.Barcode, r.SalesPrice, r.Notes, now, r.CategoryId, r.MinStock);
+                if (!codes.Add(item.Code)) throw new DomainException($"کد کالای «{item.Code}» تکراری است (در برنامه یا همین فایل).");
+                if (item.Barcode is { } b && !barcodes.Add(b)) throw new DomainException($"بارکد «{b}» تکراری است (در برنامه یا همین فایل).");
+                if (!titles.Add(item.Title)) throw new DomainException($"کالایی با عنوان «{item.Title}» هست (در برنامه یا همین فایل).");
+                db.Add(item);
+                errors.Add(null);
+            }
+            catch (DomainException ex) { errors.Add(ex.Message); }
+        }
+        if (!commit || errors.Any(e => e is not null)) return errors;
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return errors;
+    }
+
     /// <summary>اصلاح کالا. کالایی که در فاکتور آمده نوعش (با تغییر گروه به گروه خدمات یا برعکس) عوض نمی‌شود.</summary>
     public async Task UpdateAsync(int id, SaveItemRequest request, CancellationToken ct)
     {

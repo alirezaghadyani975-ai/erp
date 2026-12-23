@@ -1,6 +1,11 @@
 using ClosedXML.Excel;
 using Erp.Accounting.Application.ChartOfAccounts;
 using Erp.Accounting.Application.Details;
+using Erp.Costing.Application;
+using Erp.Inventory.Application;
+using Erp.Inventory.Contracts;
+using Erp.Personnel.Application;
+using Erp.Personnel.Contracts;
 
 namespace Erp.Api.Components.Shared.Excel;
 
@@ -12,6 +17,15 @@ public static class ImportTemplates
 
     public static readonly string[] PersonHeaders =
         ["نوع", "نام", "نام خانوادگی", "نام شرکت", "کد ملی یا شناسه ملی", "کد اقتصادی", "موبایل", "تلفن", "ایمیل", "نقش‌ها", "توضیحات"];
+
+    public static readonly string[] ItemHeaders =
+        ["کد", "عنوان", "گروه", "نوع کالا", "واحد", "شناسه مودیان", "معاف از ارزش افزوده", "بارکد", "قیمت فروش", "نقطه سفارش", "توضیحات"];
+
+    public static readonly string[] EmployeeHeaders =
+    [
+        "شماره پرسنلی", "نام", "نام خانوادگی", "کد ملی", "نام پدر", "موبایل", "کارگاه", "شغل", "مرکز هزینه", "تاریخ استخدام", "نوع قرارداد", "شماره بیمه",
+        "وضعیت بیمه", "تعداد فرزند", "شبا"
+    ];
 
     public static ExcelFile Voucher(List<AccountDto> accounts, List<DetailTypeDto> types)
     {
@@ -79,6 +93,70 @@ public static class ImportTemplates
         for (var i = 0; i < lines.Length; i++) notes.Cell(i + 1, 1).Value = lines[i];
         notes.Column(1).Width = 120;
         return Save(book, "نمونه ورود اشخاص");
+    }
+
+    public static ExcelFile Items(IEnumerable<ItemGroupDto> groups, IEnumerable<ItemUnitDto> units, IEnumerable<ItemCategoryDto> categories)
+    {
+        using var book = NewBook();
+        var goods = groups.FirstOrDefault(x => x.Kind == ItemKind.Goods)?.Title;
+        var unit = (units.FirstOrDefault(u => u.Title == "عدد") ?? units.FirstOrDefault())?.Title;
+        var category = (categories.FirstOrDefault(c => c.CanPurchase && c.CanSell) ?? categories.FirstOrDefault())?.Title;
+        var sheet = Sheet(book, "کالا", ItemHeaders, [1, 6, 8]);
+        Row(sheet, 2, "", "پیچ شش‌گوش M8", goods, category, unit, "", "خیر", "", 25000, 500, "");
+        Row(sheet, 3, "", "پیچ شش‌گوش M10", goods, category, unit, "", "خیر", "", 32000, 500, "");
+        Lists(book, ("گروه", groups.Select(x => x.Title)), ("نوع کالا", categories.Select(c => c.Title)), ("واحد", units.Select(u => u.Title)));
+        Notes(book,
+            "عنوان، گروه و واحد برای همه لازم است و «نوع کالا» برای هر گروهی که خدمت نیست. گروه، نوع و واحد دقیقاً یکی از برگه «فهرست‌ها» باشد.",
+            "کد خالی باشد خودکار داده می‌شود. کد، بارکد و عنوان تکراری ثبت نمی‌شود.",
+            "معاف از ارزش افزوده: «بله» یا «خیر» (خالی = خیر). قیمت فروش و نقطه سفارش اختیاری‌اند.",
+            "موجودی اول دوره را بعد از این، در فرم «موجودی اول دوره» از اکسل بچسبانید.");
+        return Save(book, "نمونه ورود کالا");
+    }
+
+    public static ExcelFile Employees(IEnumerable<WorkshopDto> workshops, IEnumerable<JobDto> jobs, IEnumerable<CostCenterListItemDto> centers)
+    {
+        using var book = NewBook();
+        var sheet = Sheet(book, "کارکنان", EmployeeHeaders, [1, 4, 6, 10, 12, 15]);
+        Row(sheet, 2, "", "رضا", "احمدی", "0012345679", "محمد", "09121234567", workshops.FirstOrDefault()?.Title, jobs.FirstOrDefault()?.Title,
+            centers.FirstOrDefault()?.Title, "1405/01/01", "موقت", "", "مشمول بیمه", 1, "");
+        Lists(book, ("کارگاه", workshops.Select(w => w.Title)), ("شغل", jobs.Select(j => j.Title)), ("مرکز هزینه", centers.Select(c => c.Title)),
+            ("نوع قرارداد", Enum.GetValues<ContractType>().Select(v => Titles.Of(v))), ("وضعیت بیمه", Enum.GetValues<InsuranceStatus>().Select(v => Titles.Of(v))));
+        Notes(book,
+            "کد ملی، کارگاه، مرکز هزینه و تاریخ استخدام (مثل 1405/01/01) لازم است؛ نام و نام خانوادگی برای کسی که هنوز در «اشخاص» نیست.",
+            "شماره پرسنلی خالی باشد خودکار داده می‌شود. نوع قرارداد خالی = موقت، وضعیت بیمه خالی = مشمول بیمه.",
+            "کارگاه، شغل و مرکز هزینه دقیقاً یکی از برگه «فهرست‌ها» باشد (برای کارگاه و مرکز، کد هم قبول است).",
+            "حکم حقوقی هر کارمند بعد از این در «احکام حقوقی» ثبت می‌شود.");
+        return Save(book, "نمونه ورود کارکنان");
+    }
+
+    private static void Row(IXLWorksheet sheet, int row, params object?[] values)
+    {
+        for (var c = 0; c < values.Length; c++)
+            if (values[c] is int n) sheet.Cell(row, c + 1).Value = n;
+            else sheet.Cell(row, c + 1).SetValue(values[c]?.ToString());
+    }
+
+    /// <summary>برگه مقدارهای مجاز، هر فهرست در یک ستون.</summary>
+    private static void Lists(XLWorkbook book, params (string Title, IEnumerable<string> Values)[] lists)
+    {
+        var sheet = book.Worksheets.Add("فهرست‌ها");
+        sheet.RightToLeft = true;
+        for (var c = 0; c < lists.Length; c++)
+        {
+            Header(sheet.Cell(1, c + 1), lists[c].Title);
+            var r = 1;
+            foreach (var v in lists[c].Values) sheet.Cell(++r, c + 1).SetValue(v);
+            sheet.Column(c + 1).Width = 28;
+        }
+        sheet.SheetView.FreezeRows(1);
+    }
+
+    private static void Notes(XLWorkbook book, params string[] lines)
+    {
+        var notes = book.Worksheets.Add("توضیحات");
+        notes.RightToLeft = true;
+        for (var i = 0; i < lines.Length; i++) notes.Cell(i + 1, 1).Value = lines[i];
+        notes.Column(1).Width = 120;
     }
 
     private static XLWorkbook NewBook()

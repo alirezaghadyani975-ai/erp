@@ -1,0 +1,49 @@
+@page "/inventory/items/import"
+@inject Backend Backend
+
+<ExcelImportView TRequest="SaveItemRequest" Title="ورود کالا از اکسل" Noun="کالا" DoneUrl="/inventory/items" DoneText="کالا ثبت شد."
+                 RequiredHeaders="@(["عنوان", "گروه", "واحد"])" Columns="Columns" Parse="Parse" Prepare="PrepareAsync"
+                 Save="@((rows, commit) => Backend.Run<ItemService, List<string?>>(s => s.ImportAsync(rows, commit, default)))"
+                 Template="@(() => ImportTemplates.Items(_groups, _units, _categories))">
+    کالاها و خدمات را یک‌جا تعریف کنید. گروه، واحد و نوع کالا باید از قبل تعریف شده باشند (فهرستشان در فایل نمونه هست).
+    کد خالی خودکار داده می‌شود. اگر حتی یک سطر خطا داشته باشد چیزی ثبت نمی‌شود.
+</ExcelImportView>
+
+@code {
+    private static readonly ExcelImportView<SaveItemRequest>.Column[] Columns =
+    [
+        new("کد", x => x.Text("کد"), true), new("عنوان", x => x.Text("عنوان")), new("گروه", x => x.Text("گروه")), new("نوع کالا", x => x.Text("نوع کالا")),
+        new("واحد", x => x.Text("واحد")), new("شناسه مودیان", x => x.Text("شناسه مودیان"), true), new("قیمت فروش", x => x.Text("قیمت فروش"), true),
+    ];
+
+    private List<ItemGroupDto> _groups = [];
+    private List<ItemUnitDto> _units = [];
+    private List<ItemCategoryDto> _categories = [];
+
+    private async Task PrepareAsync()
+    {
+        _groups = (await Backend.Run<ItemGroupService, List<ItemGroupDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+        _units = (await Backend.Run<ItemService, List<ItemUnitDto>>(s => s.GetUnitsAsync(default))).Value ?? [];
+        _categories = (await Backend.Run<ItemCategoryService, List<ItemCategoryDto>>(s => s.GetAllAsync(default))).Value ?? [];
+    }
+
+    private SaveItemRequest Parse(ExcelRow x)
+    {
+        T Find<T>(IEnumerable<T> list, Func<T, string> title, string header) where T : class
+        {
+            var text = x.Text(header) ?? throw new FormatException($"«{header}» خالی است.");
+            return list.FirstOrDefault(i => ExcelImport.Key(title(i)) == ExcelImport.Key(text)) ?? throw new FormatException($"{header} «{text}» تعریف نشده است.");
+        }
+        var name = x.Text("عنوان") ?? throw new FormatException("«عنوان» خالی است.");
+        var group = Find(_groups, g => g.Title, "گروه");
+        var category = group.Kind == ItemKind.Service ? null : Find(_categories, c => c.Title, "نوع کالا");
+        var exempt = x.Text("معاف از ارزش افزوده") switch
+        {
+            null or "خیر" or "نه" or "مشمول" => false,
+            "بله" or "معاف" => true,
+            var other => throw new FormatException($"معاف از ارزش افزوده «{other}» نامعتبر است؛ «بله» یا «خیر».")
+        };
+        return new SaveItemRequest(x.Text("کد"), name, group.Id, Find(_units, u => u.Title, "واحد").Id, x.Text("شناسه مودیان"), exempt, x.Text("بارکد"),
+            x.Number("قیمت فروش"), true, x.Text("توضیحات"), category?.Id, category is null ? null : x.Number("نقطه سفارش"));
+    }
+}

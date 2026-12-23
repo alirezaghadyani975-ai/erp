@@ -11,6 +11,7 @@
     <ColumnPicks />
     <ExcelButton Build="BuildExcel" />
     <IfAllowed Permission="@InventoryPermissions.ItemCreate">
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.UploadFile" Href="/inventory/items/import">ورود از اکسل</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NewAsync">کالا/خدمت جدید</MudButton>
     </IfAllowed>
 </MudStack>

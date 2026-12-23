@@ -311,6 +311,7 @@ public static class CompanyDatabaseExtensions
         services.TryAddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CompanyConnection>());
         services.TryAddScoped<AuditScope>();
         services.TryAddScoped<RecordVersions>();
+        services.TryAddScoped<Confirmations>();
         services.TryAddScoped<AuditInterceptor>();
         return services;
     }

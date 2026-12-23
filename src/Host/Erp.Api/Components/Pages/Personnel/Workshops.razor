@@ -17,7 +17,7 @@
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable SortLabel="مرتب‌سازی" T="WorkshopDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
-              OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
+              OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="WorkshopDto" SortBy="@(x => x.Code)">کد کارگاه</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="WorkshopDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
@@ -124,6 +124,17 @@
         _editOpen = true;
     }
 
+    private RecordVersion? _version;
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
+    private async Task OpenAsync(int id)
+    {
+        _version = await Backend.VersionAsync("Workshop", id);
+        await LoadAsync();
+        if (_rows.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);
+        else Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+
     private void Edit(WorkshopDto w)
     {
         (_editId, _code, _title, _employer, _branch, _contractRow, _address, _active) =
@@ -137,7 +148,7 @@
         var request = new SaveWorkshopRequest(_code!, _title!, _employer, _branch, _contractRow, _address, _employeeRate, _employerRate,
             _unemploymentRate, _active);
         var error = _editId is int id
-            ? (await Backend.Run<WorkshopService>(s => s.UpdateAsync(id, request, default))).Error
+            ? (await Backend.Run<WorkshopService>(s => s.UpdateAsync(id, request, default), _version)).Error
             : (await Backend.Run<WorkshopService, int>(s => s.CreateAsync(request, default))).Error;
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }
         _editOpen = false;

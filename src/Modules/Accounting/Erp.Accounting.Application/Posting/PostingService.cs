@@ -20,7 +20,7 @@ namespace Erp.Accounting.Application.Posting;
 /// معین و طرف هر ردیف از الگوی همان نوع سند، تفصیلی‌ها از داده‌های سند منبع به ترتیب قاعده تفصیلی معین.
 /// همه کنترل‌های سند دستی (قاعده تفصیلی، ماهیت عامل، وظیفه مرکز، تراز، سال و دوره باز) این‌جا هم برقرار است.
 /// </summary>
-public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProvider clock, IUnitOfWork uow) : IVoucherPosting
+public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProvider clock, IUnitOfWork uow, FundGuard funds) : IVoucherPosting
 {
     public async Task<PostedVoucher> PostAsync(PostingRequest request, CancellationToken ct)
     {
@@ -39,6 +39,7 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
 
         await using var tx = await uow.BeginAsync(ct);
         var voucher = await LiveVoucherAsync(request.SourceModule, request.DocType, request.DocumentId, tracking: true, ct);
+        var before = FundGuard.Of(voucher);
         if (voucher is not null)
         {
             EnsureNotPermanent(voucher);
@@ -85,6 +86,7 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
         await db.SaveChangesAsync(ct);   // پیش‌نویس با ردیف‌ها
         voucher.MarkTemporary();          // تراز و حداقل دو ردیف
         await db.SaveChangesAsync(ct);
+        await funds.CheckAsync(before, FundGuard.Of(voucher), ct);
         await tx.CommitAsync(ct);
 
         return ToPosted(voucher);
@@ -95,8 +97,12 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
         var voucher = await LiveVoucherAsync(sourceModule, docType, documentId, tracking: true, ct);
         if (voucher is null) return;
         EnsureNotPermanent(voucher);
+        var before = FundGuard.Of(voucher);
+        await using var tx = await uow.BeginAsync(ct);
         db.Vouchers.Remove(voucher);
         await db.SaveChangesAsync(ct);
+        await funds.CheckAsync(before, [], ct);
+        await tx.CommitAsync(ct);
     }
 
     public async Task EnsureChangeableAsync(string sourceModule, string docType, long documentId, CancellationToken ct)

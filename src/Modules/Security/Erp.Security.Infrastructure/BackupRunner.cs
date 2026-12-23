@@ -31,8 +31,9 @@ internal sealed class BackupRunner(CentralDatabase central) : IBackupRunner
             DECLARE @sql NVARCHAR(MAX) = N'BACKUP DATABASE ' + QUOTENAME(DB_NAME()) + N' TO DISK = @f WITH COPY_ONLY, FORMAT, INIT, CHECKSUM, STATS = 100'
                 + CASE WHEN CAST(SERVERPROPERTY('EngineEdition') AS INT) = 4 THEN N'' ELSE N', COMPRESSION' END;
             EXEC sys.sp_executesql @sql, N'@f NVARCHAR(400)', @f = @file;
-            SELECT TOP (1) CAST(COALESCE(compressed_backup_size, backup_size) AS BIGINT) FROM msdb.dbo.backupset
-            WHERE database_name = DB_NAME() ORDER BY backup_set_id DESC;
+            IF HAS_PERMS_BY_NAME(N'msdb.dbo.backupset', 'OBJECT', 'SELECT') = 1
+                SELECT TOP (1) CAST(COALESCE(compressed_backup_size, backup_size) AS BIGINT) FROM msdb.dbo.backupset
+                WHERE database_name = DB_NAME() ORDER BY backup_set_id DESC;
             """, connection) { CommandTimeout = 3600 };
         cmd.Parameters.AddWithValue("@file", filePath);
         try { return await cmd.ExecuteScalarAsync(ct) as long?; }

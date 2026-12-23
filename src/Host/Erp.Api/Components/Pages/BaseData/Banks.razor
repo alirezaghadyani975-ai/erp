@@ -21,7 +21,7 @@
                   Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
                   Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:280px" />
     <MudTable SortLabel="مرتب‌سازی" T="BankDto" Items="Visible" Dense="true" Hover="true" Elevation="0" Loading="_loading"
-              OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
+              OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="BankDto" SortBy="@(x => x.Title)">نام بانک</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="BankDto" SortBy="@(x => x.IbanCode)">کد شبا</MudTableSortLabel></MudTh>
@@ -89,6 +89,17 @@
         _editOpen = true;
     }
 
+    private RecordVersion? _version;
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
+    private async Task OpenAsync(short id)
+    {
+        _version = await Backend.VersionAsync("Bank", id);
+        await LoadAsync();
+        if (_banks.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);
+        else Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+
     private void Edit(BankDto b)
     {
         (_editId, _title, _ibanCode, _cardPrefixes, _active) = (b.Id, b.Title, b.IbanCode, b.CardPrefixes, b.IsActive);
@@ -99,7 +110,7 @@
     {
         var request = new SaveBankRequest(_title!, _ibanCode, _cardPrefixes, _active);
         var error = _editId is short id
-            ? (await Backend.Run<BankService>(s => s.UpdateAsync(id, request, default))).Error
+            ? (await Backend.Run<BankService>(s => s.UpdateAsync(id, request, default), _version)).Error
             : (await Backend.Run<BankService, short>(s => s.CreateAsync(request, default))).Error;
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }
         _editOpen = false;

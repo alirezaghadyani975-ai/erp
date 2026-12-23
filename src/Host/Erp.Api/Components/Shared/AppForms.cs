@@ -89,6 +89,8 @@ public static class AppForms
         new("تحلیل سنی", "گزارش‌ها", "/reports/analysis?type=aging", Icons.Material.Outlined.HourglassBottom, "سن مطالبات بدهی مشتری تأمین‌کننده معوق"),
         new("شخص جدید", "اطلاعات پایه", "/persons/new", Icons.Material.Outlined.PersonAdd, "مشتری تأمین‌کننده"),
         new("ورود اشخاص از اکسل", "اطلاعات پایه", "/persons/import", Icons.Material.Outlined.UploadFile, "ایمپورت مشتری تأمین‌کننده"),
+        new("ورود کالا از اکسل", "انبار", "/inventory/items/import", Icons.Material.Outlined.UploadFile, "ایمپورت کالا خدمت"),
+        new("ورود کارکنان از اکسل", "منابع انسانی", "/hr/employees/import", Icons.Material.Outlined.UploadFile, "ایمپورت پرسنل پرونده"),
         new("اشخاص", "اطلاعات پایه", "/persons", Icons.Material.Outlined.People, "مشتری تأمین‌کننده طرف حساب"),
         new("کدینگ حساب‌ها", "تعاریف", "/accounts", Icons.Material.Outlined.AccountTree, "کل معین گروه"),
         new("گروه‌ها و حساب‌های تفصیلی", "تعاریف", "/detail-types", Icons.Material.Outlined.Category, "تفصیلی"),

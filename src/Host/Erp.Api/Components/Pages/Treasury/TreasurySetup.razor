@@ -18,7 +18,7 @@
             <tbody>
                 @foreach (var b in _boxes)
                 {
-                    <tr style="cursor:pointer" @onclick="() => EditBox(b)">
+                    <tr style="cursor:pointer" @onclick="@(() => OpenAsync("CashBox", b.Id, () => EditBox(_boxes.First(x => x.Id == b.Id))))">
                         <td class="code">@b.Code</td><td>@b.Title</td><td class="num">@Format.Amount(b.Balance)</td>
                         <td>@if (!b.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }</td>
                         <td style="text-align:left" @onclick:stopPropagation="true"><MudIconButton Icon="@Icons.Material.Outlined.Delete" Color="Color.Error" Size="Size.Small" OnClick="() => DeleteBox(b)" aria-label="حذف" /></td>
@@ -34,7 +34,7 @@
             <tbody>
                 @foreach (var b in _banks)
                 {
-                    <tr style="cursor:pointer" @onclick="() => EditBank(b)">
+                    <tr style="cursor:pointer" @onclick="@(() => OpenAsync("BankAccount", b.Id, () => EditBank(_banks.First(x => x.Id == b.Id))))">
                         <td class="code">@b.Code</td><td>@b.Title</td><td>@b.BankTitle @b.Branch</td><td class="code">@b.AccountNo</td><td class="code">@b.Iban</td>
                         <td class="num">@Format.Amount(b.Balance)</td>
                         <td>@if (!b.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }</td>
@@ -51,7 +51,7 @@
             <tbody>
                 @foreach (var f in _funds)
                 {
-                    <tr style="cursor:pointer" @onclick="() => EditFund(f)">
+                    <tr style="cursor:pointer" @onclick="@(() => OpenAsync("ImprestFund", f.Id, () => EditFund(_funds.First(x => x.Id == f.Id))))">
                         <td class="code">@f.Code</td><td>@f.Title</td><td>@f.HolderName</td><td class="num">@Format.Amount(f.Balance)</td>
                         <td>@if (!f.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }</td>
                         <td style="text-align:left" @onclick:stopPropagation="true"><MudIconButton Icon="@Icons.Material.Outlined.Delete" Color="Color.Error" Size="Size.Small" OnClick="() => DeleteFund(f)" aria-label="حذف" /></td>
@@ -67,7 +67,7 @@
             <tbody>
                 @foreach (var t in _types)
                 {
-                    <tr style="cursor:pointer" @onclick="() => EditType(t)">
+                    <tr style="cursor:pointer" @onclick="@(() => OpenAsync("TransactionType", t.Id, () => EditType(_types.First(x => x.Id == t.Id))))">
                         <td><MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(t.Kind == TransactionKind.Receipt ? Color.Success : Color.Warning)">@(t.Kind == TransactionKind.Receipt ? "دریافت" : "پرداخت")</MudChip></td>
                         <td>@t.Title</td><td><span class="code ml-2">@t.AccountCode</span>@t.AccountTitle</td>
                         <td>@if (!t.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }</td>
@@ -122,6 +122,14 @@
             }
             @if (_mode != Mode.Type)
             {
+                <MudItem xs="12">
+                    <MudSelect T="NegativePolicy" @bind-Value="_negative" Label="اگر مانده منفی شود" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                               HelperText="با ثبت، اصلاح یا حذف هر سندی که مانده پایان روزی را منفی کند">
+                        <MudSelectItem T="NegativePolicy" Value="NegativePolicy.Allow">آزاد باشد</MudSelectItem>
+                        <MudSelectItem T="NegativePolicy" Value="NegativePolicy.Warn">هشدار بده و بپرس</MudSelectItem>
+                        <MudSelectItem T="NegativePolicy" Value="NegativePolicy.Block">ثبت نشود</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
                 <MudItem xs="12"><MudTextField @bind-Value="_notes" Label="توضیحات" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
             }
             <MudItem xs="12"><MudSwitch T="bool" @bind-Value="_active" Color="Color.Success" Label="فعال" /></MudItem>
@@ -151,6 +159,7 @@
     private int? _holderId;
     private BankAccountKind _accountKind = BankAccountKind.Current;
     private bool _active = true;
+    private NegativePolicy _negative = NegativePolicy.Warn;
     private TransactionKind _kind = TransactionKind.Receipt;
     private AccountDto? _account;
     private int _sort;
@@ -165,23 +174,42 @@
         _types = (await Backend.Run<TreasurySetupService, List<TransactionTypeDto>>(s => s.GetTypesAsync(null, true, default))).Value ?? [];
     }
 
+    private RecordVersion? _version;
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
+    private async Task OpenAsync(string entity, int id, Action edit)
+    {
+        var version = await Backend.VersionAsync(entity, id);
+        await LoadAsync();
+        try { edit(); }
+        catch (InvalidOperationException) { Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning); return; }
+        _version = version;
+    }
+
     private void Open(Mode mode, string title, int? id, string? name, bool active, string? notes)
     {
         (_mode, _dialogTitle, _editId, _title, _active, _notes) = (mode, title, id, name, active, notes);
+        _version = null;
         _open = true;
     }
 
-    private void EditBox(CashBoxDto? b) => Open(Mode.Box, b is null ? "صندوق جدید" : "ویرایش صندوق", b?.Id, b?.Title, b?.IsActive ?? true, b?.Notes);
+    private void EditBox(CashBoxDto? b)
+    {
+        _negative = b?.Negative ?? NegativePolicy.Warn;
+        Open(Mode.Box, b is null ? "صندوق جدید" : "ویرایش صندوق", b?.Id, b?.Title, b?.IsActive ?? true, b?.Notes);
+    }
 
     private void EditBank(TreasuryBankAccountDto? b)
     {
         (_bankId, _branch, _accountNo, _iban, _accountKind) = (b?.BankId, b?.Branch, b?.AccountNo, b?.Iban, b?.AccountKind ?? BankAccountKind.Current);
+        _negative = b?.Negative ?? NegativePolicy.Warn;
         Open(Mode.Bank, b is null ? "حساب بانکی جدید" : "ویرایش حساب بانکی", b?.Id, b?.Title, b?.IsActive ?? true, b?.Notes);
     }
 
     private void EditFund(ImprestFundDto? f)
     {
         (_holderId, _holderName) = (f?.HolderPersonId, f?.HolderName);
+        _negative = f?.Negative ?? NegativePolicy.Warn;
         Open(Mode.Fund, f is null ? "تنخواه‌گردان جدید" : "ویرایش تنخواه‌گردان", f?.Id, f?.Title, f?.IsActive ?? true, f?.Notes);
     }
 
@@ -198,21 +226,21 @@
         switch (_mode)
         {
             case Mode.Box:
-                error = (await Backend.Run<TreasurySetupService, int>(s => s.SaveCashBoxAsync(_editId, new SaveCashBoxRequest(_title!, _active, _notes), default))).Error;
+                error = (await Backend.Run<TreasurySetupService, int>(s => s.SaveCashBoxAsync(_editId, new SaveCashBoxRequest(_title!, _active, _notes, _negative), default), _version)).Error;
                 break;
             case Mode.Bank:
                 error = (await Backend.Run<TreasurySetupService, int>(s => s.SaveBankAccountAsync(_editId,
-                    new SaveTreasuryBankAccountRequest(_title!, _bankId, _branch, _accountNo, _iban, _accountKind, _active, _notes), default))).Error;
+                    new SaveTreasuryBankAccountRequest(_title!, _bankId, _branch, _accountNo, _iban, _accountKind, _active, _notes, _negative), default), _version)).Error;
                 break;
             case Mode.Fund:
                 error = (await Backend.Run<TreasurySetupService, int>(s => s.SaveImprestFundAsync(_editId,
-                    new SaveImprestFundRequest(_title!, _holderId, _active, _notes), default))).Error;
+                    new SaveImprestFundRequest(_title!, _holderId, _active, _notes, _negative), default), _version)).Error;
                 break;
             default:
                 var code = _account?.Code ?? _accountText?.Split(' ')[0];
                 if (code is null) { Snackbar.Add("معین طرف حساب را انتخاب کنید.", Severity.Warning); return; }
                 error = (await Backend.Run<TreasurySetupService, short>(s => s.SaveTypeAsync((short?)_editId,
-                    new SaveTransactionTypeRequest(_kind, _title!, code, _sort, _active), default))).Error;
+                    new SaveTransactionTypeRequest(_kind, _title!, code, _sort, _active), default), _version)).Error;
                 break;
         }
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }

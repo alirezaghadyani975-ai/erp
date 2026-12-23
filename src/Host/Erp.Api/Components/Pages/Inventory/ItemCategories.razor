@@ -13,7 +13,7 @@
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable SortLabel="مرتب‌سازی" T="ItemCategoryDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
-              OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
+              OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="ItemCategoryDto" SortBy="@(x => x.Title)">نوع</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ItemCategoryDto" SortBy="@(x => x.InventoryAccount)">معین موجودی</MudTableSortLabel></MudTh>
@@ -75,6 +75,17 @@
 
     private static string Mark(bool v) => v ? "✓" : "—";
 
+    private RecordVersion? _version;
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
+    private async Task OpenAsync(byte id)
+    {
+        _version = await Backend.VersionAsync("ItemCategory", id);
+        await LoadAsync();
+        if (_rows.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);
+        else Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+
     private void Edit(ItemCategoryDto c)
     {
         _edit = c;
@@ -89,7 +100,7 @@
     {
         var request = new SaveItemCategoryRequest(_account?.Id, _purchase, _sell, _consume, _input, _output);
         var id = _edit!.Id;
-        var r = await Backend.Run<ItemCategoryService>(s => s.UpdateAsync(id, request, default));
+        var r = await Backend.Run<ItemCategoryService>(s => s.UpdateAsync(id, request, default), _version);
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
         _editOpen = false;
         Snackbar.Add("نوع کالا ذخیره شد.", Severity.Success);

@@ -16,7 +16,7 @@
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable SortLabel="مرتب‌سازی" T="WarehouseDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
-              OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
+              OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="WarehouseDto" SortBy="@(x => x.Code)">کد</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="WarehouseDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
@@ -94,6 +94,17 @@
         _editOpen = true;
     }
 
+    private RecordVersion? _version;
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
+    private async Task OpenAsync(int id)
+    {
+        _version = await Backend.VersionAsync("Warehouse", id);
+        await LoadAsync();
+        if (_rows.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);
+        else Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+
     private void Edit(WarehouseDto w)
     {
         (_editId, _code, _title, _notes, _keeperId, _keeperName, _active) = (w.Id, w.Code, w.Title, w.Notes, w.KeeperId, w.KeeperName, w.IsActive);
@@ -104,7 +115,7 @@
     {
         var request = new SaveWarehouseRequest(_code!, _title!, _keeperId, _notes, _active);
         var error = _editId is int id
-            ? (await Backend.Run<WarehouseService>(s => s.UpdateAsync(id, request, default))).Error
+            ? (await Backend.Run<WarehouseService>(s => s.UpdateAsync(id, request, default), _version)).Error
             : (await Backend.Run<WarehouseService, int>(s => s.CreateAsync(request, default))).Error;
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }
         _editOpen = false;

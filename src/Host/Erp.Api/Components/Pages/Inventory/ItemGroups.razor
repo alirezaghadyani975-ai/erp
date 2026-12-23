@@ -17,7 +17,7 @@
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable SortLabel="مرتب‌سازی" T="ItemGroupDto" Items="_groups" Dense="true" Hover="true" Elevation="0" Loading="_loading"
-              OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
+              OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="ItemGroupDto" SortBy="@(x => x.Title)">گروه</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ItemGroupDto" SortBy="@(x => x.Kind)">نوع</MudTableSortLabel></MudTh>
@@ -132,6 +132,17 @@
         _editOpen = true;
     }
 
+    private RecordVersion? _version;
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
+    private async Task OpenAsync(int id)
+    {
+        _version = await Backend.VersionAsync("ItemGroup", id);
+        await LoadAsync();
+        if (_groups.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);
+        else Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+
     private void Edit(ItemGroupDto g)
     {
         (_editId, _parent, _title, _kind, _active) = (g.Id, g.ParentId, g.Title, g.Kind, g.IsActive);
@@ -147,7 +158,7 @@
         var request = new SaveItemGroupRequest(_title!, _kind, _sales!.Id, _return!.Id, _kind == ItemKind.Goods ? _purchase?.Id : null, _parent, _active,
             _kind == ItemKind.Goods ? _cost?.Id : null);
         var error = _editId is int id
-            ? (await Backend.Run<ItemGroupService>(s => s.UpdateAsync(id, request, default))).Error
+            ? (await Backend.Run<ItemGroupService>(s => s.UpdateAsync(id, request, default), _version)).Error
             : (await Backend.Run<ItemGroupService, int>(s => s.CreateAsync(request, default))).Error;
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }
         _editOpen = false;

@@ -28,6 +28,14 @@ internal static class Texts
     }
 }
 
+/// <summary>منفی شدن مانده صندوق، بانک یا تنخواه (همان مقدارهای FundPolicy در قرارداد حسابداری).</summary>
+public enum NegativePolicy : byte
+{
+    Allow = 1, // آزاد
+    Warn = 2,  // هشدار و پرسش از کاربر
+    Block = 3  // ممنوع
+}
+
 /// <summary>صندوق (trs.CashBoxes)؛ وجه نقد و چک‌های دریافتی در صندوق نگهداری می‌شوند.</summary>
 public class CashBox : Entity<int>
 {
@@ -46,6 +54,9 @@ public class CashBox : Entity<int>
     }
 
     public void SetActive(bool active) => IsActive = active;
+
+    public NegativePolicy NegativePolicy { get; private set; } = NegativePolicy.Warn;
+    public void SetNegativePolicy(NegativePolicy policy) => NegativePolicy = policy;
 }
 
 public enum BankAccountKind : byte
@@ -91,6 +102,9 @@ public class BankAccount : Entity<int>
     }
 
     public void SetActive(bool active) => IsActive = active;
+
+    public NegativePolicy NegativePolicy { get; private set; } = NegativePolicy.Warn;
+    public void SetNegativePolicy(NegativePolicy policy) => NegativePolicy = policy;
 }
 
 /// <summary>تنخواه‌گردان (trs.ImprestFunds) با شخص دارنده.</summary>
@@ -113,6 +127,9 @@ public class ImprestFund : Entity<int>
     }
 
     public void SetActive(bool active) => IsActive = active;
+
+    public NegativePolicy NegativePolicy { get; private set; } = NegativePolicy.Warn;
+    public void SetNegativePolicy(NegativePolicy policy) => NegativePolicy = policy;
 }
 
 public enum TransactionKind : byte

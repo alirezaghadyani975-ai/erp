@@ -26,7 +26,7 @@
     </MudStack>
 
     <MudTable SortLabel="مرتب‌سازی" T="CostFactorDto" Items="Visible" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
-              OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer">
+              OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="CostFactorDto" SortBy="@(x => x.Code)">کد تفصیلی</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="CostFactorDto" SortBy="@(x => x.Title)">عامل هزینه</MudTableSortLabel></MudTh>
@@ -144,6 +144,17 @@
         _editOpen = true;
     }
 
+    private RecordVersion? _version;
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
+    private async Task OpenAsync(int id)
+    {
+        _version = await Backend.VersionAsync("CostFactor", id);
+        await LoadAsync();
+        if (_factors.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);
+        else Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+
     private void Edit(CostFactorDto f)
     {
         (_editId, _editCode, _title, _natureEdit, _behaviorEdit, _percent, _notes, _active) =
@@ -156,7 +167,7 @@
         var request = new SaveCostFactorRequest(_title!, _natureEdit!.Value, _behaviorEdit,
             _behaviorEdit == CostBehavior.Mixed ? _percent : null, _active, _notes);
         var error = _editId is int id
-            ? (await Backend.Run<CostFactorService>(s => s.UpdateAsync(id, request, default))).Error
+            ? (await Backend.Run<CostFactorService>(s => s.UpdateAsync(id, request, default), _version)).Error
             : (await Backend.Run<CostFactorService, int>(s => s.CreateAsync(request, default))).Error;
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }
         _editOpen = false;

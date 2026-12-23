@@ -132,7 +132,7 @@
 
     <MudItem xs="12">
         <MudTable SortLabel="مرتب‌سازی" T="DetailTypeDto" Items="_types" Dense="true" Hover="true" Elevation="1" Loading="_loading"
-                  OnRowClick="@(a => Edit(a.Item!))" RowStyle="cursor:pointer"
+                  OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer"
                   RowClassFunc="@((t, _) => t.Id == _edit?.Id ? "selected-row" : t.IsActive ? "" : "tree-inactive")">
             <HeaderContent>
                 <MudTh><MudTableSortLabel T="DetailTypeDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
@@ -232,6 +232,17 @@
         if (free != default) { _edit.From = free.From; _edit.To = Cap(free.From, free.To, 99); }
     }
 
+    private RecordVersion? _version;
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
+    private async Task OpenAsync(short id)
+    {
+        _version = await Backend.VersionAsync("DetailType", id);
+        await LoadAsync();
+        if (_types.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);
+        else Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+
     private void Edit(DetailTypeDto t) => _edit = new EditModel
     {
         Id = t.Id, OriginalTitle = t.Title, Title = t.Title, OwnerModule = t.OwnerModule, PersonKind = t.PersonKind,
@@ -311,7 +322,7 @@
         var e = _edit!;
         var kind = e.OwnerModule is OwnerModules.Persons or OwnerModules.Payroll ? e.PersonKind : null;
         var error = e.Id is short id
-            ? (await Backend.Run<DetailService>(s => s.UpdateTypeAsync(id, new UpdateDetailTypeRequest(e.Title, e.OwnerModule, kind, e.From, e.To, e.IsActive), default))).Error
+            ? (await Backend.Run<DetailService>(s => s.UpdateTypeAsync(id, new UpdateDetailTypeRequest(e.Title, e.OwnerModule, kind, e.From, e.To, e.IsActive), default), _version)).Error
             : (await Backend.Run<DetailService, short>(s => s.CreateTypeAsync(new CreateDetailTypeRequest(e.Title, e.OwnerModule, e.From, e.To, kind), default))).Error;
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }
         Snackbar.Add("گروه تفصیلی ذخیره شد.", Severity.Success);

@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Erp.SharedKernel.Domain;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
 
@@ -27,7 +28,23 @@ public sealed partial class DatabaseMigrator(ILogger<DatabaseMigrator> logger)
     public Task<MigrationResult> MigrateAsync(string connectionString, CancellationToken ct = default) =>
         MigrateAsync(connectionString, ScriptSet.Company, ct);
 
+    /// <summary>
+    /// اجازه ساخت دیتابیس یا تغییر ساختار نیست (262، 229، 1088، 15247، 3701، 4902): حساب IIS فقط به داده دسترسی دارد و ساختار با
+    /// Erp.Api.exe --setup (کاربر مدیر سرور) عوض می‌شود.
+    /// </summary>
+    private static bool IsDenied(SqlException ex) => ex.Errors.Cast<SqlError>().Any(e => e.Number is 262 or 229 or 1088 or 15247 or 3701 or 4902);
+
     public async Task<MigrationResult> MigrateAsync(string connectionString, ScriptSet set, CancellationToken ct = default)
+    {
+        try { return await MigrateCoreAsync(connectionString, set, ct); }
+        catch (Exception ex) when ((ex as SqlException ?? ex.InnerException as SqlException) is { } sql && IsDenied(sql))
+        {
+            throw new DomainException($"حساب برنامه اجازه ساخت یا تغییر ساختار دیتابیس «{new SqlConnectionStringBuilder(connectionString).InitialCatalog}» را ندارد. " +
+                                      "روی سرور با کاربر مدیر، در پوشه برنامه «Erp.Api.exe --setup --grant \"IIS APPPOOL\\Erp\"» را اجرا کنید.");
+        }
+    }
+
+    private async Task<MigrationResult> MigrateCoreAsync(string connectionString, ScriptSet set, CancellationToken ct)
     {
         var created = await EnsureDatabaseAsync(connectionString, ct);
 

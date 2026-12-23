@@ -142,6 +142,12 @@
 - **کار هم‌زمان چند کاربر**: «شماره/کد بعدی» همیشه داخل تراکنش و بعد از `uow.LockAsync("no:Entity")` (`sp_getapplock`؛ ترتیب: فرم، سند انبار، آخر سند حسابداری
   `VoucherLocks`)؛ حلقه تلاش دوباره ننویس. بازنویسی بی‌صدا: نسخه رکورد = آخرین ردیفش در `audit.ChangeLog` (`RecordVersions`)؛ فرم تازه پیش از `GetAsync`
   `_version = await Backend.VersionAsync("Entity", id)` بگیرد، به `Backend.Run(..., _version)` ذخیره و حذف بدهد، در `Fields` پیش‌نویس و در `FormToolbar Version` بیاورد.
+  تعریف‌هایی که از روی ردیف فهرست باز می‌شوند: `OpenAsync(id)` اول فهرست را تازه می‌کند. کارکرد ماهانه فقط ردیف‌های همان کارمند را می‌سنجد.
+- **هشدار با تأیید کاربر**: سرویس `Confirmations.Demand(key, message)` را داخل تراکنش صدا می‌زند؛ `Backend.Run` می‌پرسد و با «بله» همان عملیات را دوباره
+  اجرا می‌کند (بیرون از رابط کاربری هشدار بی‌اثر است). نمونه: `FundGuard` (اسکریپت ۴۱، `NegativePolicy` صندوق/بانک/تنخواه: آزاد، هشدار، ممنوع)
+  در موتور سند و موقت کردن سند دستی.
+- **ورود از اکسل**: صفحه تازه با `ExcelImportView` (Parse هر سطر، Save با commit؛ همه یا هیچ) و نمونه در `ImportTemplates`. کارکنان: `EmployeeImportService` (Host).
+- **HTTPS و دسترسی SQL**: `Security:RequireHttps`/`HttpsPort`؛ حساب IIS فقط داده و پشتیبان (`InstallSetup.GrantScript`)، پس در زمان اجرا DDL ننویس؛ ساختار فقط با `--setup`.
 - **فهرست و گزارش بلند**: هر `MudTable` فهرست `RowsPerPage="ListPager.PageSize"` و `<PagerContent><ListPager Count=... /></PagerContent>` (تازه‌ترین در صفحه اول)؛
   گزارش بی‌مرتب‌سازی با `PageSlice` + `<PageBar>` و چاپ با `_page.PrintAsync`. فهرست کنار فرم پرتعداد: `FormWithList Find=` (۲۰۰ مورد اول، جستجو در همه).
   سقف تعداد هیچ فهرستی بی‌پیام نباشد.
@@ -158,7 +164,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`41_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`42_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

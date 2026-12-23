@@ -22,7 +22,7 @@
         <tbody>
             @foreach (var t in _types)
             {
-                <tr style="cursor:pointer" @onclick="() => Edit(t)">
+                <tr style="cursor:pointer" @onclick="() => OpenAsync(t.Id)">
                     <td>@t.Title</td>
                     <td>@Titles.Of(t.Function)</td>
                     <td class="code">@t.CenterCount</td>
@@ -86,6 +86,17 @@
         _editOpen = true;
     }
 
+    private RecordVersion? _version;
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
+    private async Task OpenAsync(short id)
+    {
+        _version = await Backend.VersionAsync("CostCenterType", id);
+        await LoadAsync();
+        if (_types.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);
+        else Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+
     private void Edit(CostCenterTypeDto t)
     {
         (_editId, _title, _function, _sort, _active, _system) = (t.Id, t.Title, t.Function, t.SortOrder, t.IsActive, t.IsSystem);
@@ -96,7 +107,7 @@
     {
         var request = new SaveCostCenterTypeRequest(_title!, _function!.Value, _sort, _active);
         var error = _editId is short id
-            ? (await Backend.Run<CostSetupService>(s => s.UpdateCenterTypeAsync(id, request, default))).Error
+            ? (await Backend.Run<CostSetupService>(s => s.UpdateCenterTypeAsync(id, request, default), _version)).Error
             : (await Backend.Run<CostSetupService, short>(s => s.CreateCenterTypeAsync(request, default))).Error;
         if (error is not null) { Snackbar.Add(error, Severity.Error); return; }
         _editOpen = false;

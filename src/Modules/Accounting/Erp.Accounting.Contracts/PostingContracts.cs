@@ -74,6 +74,20 @@ public enum TreasuryDetailKind : byte
     Imprest = 3
 }
 
+/// <summary>اگر سندی مانده صندوق، بانک یا تنخواه را منفی کند.</summary>
+public enum FundPolicy : byte
+{
+    Allow = 1, // آزاد
+    Warn = 2,  // هشدار و پرسش از کاربر
+    Block = 3  // ممنوع
+}
+
+/// <summary>تنظیم منفی شدن هر صندوق/حساب/تنخواه؛ پیاده‌سازی در خزانه‌داری، مصرف در موتور سند (null = پیدا نشد).</summary>
+public interface IFundPolicies
+{
+    Task<(string Title, FundPolicy Policy)?> GetAsync(TreasuryDetailKind kind, int id, CancellationToken ct);
+}
+
 /// <summary>
 /// تفصیلی صندوق‌ها، حساب‌های بانکی و تنخواه‌گردان‌ها؛ پیاده‌سازی در حسابداری. تفصیلی در گروه همان نوع
 /// (کلید سیستمی cash، bank، imprest) ساخته و با عنوان و وضعیت موجودیت هماهنگ می‌شود.

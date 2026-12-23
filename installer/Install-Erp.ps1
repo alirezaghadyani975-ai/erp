@@ -4,7 +4,7 @@
   1) SQL Server با نمونه ERP: اگر نیست، از redist\SQLEXPR*.exe نصب می‌شود (Express، احراز هویت ویندوز، مدیر = Administrators).
   2) IIS با WebSocket (برای Blazor) و ASP.NET Core Hosting Bundle (redist\dotnet-hosting-*.exe).
   3) appsettings.Production.json (فقط نصب تازه): رشته اتصال دیتابیس مرکزی و شرکت، پوشه کلیدهای ورود.
-  4) Application Pool «Erp» (بدون Managed Code) و سایت «Erp» روی پورت داده‌شده.
+  4) Application Pool «Erp» (بدون Managed Code) و سایت «Erp» روی پورت داده‌شده، و HTTPS با گواهی خودامضا روی HttpsPort (0 = بدون HTTPS).
   5) Erp.Api.exe --setup: ساخت یا به‌روزرسانی دیتابیس‌ها، کاربر admin، دسترسی IIS APPPOOL\Erp، حافظه SQL Server.
   6) دسترسی پوشه‌های logs و App_Data و قاعده فایروال.
   گزارش کامل در install-log.txt کنار برنامه.
@@ -13,6 +13,8 @@ param(
     [Parameter(Mandatory)] [string] $AppDir,
     [string] $RedistDir = "",
     [int] $Port = 80,
+    [int] $HttpsPort = 443,
+    [switch] $RequireHttps,
     [string] $CompanyDb = "ErpCompany_Main",
     [string] $PasswordFile = "",
     [switch] $Upgrade
@@ -86,7 +88,8 @@ if (-not (Test-Path $settings) -or -not ($Upgrade -or $installed)) {
   "Companies": {
     "Default": "Server=.\\$Instance;Database=$CompanyDb;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=False"
   },
-  "DataProtection": { "KeysPath": "$keys" }
+  "DataProtection": { "KeysPath": "$keys" },
+  "Security": { "RequireHttps": $($RequireHttps.IsPresent.ToString().ToLowerInvariant()), "HttpsPort": $HttpsPort }
 }
 "@
     [System.IO.File]::WriteAllText($settings, $json, (New-Object System.Text.UTF8Encoding $false))
@@ -106,6 +109,23 @@ if (-not (Invoke-Native { & $appcmd list site /name:Erp })) {
     & $appcmd set app "Erp/" /applicationPool:Erp | Out-Null
     & $appcmd set config "Erp" /section:webSocket /enabled:true /commit:apphost | Out-Null
     Write-Log "سایت «Erp» روی پورت $Port ساخته شد."
+}
+
+# HTTPS با گواهی خودامضا به نام همین سرور؛ گواهی خود شرکت را بعداً در IIS روی همین binding بگذارید.
+# فایل erp-certificate.cer را روی رایانه کاربران در Trusted Root نصب کنید تا مرورگر هشدار ندهد.
+if ($HttpsPort -gt 0 -and -not (Invoke-Native { & $appcmd list site /name:Erp } | Select-String -SimpleMatch "https/" -Quiet)) {
+    $busy = Invoke-Native { & $appcmd list site } | Select-String -SimpleMatch "https/*:${HttpsPort}:" -Quiet
+    if ($busy) { Write-Log "پورت $HttpsPort برای سایت دیگری است؛ HTTPS ساخته نشد (بعداً در IIS اضافه کنید)." }
+    else {
+        $cert = New-SelfSignedCertificate -DnsName $env:COMPUTERNAME, "localhost" -CertStoreLocation "Cert:\LocalMachine\My" `
+            -FriendlyName "Erp" -NotAfter (Get-Date).AddYears(5)
+        Export-Certificate -Cert $cert -FilePath (Join-Path $AppDir "erp-certificate.cer") | Out-Null
+        & $appcmd set site Erp "/+bindings.[protocol='https',bindingInformation='*:${HttpsPort}:']" | Out-Null
+        Invoke-Native { & netsh http delete sslcert ipport=0.0.0.0:$HttpsPort } | Out-Null
+        Invoke-Native { & netsh http add sslcert ipport=0.0.0.0:$HttpsPort certhash=$($cert.Thumbprint) "appid={4dc3e181-e14b-4a21-b022-59fc669b0914}" certstorename=MY } | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Log "گواهی HTTPS روی پورت $HttpsPort ننشست؛ در IIS دستی انتخابش کنید." }
+        else { Write-Log "HTTPS روی پورت $HttpsPort با گواهی خودامضا ساخته شد (erp-certificate.cer)." }
+    }
 }
 
 # ---------- 5) دیتابیس‌ها ----------
@@ -133,6 +153,9 @@ foreach ($dir in "logs", "App_Data") { & icacls (Join-Path $AppDir $dir) /grant 
 & icacls $AppDir /grant "${identity}:(OI)(CI)RX" /Q | Out-Null
 if (-not (Get-NetFirewallRule -DisplayName "Erp (HTTP $Port)" -ErrorAction SilentlyContinue)) {
     New-NetFirewallRule -DisplayName "Erp (HTTP $Port)" -Direction Inbound -Protocol TCP -LocalPort $Port -Action Allow | Out-Null
+}
+if ($HttpsPort -gt 0 -and -not (Get-NetFirewallRule -DisplayName "Erp (HTTPS $HttpsPort)" -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -DisplayName "Erp (HTTPS $HttpsPort)" -Direction Inbound -Protocol TCP -LocalPort $HttpsPort -Action Allow | Out-Null
 }
 Invoke-Native { & $appcmd start apppool Erp } | Out-Null
 Invoke-Native { & $appcmd start site Erp } | Out-Null

@@ -1,6 +1,8 @@
 using Erp.Database;
 using Erp.Security.Infrastructure;
+using Erp.Security.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Api.Infrastructure;
 
@@ -10,7 +12,8 @@ namespace Erp.Api.Infrastructure;
 /// <item>دیتابیس مرکزی و دیتابیس همه شرکت‌های تنظیمات ساخته (Persian_100_CI_AI) یا با اسکریپت‌های تازه به‌روز می‌شود.</item>
 /// <item>کاتالوگ شرکت‌ها و کاربر admin ساخته می‌شود؛ رمز از Security:InitialAdminPassword (نصب‌کننده: متغیر محیطی) یا --admin-password،
 /// و تا وقتی کسی وارد نشده با اجرای دوباره عوض می‌شود (نصب نیمه‌کاره).</item>
-/// <item>هویت سرویس (--grant، مثلاً «IIS APPPOOL\Erp») در SQL Server لاگین و در هر دیتابیس db_owner می‌شود.</item>
+/// <item>هویت سرویس (--grant، مثلاً «IIS APPPOOL\Erp») در SQL Server لاگین می‌شود و در هر دیتابیس فقط خواندن و نوشتن داده، اجرای روال‌ها و
+/// پشتیبان‌گیری می‌گیرد؛ ساختار جدول‌ها، تریگرها و لاگ تغییرات را نمی‌تواند عوض کند (db_owner نسخه‌های قبلی هم برداشته می‌شود).</item>
 /// </list>
 /// با کاربری اجرا می‌شود که روی نمونه SQL Server مدیر است (نصب‌کننده با دسترسی Administrator؛ SQL با BUILTIN\Administrators).
 /// </summary>
@@ -43,6 +46,11 @@ public static class InstallSetup
                     Console.WriteLine("رمز اولیه admin تنظیم شد (هنوز کسی وارد برنامه نشده است).");
             }
             Console.WriteLine("دیتابیس مرکزی آماده است.");
+
+            // شرکت‌هایی که بعداً از «مدیریت سیستم» اضافه شده‌اند هم با همین اجرا ساخته یا به‌روز می‌شوند
+            await using (var scope = app.Services.CreateAsyncScope())
+                foreach (var c in await scope.ServiceProvider.GetRequiredService<SecurityDbContext>().Companies.Where(c => c.IsActive).ToListAsync())
+                    companies[c.Key] = c.ConnectionString;
 
             var migrator = app.Services.GetRequiredService<DatabaseMigrator>();
             foreach (var (key, connectionString) in companies)
@@ -77,22 +85,47 @@ public static class InstallSetup
         }
     }
 
-    /// <summary>لاگین ویندوزی برای هویت سرویس و عضویت db_owner در دیتابیس (اگر از قبل نباشد).</summary>
+    /// <summary>
+    /// دسترسی هویت سرویس در یک دیتابیس: فقط داده (خواندن، نوشتن، اجرای روال) و پشتیبان‌گیری. نام‌ها با QUOTENAME ساخته می‌شوند.
+    /// </summary>
+    public const string GrantScript = """
+        DECLARE @u SYSNAME = QUOTENAME(@identity), @sql NVARCHAR(MAX);
+        IF DATABASE_PRINCIPAL_ID(@identity) IS NULL
+        BEGIN
+            SET @sql = N'CREATE USER ' + @u + N' FOR LOGIN ' + @u;
+            EXEC sys.sp_executesql @sql;
+        END;
+        SET @sql = N'ALTER ROLE db_datareader ADD MEMBER ' + @u + N'; ALTER ROLE db_datawriter ADD MEMBER ' + @u
+            + N'; ALTER ROLE db_backupoperator ADD MEMBER ' + @u + N'; GRANT EXECUTE TO ' + @u + N';'
+            + CASE WHEN IS_ROLEMEMBER('db_owner', @identity) = 1 THEN N' ALTER ROLE db_owner DROP MEMBER ' + @u + N';' ELSE N'' END;
+        EXEC sys.sp_executesql @sql;
+        """;
+
+    /// <summary>لاگین ویندوزی برای هویت سرویس (اگر نباشد) و دسترسی‌هایش در دیتابیس؛ و خواندن حجم پشتیبان‌ها از msdb.</summary>
     private static async Task GrantAsync(string connectionString, string identity)
     {
-        var database = new SqlConnectionStringBuilder(connectionString).InitialCatalog;
-        var name = identity.Replace("]", "]]");
-        var sql = $"""
-            IF SUSER_ID(N'{identity.Replace("'", "''")}') IS NULL CREATE LOGIN [{name}] FROM WINDOWS;
-            USE [{database.Replace("]", "]]")}];
-            IF DATABASE_PRINCIPAL_ID(N'{identity.Replace("'", "''")}') IS NULL CREATE USER [{name}] FOR LOGIN [{name}];
-            ALTER ROLE db_owner ADD MEMBER [{name}];
-            """;
-        var master = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master" }.ConnectionString;
-        await using var connection = new SqlConnection(master);
-        await connection.OpenAsync();
-        await using var command = new SqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync();
+        async Task Run(string database, string sql)
+        {
+            await using var connection = new SqlConnection(new SqlConnectionStringBuilder(connectionString) { InitialCatalog = database }.ConnectionString);
+            await connection.OpenAsync();
+            await using var command = new SqlCommand(sql, connection);
+            command.Parameters.AddWithValue("@identity", identity);
+            await command.ExecuteNonQueryAsync();
+        }
+        await Run("master", """
+            IF SUSER_ID(@identity) IS NULL
+            BEGIN
+                DECLARE @sql NVARCHAR(MAX) = N'CREATE LOGIN ' + QUOTENAME(@identity) + N' FROM WINDOWS';
+                EXEC sys.sp_executesql @sql;
+            END;
+            """);
+        await Run(new SqlConnectionStringBuilder(connectionString).InitialCatalog, GrantScript);
+        await Run("msdb", """
+            DECLARE @u SYSNAME = QUOTENAME(@identity), @sql NVARCHAR(MAX) = N'';
+            IF DATABASE_PRINCIPAL_ID(@identity) IS NULL SET @sql = N'CREATE USER ' + @u + N' FOR LOGIN ' + @u + N';';
+            SET @sql += N' GRANT SELECT ON dbo.backupset TO ' + @u + N';';
+            EXEC sys.sp_executesql @sql;
+            """);
     }
 
     /// <summary>حافظه نمونه SQL Server (بدون حداقل، زیر فشار RAM حافظه کوئری به چند مگابایت می‌رسد و گزارش‌ها کند می‌شوند).</summary>

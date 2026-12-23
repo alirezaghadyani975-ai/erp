@@ -93,6 +93,7 @@ public static class DependencyInjection
     {
         services.AddSingleton(TreasuryPermissions.List);
         services.AddScoped<TreasurySetupService>();
+        services.AddScoped<Erp.Accounting.Contracts.IFundPolicies, FundPolicies>();
         services.AddScoped<ReceiptService>();
         services.AddScoped<PaymentService>();
         services.AddScoped<TransferService>();

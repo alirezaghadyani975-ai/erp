@@ -5,6 +5,7 @@ using Erp.Security.Domain;
 using Erp.SharedKernel.Abstractions;
 using Erp.SharedKernel.Security;
 using Microsoft.AspNetCore.Components;
+using MudBlazor;
 
 namespace Erp.Api.Components.Shared;
 
@@ -14,13 +15,27 @@ namespace Erp.Api.Components.Shared;
 /// خطای یک عملیات روی عملیات بعدی اثر می‌گذارد. با scope جدا، هر عملیات DbContext تمیز خودش را دارد.
 /// نشست کاربر (کاربر، شرکت، مجوزها) از اتصال به scope عملیات کپی می‌شود.
 /// </summary>
-public sealed class Backend(IServiceScopeFactory scopes, AppSession session, NavigationManager nav, ILogger<Backend> logger, IConfiguration config)
+public sealed class Backend(IServiceScopeFactory scopes, AppSession session, NavigationManager nav, ILogger<Backend> logger, IConfiguration config, IDialogService dialogs)
 {
     /// <summary>عملیات کندتر از این (میلی‌ثانیه) در لاگ هشدار می‌گیرد؛ تنظیم: Diagnostics:SlowOperationMs.</summary>
     private int SlowMs => config.GetValue("Diagnostics:SlowOperationMs", 700);
 
     /// <param name="expected">نسخه‌ای که فرم موقع باز شدن دیده (<see cref="VersionAsync"/>)؛ اگر از آن به بعد کس دیگری رکورد را تغییر داده باشد، ذخیره نمی‌شود.</param>
     public async Task<Result<T>> Run<TService, T>(Func<TService, Task<T>> operation, RecordVersion? expected = null) where TService : notnull
+    {
+        // سرویس هشداری دارد که کاربر باید تأیید کند (ConfirmationRequiredException): پرسیده و همان عملیات از اول اجرا می‌شود
+        var accepted = new List<string>();
+        while (true)
+        {
+            var (result, question) = await RunOnceAsync(operation, expected, accepted);
+            if (question is null) return result;
+            if (!await dialogs.AskAsync("نیاز به تأیید", question.Message, "بله، ثبت شود", "برگشت")) return Result<T>.Fail("ثبت نشد.");
+            accepted.Add(question.Key);
+        }
+    }
+
+    private async Task<(Result<T> Result, ConfirmationRequiredException? Question)> RunOnceAsync<TService, T>(Func<TService, Task<T>> operation,
+        RecordVersion? expected, List<string> accepted) where TService : notnull
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         TimeSpan sessionTime = default;
@@ -30,24 +45,31 @@ public sealed class Backend(IServiceScopeFactory scopes, AppSession session, Nav
             sessionTime = System.Diagnostics.Stopwatch.GetElapsedTime(started);
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<AppSession>().Adopt(session);
+            var confirmations = scope.ServiceProvider.GetRequiredService<Confirmations>();
+            confirmations.Interactive = true;
+            accepted.ForEach(confirmations.Accept);
             if (expected is not null) scope.ServiceProvider.GetRequiredService<RecordVersions>().Expect(expected);
-            return Result<T>.Ok(await operation(scope.ServiceProvider.GetRequiredService<TService>()));
+            return (Result<T>.Ok(await operation(scope.ServiceProvider.GetRequiredService<TService>())), null);
+        }
+        catch (ConfirmationRequiredException ex)
+        {
+            return (default, ex);
         }
         catch (SessionExpiredException ex)
         {
             nav.NavigateTo($"{Auth.LoginPath}?expired=1", forceLoad: true);
-            return Result<T>.Fail(ex.Message);
+            return (Result<T>.Fail(ex.Message), null);
         }
         catch (ForbiddenException ex)
         {
             await LogDeniedAsync(ex.Message);
-            return Result<T>.Fail(ex.Message);
+            return (Result<T>.Fail(ex.Message), null);
         }
         catch (Exception ex) when (IsCancellation(ex))
         {
             // لغو عمدی (مثلاً جستجوی قبلی انتخاب‌گر با تایپ حرف بعدی)؛ خطا نیست و لاگ نمی‌شود.
             // SqlClient لغو را گاهی با SqlException «Operation cancelled by user» می‌دهد، نه OperationCanceledException.
-            return Result<T>.Fail("عملیات لغو شد.");
+            return (Result<T>.Fail("عملیات لغو شد."), null);
         }
         catch (Exception ex)
         {
@@ -59,7 +81,7 @@ public sealed class Backend(IServiceScopeFactory scopes, AppSession session, Nav
                     typeof(TService).Name, session.UserName);
                 message = ErrorCode.Message(code);
             }
-            return Result<T>.Fail(message);
+            return (Result<T>.Fail(message), null);
         }
         finally
         {
