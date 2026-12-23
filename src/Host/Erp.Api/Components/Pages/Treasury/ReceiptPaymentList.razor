@@ -13,11 +13,11 @@
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go($"{BaseUrl}/new"))">@(IsPayment ? "پرداخت جدید" : "دریافت جدید")</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     @(IsPayment
         ? "پرداخت نقد، بانکی، با چک صادره یا خرج چک دریافتی؛ با ثبت فرم سند موقت خودکار صادر می‌شود."
         : "دریافت نقد، بانکی یا چک؛ چک‌های دریافتی همین‌جا ثبت می‌شوند و با ثبت فرم سند موقت خودکار صادر می‌شود.")
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
@@ -37,10 +37,10 @@
             <MudTh>طرف حساب</MudTh>
             <MudTh>نوع</MudTh>
             <MudTh>شرح</MudTh>
-            <MudTh Style="text-align:left">نقد</MudTh>
-            <MudTh Style="text-align:left">بانکی</MudTh>
-            <MudTh Style="text-align:left">چک</MudTh>
-            <MudTh Style="text-align:left">جمع</MudTh>
+            <MudTh Class="num">نقد</MudTh>
+            <MudTh Class="num">بانکی</MudTh>
+            <MudTh Class="num">چک</MudTh>
+            <MudTh Class="num">جمع</MudTh>
             <MudTh>سند</MudTh>
         </HeaderContent>
         <RowTemplate>

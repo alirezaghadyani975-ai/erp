@@ -7,11 +7,11 @@
 <TabTitle Text="ترتیب و دائم کردن اسناد" />
 
 <MudText Typo="Typo.h5" Class="mb-2">ترتیب و دائم کردن اسناد</MudText>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     شماره قطعی هنگام دائم شدن داده می‌شود. برای اینکه شماره‌ها به ترتیب تاریخ باشند (لازمه دفاتر قانونی)، اسناد موقت را
     گروهی و به ترتیب تاریخ دائم کنید؛ اگر قبلاً سندی خارج از ترتیب دائم شده، «شماره‌گذاری مجدد» شماره‌های قطعی سال را به ترتیب
     تاریخ مرتب می‌کند (فقط در سال باز و پیش از تحریر دفاتر؛ محتوای سند دائم تغییر نمی‌کند).
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3 mb-3" Elevation="1">
     <MudGrid Spacing="2" Class="align-center">
@@ -48,7 +48,7 @@
                 </MudText>
                 @if (Session.Has(AccountingPermissions.VoucherPermanent))
                 {
-                    <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Lock"
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Lock"
                                Disabled="_busy || s.Temporary == 0 || !s.YearOpen" OnClick="MakePermanentAsync">دائم کردن @s.Temporary سند</MudButton>
                 }
             </MudPaper>

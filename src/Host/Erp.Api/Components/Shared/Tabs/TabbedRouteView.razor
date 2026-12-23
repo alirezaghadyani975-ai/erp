@@ -7,31 +7,29 @@
 <LayoutView Layout="DefaultLayout">
 @if (_ready)
 {
-    <div class="tab-strip no-print">
+    <div class="tab-strip no-print" role="tablist" aria-label="فرم‌های باز">
         @foreach (var tab in Tabs.Tabs)
         {
             var key = tab.Key;
             var active = key == Tabs.ActiveKey;
             var home = key == TabService.HomeKey;
             <div class="tab-item @(active ? "active" : "") @(home ? "tab-home" : "")" title="@tab.Title"
-                 @onclick="() => Tabs.Activate(key)" @onmouseup="e => { if (e.Button == 1) Tabs.Close(key); }">
-                @if (home)
-                {
-                    <MudIcon Icon="@Icons.Material.Outlined.Home" Size="Size.Small" />
-                }
-                <span class="tab-title">@tab.Title</span>
+                 @onmouseup="e => { if (e.Button == 1) Tabs.Close(key); }">
+                <button type="button" class="tab-title" role="tab" aria-selected="@(active ? "true" : "false")" @onclick="() => Tabs.Activate(key)">
+                    @if (home) { <MudIcon Icon="@Icons.Material.Outlined.Home" Size="Size.Small" /> }
+                    <span>@tab.Title</span>
+                </button>
                 @if (!home)
                 {
-                    <span class="tab-close" @onclick="() => Tabs.Close(key)" @onclick:stopPropagation="true" aria-label="بستن">×</span>
+                    <button type="button" class="tab-close" @onclick="() => Tabs.Close(key)" aria-label="@($"بستن {tab.Title}")">
+                        <MudIcon Icon="@Icons.Material.Filled.Close" />
+                    </button>
                 }
             </div>
         }
         @if (Tabs.Tabs.Count > 2)
         {
-            <MudTooltip Text="بستن بقیه تب‌ها">
-                <MudIconButton Icon="@Icons.Material.Outlined.ClearAll" Size="Size.Small" Class="tab-close-others"
-                               OnClick="() => Tabs.CloseOthers(Tabs.ActiveKey!)" aria-label="بستن بقیه تب‌ها" />
-            </MudTooltip>
+            <button type="button" class="tab-close-others" title="بستن بقیه تب‌ها" @onclick="() => Tabs.CloseOthers(Tabs.ActiveKey!)">بستن بقیه</button>
         }
     </div>
 

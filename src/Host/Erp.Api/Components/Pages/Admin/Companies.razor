@@ -9,10 +9,10 @@
     <MudSpacer />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">شرکت جدید</MudButton>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     هر شرکت دیتابیس جداگانه دارد. بعد از تعریف شرکت جدید، «ساخت/به‌روزرسانی دیتابیس» را بزنید تا دیتابیسش با کدینگ و تعاریف پایه ساخته شود.
     کلید شرکت بعد از ثبت عوض نمی‌شود.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="CompanyDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"

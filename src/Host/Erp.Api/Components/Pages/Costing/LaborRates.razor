@@ -13,11 +13,11 @@
     <MudSpacer />
     <div style="width:160px"><YearSelect Years="_years" Value="_yearId" ValueChanged="YearChanged" /></div>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     برای هر کارمندی که کارکردش در حقوق ماه به مرکز تولیدی تقسیم شده، هزینه حقوق سهم تولیدی (مزایا، سهم کارفرما و ذخیره‌ها) بر سه مبنا
     تقسیم می‌شود: ساعت کارکرد حقوقی (روز کارکرد × ساعت روز + اضافه‌کار)، ساعت حضور فیزیکی (ستون «ساعت حضور» در کارکرد حقوق) و
     ساعت ثبت‌شده در گزارش‌های تولید. «محاسبه بهای تمام‌شده» ساعت هر اپراتور در گزارش تولید را با نرخ انتخابی ماه جذب می‌کند.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-2 mb-3" Elevation="1">
     <MudChipSet T="int" SelectedValue="_periodId ?? 0" SelectedValueChanged="PeriodChanged" SelectionMode="SelectionMode.SingleSelection" CheckMark="false">
@@ -82,11 +82,11 @@
                 <HeaderContent>
                     <MudTh>پرسنلی</MudTh>
                     <MudTh>نام</MudTh>
-                    <MudTh Style="text-align:left">سهم تولیدی</MudTh>
-                    <MudTh Style="text-align:left">هزینه حقوق</MudTh>
-                    <MudTh Style="text-align:left">ساعت حقوقی</MudTh>
-                    <MudTh Style="text-align:left">ساعت حضور</MudTh>
-                    <MudTh Style="text-align:left">ساعت تولید</MudTh>
+                    <MudTh Class="num">سهم تولیدی</MudTh>
+                    <MudTh Class="num">هزینه حقوق</MudTh>
+                    <MudTh Class="num">ساعت حقوقی</MudTh>
+                    <MudTh Class="num">ساعت حضور</MudTh>
+                    <MudTh Class="num">ساعت تولید</MudTh>
                     <MudTh Style="@RateHead(LaborRateBasis.Payroll)">نرخ حقوقی</MudTh>
                     <MudTh Style="@RateHead(LaborRateBasis.Presence)">نرخ حضور</MudTh>
                     <MudTh Style="@RateHead(LaborRateBasis.Production)">نرخ زمان تولید</MudTh>
@@ -207,7 +207,7 @@
     });
 
     private static string Rate(decimal? r) => r is decimal v ? Format.Amount(Math.Round(v, 0)) : "—";
-    private string RateHead(LaborRateBasis b) => "text-align:left" + (b == _basis ? ";color:var(--mud-palette-primary);font-weight:700" : "");
+    private string RateHead(LaborRateBasis b) => "text-align:right" + (b == _basis ? ";color:var(--mud-palette-primary);font-weight:700" : "");
     private string RateCell(LaborRateBasis b) => b == _basis ? "background:var(--mud-palette-primary-hover);font-weight:600" : "";
 
     private ExcelFile BuildExcel() => ExcelExport.Build($"نرخ ساعتی دستمزد {_sheet!.PeriodTitle}", [$"نرخ جذب: {_basis.Title()}"],

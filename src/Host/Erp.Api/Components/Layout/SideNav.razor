@@ -1,0 +1,102 @@
+@* منوی کنار صفحه: هر بار یک ماژول باز است (ماژول صفحه جاری خودش باز می‌شود). زیرگروه‌ها هم باز و بسته می‌شوند. *@
+@implements IDisposable
+@inject NavigationManager Nav
+@inject Erp.Api.Infrastructure.AppSession Session
+
+<nav class="side-nav" aria-label="منوی اصلی">
+    @foreach (var node in AppMenu.Tree.Where(n => n.IsVisible(Session)))
+    {
+        if (node.Children is { } children)
+        {
+            var open = _module == node;
+            <button type="button" class="nav-module @(OnPath(node) ? "on-path" : null)" aria-expanded="@(open ? "true" : "false")"
+                    @onclick="() => _module = open ? null : node">
+                <MudIcon Icon="@node.Icon" />
+                <span>@node.Title</span>
+                <MudIcon Icon="@Icons.Material.Outlined.ExpandMore" Size="Size.Small" Class="nav-caret" />
+            </button>
+            @if (open)
+            {
+                <div class="nav-items">
+                    @foreach (var child in children.Where(c => c.IsVisible(Session))) { @Item(child) }
+                </div>
+            }
+        }
+        else
+        {
+            <a href="@node.Href" class="nav-module @(node == _current ? "current" : null)" aria-current="@(node == _current ? "page" : null)">
+                <MudIcon Icon="@node.Icon" /><span>@node.Title</span>
+            </a>
+        }
+    }
+</nav>
+
+@code {
+    /// <summary>کاربر نشست: با بارگذاری یا عوض شدنش منو دوباره رندر می‌شود (مجوزها از نشست خوانده می‌شود).</summary>
+    [Parameter] public object? User { get; set; }
+
+    private AppMenu.Node? _module, _current;
+    private HashSet<AppMenu.Node> _path = [];
+    private readonly HashSet<AppMenu.Node> _groups = [];
+
+    protected override void OnInitialized()
+    {
+        foreach (var g in Flatten(AppMenu.Tree).Where(n => n.Children is not null && n.Expanded)) _groups.Add(g);
+        Nav.LocationChanged += OnLocation;
+        Locate();
+    }
+
+    private void OnLocation(object? sender, LocationChangedEventArgs e) => InvokeAsync(() => { Locate(); StateHasChanged(); });
+
+    /// <summary>گزینه‌ای از منو که آدرسش طولانی‌ترین پیشوند صفحه جاری است.</summary>
+    private void Locate()
+    {
+        var url = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+        var path = url.Split('?', '#')[0];
+        List<AppMenu.Node> best = [];
+        void Walk(AppMenu.Node n, List<AppMenu.Node> trail)
+        {
+            List<AppMenu.Node> here = [.. trail, n];
+            if (n.Href is { } h && (h.Contains('?') ? url == h : path == h || (h != "/" && path.StartsWith(h + "/")))
+                && h.Length > (best.LastOrDefault()?.Href?.Length ?? 0)) best = here;
+            foreach (var c in n.Children ?? []) Walk(c, here);
+        }
+        foreach (var n in AppMenu.Tree) Walk(n, []);
+
+        var changed = _current != best.LastOrDefault();
+        _current = best.LastOrDefault();
+        _path = [.. best.SkipLast(1)];
+        if (!changed || best.Count < 2) return;
+        _module = best[0];
+        foreach (var g in _path) _groups.Add(g);
+    }
+
+    private bool OnPath(AppMenu.Node n) => _path.Contains(n);
+
+    private static IEnumerable<AppMenu.Node> Flatten(IEnumerable<AppMenu.Node> nodes) =>
+        nodes.SelectMany(n => Flatten(n.Children ?? []).Prepend(n));
+
+    private RenderFragment Item(AppMenu.Node node) => __builder =>
+    {
+        if (node.Children is { } children)
+        {
+            var open = _groups.Contains(node);
+            <button type="button" class="nav-group" aria-expanded="@(open ? "true" : "false")"
+                    @onclick="() => { if (!_groups.Remove(node)) _groups.Add(node); }">
+                <span>@node.Title</span><MudIcon Icon="@Icons.Material.Outlined.ExpandMore" Size="Size.Small" Class="nav-caret" />
+            </button>
+            if (open)
+            {
+                <div class="nav-items">
+                    @foreach (var child in children.Where(c => c.IsVisible(Session))) { @Item(child) }
+                </div>
+            }
+        }
+        else
+        {
+            <a href="@node.Href" class="nav-link @(node == _current ? "current" : null)" aria-current="@(node == _current ? "page" : null)">@node.Title</a>
+        }
+    };
+
+    public void Dispose() => Nav.LocationChanged -= OnLocation;
+}

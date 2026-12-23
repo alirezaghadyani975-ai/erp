@@ -8,7 +8,8 @@ namespace Erp.Api.Infrastructure;
 /// حالت نصب و به‌روزرسانی (Erp.Api.exe --setup): نصب‌کننده بعد از نوشتن appsettings.Production.json آن را اجرا می‌کند.
 /// <list type="number">
 /// <item>دیتابیس مرکزی و دیتابیس همه شرکت‌های تنظیمات ساخته (Persian_100_CI_AI) یا با اسکریپت‌های تازه به‌روز می‌شود.</item>
-/// <item>کاتالوگ شرکت‌ها و کاربر admin (با رمز --admin-password؛ فقط اگر هنوز کاربری نیست) ساخته می‌شود.</item>
+/// <item>کاتالوگ شرکت‌ها و کاربر admin ساخته می‌شود؛ رمز از Security:InitialAdminPassword (نصب‌کننده: متغیر محیطی) یا --admin-password،
+/// و تا وقتی کسی وارد نشده با اجرای دوباره عوض می‌شود (نصب نیمه‌کاره).</item>
 /// <item>هویت سرویس (--grant، مثلاً «IIS APPPOOL\Erp») در SQL Server لاگین و در هر دیتابیس db_owner می‌شود.</item>
 /// </list>
 /// با کاربری اجرا می‌شود که روی نمونه SQL Server مدیر است (نصب‌کننده با دسترسی Administrator؛ SQL با BUILTIN\Administrators).
@@ -20,6 +21,7 @@ public static class InstallSetup
     public static async Task<int> RunAsync(WebApplication app, string[] args)
     {
         var log = app.Logger;
+        Console.OutputEncoding = new System.Text.UTF8Encoding(false); // متن فارسی در install-log.txt
         string? Arg(string name)
         {
             var i = Array.FindIndex(args, a => string.Equals(a, name, StringComparison.OrdinalIgnoreCase));
@@ -32,9 +34,14 @@ public static class InstallSetup
                 .Where(c => !string.IsNullOrWhiteSpace(c.Value)).ToDictionary(c => c.Key, c => c.Value!);
             if (companies.Count == 0) throw new InvalidOperationException("در تنظیمات (بخش Companies) هیچ شرکتی نیست.");
 
+            var password = Arg("--admin-password") ?? app.Configuration["Security:InitialAdminPassword"];
             await using (var scope = app.Services.CreateAsyncScope())
-                await scope.ServiceProvider.GetRequiredService<SecurityBootstrapper>()
-                    .InitializeAsync(companies, Arg("--admin-password") ?? app.Configuration["Security:InitialAdminPassword"] ?? "admin");
+            {
+                var bootstrapper = scope.ServiceProvider.GetRequiredService<SecurityBootstrapper>();
+                await bootstrapper.InitializeAsync(companies, password ?? "admin");
+                if (!string.IsNullOrEmpty(password) && await bootstrapper.RetryUnusedInstallAsync(companies, password))
+                    Console.WriteLine("رمز اولیه admin تنظیم شد (هنوز کسی وارد برنامه نشده است).");
+            }
             Console.WriteLine("دیتابیس مرکزی آماده است.");
 
             var migrator = app.Services.GetRequiredService<DatabaseMigrator>();

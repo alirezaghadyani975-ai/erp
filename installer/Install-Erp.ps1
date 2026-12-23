@@ -28,6 +28,15 @@ function Write-Log([string] $text) {
     Write-Host $line
 }
 function Fail([string] $text) { Write-Log "خطا: $text"; exit 1 }
+# هر خطای پیش‌بینی‌نشده هم با علتش در گزارش می‌آید
+trap { Write-Log "خطا: $($_.Exception.Message) (سطر $($_.InvocationInfo.ScriptLineNumber))"; exit 1 }
+# برنامه خارجی: در PowerShell 5.1 متن خطای برنامه (stderr) با ErrorActionPreference = Stop خود اسکریپت را قطع می‌کند
+function Invoke-Native([scriptblock] $command) {
+    $ErrorActionPreference = "Continue"
+    & $command 2>&1 | ForEach-Object { "$_" }
+}
+# نصبی که یک بار تا آخر رفته (سطر آدرس برنامه فقط در پایان موفق نوشته می‌شود)
+$installed = (Test-Path $Log) -and [bool](Select-String -Path $Log -SimpleMatch "http://localhost:" -Quiet)
 
 Write-Log "----- شروع $(if ($Upgrade) { 'به‌روزرسانی' } else { 'نصب' }) در $AppDir -----"
 
@@ -65,9 +74,9 @@ if (-not $ancm) {
     & "$env:windir\system32\iisreset.exe" /restart | Out-Null
 } else { Write-Log "ASP.NET Core Module از قبل نصب است." }
 
-# ---------- 3) تنظیمات (فقط نصب تازه) ----------
+# ---------- 3) تنظیمات (نصب تازه، یا دوباره بعد از نصب نیمه‌کاره) ----------
 $settings = Join-Path $AppDir "appsettings.Production.json"
-if (-not (Test-Path $settings)) {
+if (-not (Test-Path $settings) -or -not ($Upgrade -or $installed)) {
     $keys = (Join-Path $AppDir "App_Data\keys") -replace '\\', '\\'
     $json = @"
 {
@@ -87,12 +96,12 @@ New-Item -ItemType Directory -Force -Path (Join-Path $AppDir "logs"), (Join-Path
 
 # ---------- 4) Application Pool و سایت ----------
 $appcmd = "$env:windir\system32\inetsrv\appcmd.exe"
-if (-not (& $appcmd list apppool /name:Erp)) {
+if (-not (Invoke-Native { & $appcmd list apppool /name:Erp })) {
     & $appcmd add apppool /name:Erp /managedRuntimeVersion:"" /startMode:AlwaysRunning | Out-Null
     & $appcmd set apppool Erp /processModel.loadUserProfile:true /processModel.idleTimeout:00:00:00 /recycling.periodicRestart.time:00:00:00 | Out-Null
     Write-Log "Application Pool «Erp» ساخته شد."
 }
-if (-not (& $appcmd list site /name:Erp)) {
+if (-not (Invoke-Native { & $appcmd list site /name:Erp })) {
     & $appcmd add site /name:Erp /physicalPath:"$AppDir" /bindings:"http/*:${Port}:" | Out-Null
     & $appcmd set app "Erp/" /applicationPool:Erp | Out-Null
     & $appcmd set config "Erp" /section:webSocket /enabled:true /commit:apphost | Out-Null
@@ -106,12 +115,15 @@ $ramMb = [int]((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1MB)
 $maxMb = [Math]::Max(1024, [Math]::Min($ramMb - 3072, [int]($ramMb * 0.6)))
 Write-Log "ساخت یا به‌روزرسانی دیتابیس‌ها (حافظه SQL Server حداکثر $maxMb مگابایت از $ramMb) ..."
 $setupArgs = @("--setup", "--grant", $identity, "--sql-max-memory-mb", "$maxMb")
-if ($password) { $setupArgs += @("--admin-password", $password) }
+# رمز با متغیر محیطی می‌رود: در فهرست پردازه‌ها دیده نمی‌شود و نویسه‌هایی مثل " در آن مشکل نمی‌سازد
+if ($password) { $env:Security__InitialAdminPassword = $password }
 $env:ASPNETCORE_ENVIRONMENT = "Production"
 Push-Location $AppDir
-$output = & (Join-Path $AppDir "Erp.Api.exe") @setupArgs 2>&1
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$output = Invoke-Native { & (Join-Path $AppDir "Erp.Api.exe") @setupArgs }
 $code = $LASTEXITCODE
 Pop-Location
+$env:Security__InitialAdminPassword = $null
 if ($PasswordFile) { Remove-Item $PasswordFile -Force -ErrorAction SilentlyContinue }
 $output | ForEach-Object { Write-Log "  $_" }
 if ($code -ne 0) { Fail "ساخت دیتابیس‌ها ناموفق بود (جزئیات بالا و پوشه logs)." }
@@ -122,7 +134,7 @@ foreach ($dir in "logs", "App_Data") { & icacls (Join-Path $AppDir $dir) /grant 
 if (-not (Get-NetFirewallRule -DisplayName "Erp (HTTP $Port)" -ErrorAction SilentlyContinue)) {
     New-NetFirewallRule -DisplayName "Erp (HTTP $Port)" -Direction Inbound -Protocol TCP -LocalPort $Port -Action Allow | Out-Null
 }
-& $appcmd start apppool Erp 2>$null | Out-Null
-& $appcmd start site Erp 2>$null | Out-Null
+Invoke-Native { & $appcmd start apppool Erp } | Out-Null
+Invoke-Native { & $appcmd start site Erp } | Out-Null
 Write-Log "پایان موفق: برنامه در http://localhost:$Port/ (از شبکه: http://$env:COMPUTERNAME`:$Port/). کاربر admin."
 exit 0

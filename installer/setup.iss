@@ -60,10 +60,15 @@ begin
   AdminPage.Add('Repeat password / تکرار رمز:', True);
 end;
 
-{ نصب قبلی = تنظیمات برنامه در پوشه انتخاب‌شده هست }
+{ به‌روزرسانی = نصب قبلی تا آخر رفته: تنظیمات هست و گزارش نصب سطر پایان موفق (آدرس برنامه) را دارد.
+  نصب نیمه‌کاره مثل نصب تازه است تا رمز admin و نام دیتابیس دوباره پرسیده شود. }
 function UpgradeMode(): Boolean;
+var
+  Log: AnsiString;
 begin
-  Result := FileExists(AddBackslash(WizardDirValue) + 'appsettings.Production.json');
+  Result := FileExists(AddBackslash(WizardDirValue) + 'appsettings.Production.json') and
+            LoadStringFromFile(AddBackslash(WizardDirValue) + 'install-log.txt', Log) and
+            (Pos('http://localhost:', Log) > 0);
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;

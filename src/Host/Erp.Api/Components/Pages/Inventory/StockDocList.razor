@@ -20,11 +20,11 @@
         </MudMenu>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     @(Receipts
         ? "ورود کالا به انبار: رسید خرید (پیش از فاکتور خرید)، رسید برگشت از فروش و موجودی اول دوره. رسید سند حسابداری ندارد؛ بها با محاسبه ماهانه بهای تمام‌شده می‌آید."
         : "خروج کالا از انبار: حواله فروش (پیش از فاکتور فروش)، حواله برگشت از خرید و مصرف غیرتولیدی. موجودی هیچ کالایی در هیچ تاریخی منفی نمی‌شود.")
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
@@ -52,8 +52,8 @@
             <MudTh>انبار</MudTh>
             <MudTh>طرف حساب</MudTh>
             <MudTh>شرح</MudTh>
-            <MudTh Style="text-align:left">ردیف</MudTh>
-            <MudTh Style="text-align:left">جمع مقدار</MudTh>
+            <MudTh Class="num">ردیف</MudTh>
+            <MudTh Class="num">جمع مقدار</MudTh>
             <MudTh>فاکتور</MudTh>
         </HeaderContent>
         <RowTemplate>

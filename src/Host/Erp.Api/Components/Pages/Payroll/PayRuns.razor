@@ -12,10 +12,10 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">حقوق ماه جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     برای هر کارگاه در هر ماه یک اجرا ساخته می‌شود؛ کارکرد پیش‌فرض همه کارکنان شاغل با مرکز هزینه پرونده پر می‌شود.
     بعد از ورود کارکرد «محاسبه» بزنید؛ بیمه با نرخ‌های کارگاه کسر می‌شود. مالیات حقوق را بعد از محاسبه از نتیجه سامانه مالیاتی وارد کنید.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="PayRunListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
@@ -24,11 +24,11 @@
             <MudTh>ماه</MudTh>
             <MudTh>کارگاه</MudTh>
             <MudTh>وضعیت</MudTh>
-            <MudTh Style="text-align:left">کارکنان</MudTh>
-            <MudTh Style="text-align:left">جمع مزایا</MudTh>
-            <MudTh Style="text-align:left">جمع کسور</MudTh>
-            <MudTh Style="text-align:left">خالص پرداختی</MudTh>
-            <MudTh Style="text-align:left">سهم کارفرما</MudTh>
+            <MudTh Class="num">کارکنان</MudTh>
+            <MudTh Class="num">جمع مزایا</MudTh>
+            <MudTh Class="num">جمع کسور</MudTh>
+            <MudTh Class="num">خالص پرداختی</MudTh>
+            <MudTh Class="num">سهم کارفرما</MudTh>
             <MudTh>آخرین محاسبه</MudTh>
         </HeaderContent>
         <RowTemplate>

@@ -9,11 +9,14 @@
 <div class="form-toolbar no-print">
     <div class="form-toolbar-title">
         <MudText Typo="Typo.h5">@Title</MudText>
-        <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="ModeColor" Class="ma-0">@ModeText</MudChip>
+        @if (Editing && !IsNew)
+        {
+            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="ma-0">در حال اصلاح</MudChip>
+        }
         @Chips
     </div>
     <div class="form-toolbar-buttons">
-        @if (!IsNew && OnNew.HasDelegate && Allowed("create"))
+        @if (!IsNew && !Editing && OnNew.HasDelegate && Allowed("create"))
         {
             <MudTooltip Text="جدید (Alt+N)">
                 <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="NewAsync" Disabled="Busy">جدید</MudButton>
@@ -54,8 +57,8 @@
         @if (!IsNew && AuditEntity is not null && AuditId is long aid && aid > 0
              && Session.Has(Erp.Security.Application.SecurityPermissions.AuditHistory))
         {
-            <MudTooltip Text="چه کسی، کی و چه چیزی را تغییر داده است">
-                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.History" OnClick="() => _historyOpen = true">تاریخچه</MudButton>
+            <MudTooltip Text="تاریخچه: چه کسی، کی و چه چیزی را تغییر داده است">
+                <MudIconButton Icon="@Icons.Material.Outlined.History" OnClick="() => _historyOpen = true" aria-label="تاریخچه تغییرات" />
             </MudTooltip>
         }
     </div>
@@ -110,9 +113,6 @@
     [Parameter] public EventCallback OnSave { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
     [Parameter] public EventCallback OnDelete { get; set; }
-
-    private string ModeText => IsNew ? "جدید" : Editing ? "در حال اصلاح" : "نمایش";
-    private Color ModeColor => IsNew ? Color.Success : Editing ? Color.Warning : Color.Default;
 
     private static string VoucherUrl(long id) => $"/vouchers/{id}";
 

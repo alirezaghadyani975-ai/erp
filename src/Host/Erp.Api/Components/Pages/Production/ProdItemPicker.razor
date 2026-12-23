@@ -1,5 +1,5 @@
 @* انتخاب کالای تولید از فهرست آماده (فیلترشده با نوع کالا: ورودی، خروجی یا ضایعات). *@
-<MudAutocomplete T="int?" Value="Value" ValueChanged="ValueChanged" SearchFunc="Search" ToStringFunc="Title" Label="@Label"
+<MudAutocomplete T="int?" Value="Value" ValueChanged="ValueChanged" SearchFunc="Search" ToStringFunc="Title" Label="@(Compact ? null : Label)" Placeholder="@(Compact ? "کد یا نام کالا" : null)"
                  Clearable="true" ResetValueOnEmptyText="true" Strict="false" Dense="true" MaxItems="50" Disabled="Disabled"
                  Required="Required" RequiredError="@($"{Label} الزامی است.")"
                  Variant="@(Compact ? Variant.Text : Variant.Outlined)" Margin="Margin.Dense" Style="min-width:220px" />

@@ -12,10 +12,10 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">وام یا مساعده جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     این‌جا مبلغ و برنامه کسر ثبت می‌شود؛ پرداخت خود وام یا مساعده را در خزانه‌داری با نوع پرداختی که معین «وام کارکنان» (2522) یا
     «مساعده کارکنان» (2523) دارد ثبت کنید. هر ماه که حقوق محاسبه شود، یک قسط (حداکثر تا مانده) کسر می‌شود؛ مساعده یک‌جا در ماه شروع.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-2">
@@ -31,11 +31,11 @@
             <MudTh>شماره</MudTh>
             <MudTh>تاریخ</MudTh>
             <MudTh>کارمند</MudTh>
-            <MudTh Style="text-align:left">مبلغ</MudTh>
-            <MudTh Style="text-align:left">قسط</MudTh>
+            <MudTh Class="num">مبلغ</MudTh>
+            <MudTh Class="num">قسط</MudTh>
             <MudTh>شروع کسر</MudTh>
-            <MudTh Style="text-align:left">کسرشده</MudTh>
-            <MudTh Style="text-align:left">مانده</MudTh>
+            <MudTh Class="num">کسرشده</MudTh>
+            <MudTh Class="num">مانده</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd>@Titles.Of(context.Kind)</MudTd>

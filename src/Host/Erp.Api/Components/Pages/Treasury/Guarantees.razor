@@ -13,9 +13,9 @@
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/treasury/guarantees/new"))">سند تضمینی جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     چک و سفته تضمینی، ضمانت‌نامه بانکی و سایر تضمین‌ها؛ دریافتی (نزد ما) و پرداختی (ما نزد دیگران). ثبت و استرداد هر کدام سند انتظامی دارد.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap" Class="mb-2" AlignItems="AlignItems.Center">
@@ -34,7 +34,7 @@
               OnRowClick="@(a => Tabs.Go($"/treasury/guarantees/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh>شماره</MudTh><MudTh>تاریخ</MudTh><MudTh>جهت</MudTh><MudTh>نوع</MudTh><MudTh>شخص</MudTh><MudTh>شماره سند</MudTh>
-            <MudTh>سررسید</MudTh><MudTh>موضوع</MudTh><MudTh Style="text-align:left">مبلغ</MudTh><MudTh>وضعیت</MudTh>
+            <MudTh>سررسید</MudTh><MudTh>موضوع</MudTh><MudTh Class="num">مبلغ</MudTh><MudTh>وضعیت</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@Format.No(context.DocNo)</span></MudTd>

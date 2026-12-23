@@ -196,6 +196,54 @@ public class CostBalance
     public decimal OverheadAmount { get; private set; }
 }
 
+/// <summary>
+/// اختلاف بهای فاکتور خریدی که بعد از بسته شدن ماهِ رسید رسیده (inv.CostAdjustments)؛ در اولین ماه باز ثبت می‌شود.
+/// </summary>
+public class CostAdjustment
+{
+    private CostAdjustment() { } // EF
+
+    public CostAdjustment(int runId, long receiptLineId, int itemId, int? warehouseId, decimal amount)
+    {
+        RunId = runId;
+        ReceiptLineId = receiptLineId;
+        ItemId = itemId;
+        WarehouseId = warehouseId;
+        Amount = amount;
+    }
+
+    public int Id { get; private set; }
+    public int RunId { get; private set; }
+    public long ReceiptLineId { get; private set; }
+    public int ItemId { get; private set; }
+    /// <summary>انباری که سهم موجودی روی آن می‌نشیند؛ null = سهم کالای خارج‌شده (بهای تمام‌شده).</summary>
+    public int? WarehouseId { get; private set; }
+    public decimal Amount { get; private set; }
+
+    /// <summary>
+    /// تقسیم اختلاف: سهم هر واحدی که هنوز در انبار است روی موجودی (اول انبار رسید، بعد بقیه)، باقی روی بهای تمام‌شده.
+    /// مقدارهای مصرف‌شده از <paramref name="available"/> کم می‌شود تا دو رسید یک کالا روی یک موجودی ننشینند.
+    /// </summary>
+    public static List<(int? WarehouseId, decimal Amount)> Split(decimal difference, decimal receiptQuantity, int receiptWarehouse,
+        IDictionary<int, decimal> available)
+    {
+        var parts = new List<(int? WarehouseId, decimal Amount)>();
+        decimal left = receiptQuantity, rest = difference;
+        foreach (var warehouse in available.Keys.OrderBy(w => w == receiptWarehouse ? 0 : 1).ThenBy(w => w).ToList())
+        {
+            var take = Math.Min(available[warehouse], left);
+            if (take <= 0) continue;
+            left -= take;
+            available[warehouse] -= take;
+            var amount = left == 0 ? rest : Math.Round(difference * take / receiptQuantity, 0, MidpointRounding.AwayFromZero);
+            rest -= amount;
+            if (amount != 0) parts.Add((warehouse, amount));
+        }
+        if (rest != 0) parts.Add((null, rest));
+        return parts;
+    }
+}
+
 /// <summary>عنصر بها (inv.StockLineCosts.Element).</summary>
 public enum CostElement : byte
 {

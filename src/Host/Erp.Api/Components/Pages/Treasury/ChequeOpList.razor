@@ -16,19 +16,19 @@
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go($"{BaseUrl}/new"))">عملیات جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     @(Side == ChequeSide.Receivable
         ? "واگذاری به بانک، وصول، برگشت، اقدام حقوقی، عودت به صاحب چک و برگشت از واگذاری؛ هر عملیات روی چند چک با یک سند حسابداری."
         : "پاس شدن و ابطال/عودت چک‌های صادره؛ هر عملیات روی چند چک با یک سند حسابداری.")
     برگرداندن یک عملیات با حذف آن است (فقط آخرین عملیات هر چک).
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="ChequeOperationListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/treasury/cheque-ops/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh>شماره</MudTh><MudTh>تاریخ</MudTh><MudTh>عملیات</MudTh><MudTh>صندوق / بانک</MudTh><MudTh>تعداد چک</MudTh>
-            <MudTh>شرح</MudTh><MudTh Style="text-align:left">مبلغ</MudTh><MudTh>سند</MudTh>
+            <MudTh>شرح</MudTh><MudTh Class="num">مبلغ</MudTh><MudTh>سند</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@Format.No(context.DocNo)</span></MudTd>

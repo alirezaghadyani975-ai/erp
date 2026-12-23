@@ -13,10 +13,10 @@
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/expenses/new"))">شناسایی هزینه جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     فاکتورهای خدماتی تأمین‌کنندگان: هزینه با عامل و مرکز هزینه شناسایی و بدهی به تأمین‌کننده ثبت می‌شود؛ پرداخت بعداً از خزانه‌داری.
     با ثبت فرم سند موقت خودکار صادر می‌شود و با اصلاح یا حذف فرم، سندش هم اصلاح یا حذف می‌شود.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
@@ -36,9 +36,9 @@
             <MudTh>تأمین‌کننده</MudTh>
             <MudTh>ش. فاکتور</MudTh>
             <MudTh>شرح</MudTh>
-            <MudTh Style="text-align:left">هزینه</MudTh>
-            <MudTh Style="text-align:left">ارزش افزوده</MudTh>
-            <MudTh Style="text-align:left">جمع</MudTh>
+            <MudTh Class="num">هزینه</MudTh>
+            <MudTh Class="num">ارزش افزوده</MudTh>
+            <MudTh Class="num">جمع</MudTh>
             <MudTh>سند</MudTh>
         </HeaderContent>
         <RowTemplate>

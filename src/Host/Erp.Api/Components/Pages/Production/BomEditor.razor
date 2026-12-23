@@ -7,25 +7,24 @@
 
 <TabTitle Text="@(Id is null ? "فرمول ساخت جدید" : $"فرمول {_code}")" />
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Spacing="2" Wrap="Wrap.Wrap">
-    <MudText Typo="Typo.h5">@(Id is null ? "فرمول ساخت جدید" : $"فرمول ساخت {_code}")</MudText>
-    @if (_reportCount > 0) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">در @_reportCount گزارش تولید</MudChip> }
-    <MudSpacer />
-    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Timer" OnClick="OpenTimes">
-        زمان استاندارد (@_ops.Count)
-    </MudButton>
-    <IfAllowed Permission="@(Id is null ? ProductionPermissions.BomCreate : ProductionPermissions.BomEdit)">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Save" OnClick="SaveAsync" Disabled="_busy">ذخیره</MudButton>
-    </IfAllowed>
-    @if (Id is not null)
-    {
-        <IfAllowed Permission="@ProductionPermissions.BomDelete">
-            <MudButton Color="Color.Error" OnClick="DeleteAsync" Disabled="_reportCount > 0">حذف</MudButton>
-        </IfAllowed>
-    }
-    <MudButton OnClick="@(() => Tabs.Go("/production/boms"))">فهرست</MudButton>
-</MudStack>
+@if (_missing is not null)
+{
+    <MudAlert Severity="Severity.Warning">@_missing <MudLink Href="/production/boms">برگشت به فهرست</MudLink></MudAlert>
+    return;
+}
 
+<FormToolbar Title="@(Id is null ? "فرمول ساخت جدید" : $"فرمول ساخت {_code}")" Permission="prd.bom" IsNew="Id is null" Editing="_editing" Busy="_busy" CanDelete="_reportCount == 0"
+             OnNew="@(() => Tabs.Go("/production/boms/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+    <Chips>
+        @if (_reportCount > 0) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">در @_reportCount گزارش تولید</MudChip> }
+    </Chips>
+    <Extra>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Timer" OnClick="OpenTimes">زمان استاندارد (@_ops.Count)</MudButton>
+    </Extra>
+</FormToolbar>
+
+<fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
+<MudForm Spacing="0" ReadOnly="!_editing">
 <MudPaper Class="pa-3 mb-3" Elevation="1">
     <MudGrid Spacing="2">
         <MudItem xs="12" sm="3"><MudTextField @bind-Value="_code" Label="کد" MaxLength="30" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
@@ -62,7 +61,7 @@
     <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1">
         <MudText Typo="Typo.h6">مواد مصرفی</MudText>
         <MudSpacer />
-        <MudButton StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => _materials.Add(new MaterialRow()))">ردیف مواد</MudButton>
+        <MudButton Class="edit-only" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => _materials.Add(new MaterialRow()))">ردیف مواد</MudButton>
     </MudStack>
     <table class="voucher-grid">
         <thead><tr><th>#</th><th>ماده (مواد یا نیم‌ساخته)</th><th>مقدار</th><th>واحد</th><th>انبار برداشت</th><th>درصد افت</th><th>جایگزین</th><th></th></tr></thead>
@@ -83,7 +82,7 @@
                     </td>
                     <td><NumCell @bind-Value="row.LossPercent" Label="درصد افت" /></td>
                     <td>
-                        <MudButton Size="Size.Small" Variant="@(row.Substitutes.Count > 0 ? Variant.Filled : Variant.Outlined)" Color="Color.Secondary"
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="@(row.Substitutes.Count > 0 ? Color.Primary : Color.Default)"
                                    OnClick="() => OpenSubstitutes(row)">
                             @(row.Substitutes.Count == 0 ? "تعریف" : $"{row.Substitutes.Select(s => s.OptionNo).Distinct().Count()} گزینه")
                         </MudButton>
@@ -99,7 +98,7 @@
     <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1">
         <MudText Typo="Typo.h6">ضایعات استاندارد</MudText>
         <MudSpacer />
-        <MudButton StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => _scraps.Add(new ScrapRow()))">ردیف ضایعات</MudButton>
+        <MudButton Class="edit-only" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => _scraps.Add(new ScrapRow()))">ردیف ضایعات</MudButton>
     </MudStack>
     <table class="voucher-grid">
         <thead><tr><th>#</th><th>کالای ضایعات</th><th>مقدار</th><th>واحد</th><th>نوع</th><th></th></tr></thead>
@@ -126,6 +125,8 @@
     </table>
     @if (_scraps.Count == 0) { <MudText Typo="Typo.caption" Color="Color.Secondary">ضایعاتی تعریف نشده است.</MudText> }
 </MudPaper>
+</MudForm>
+</fieldset>
 
 <MudDialog @bind-Visible="_subOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
     <TitleContent><MudText Typo="Typo.h6">جایگزین‌های «@Title(_subRow?.ItemId)»</MudText></TitleContent>
@@ -186,7 +187,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="() => _timeOpen = false">انصراف</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyTimes">تأیید</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyTimes" Disabled="!_editing">تأیید</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -239,7 +240,23 @@
     private List<SubRow> _subEdit = [];
     private List<OpRow> _opEdit = [];
 
-    protected override async Task OnInitializedAsync()
+    private bool _editing;
+    private string? _missing;
+
+    protected override Task OnInitializedAsync()
+    {
+        _editing = Id is null;
+        return LoadAsync();
+    }
+
+    private async Task CancelAsync()
+    {
+        if (Id is null) { Tabs.Go("/production/boms"); return; }
+        await LoadAsync();
+        _editing = false;
+    }
+
+    private async Task LoadAsync()
     {
         _items = (await Backend.Run<BomService, List<ProductionItemDto>>(s => s.ItemsAsync(default))).Value ?? [];
         _warehouses = (await Backend.Run<BomService, List<LookupDto>>(s => s.WarehousesAsync(default))).Value ?? [];
@@ -247,7 +264,7 @@
         if (Id is int id)
         {
             var r = await Backend.Run<BomService, BomDto>(s => s.GetAsync(id, default));
-            if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+            if (!r.Success) { _missing = r.Error; return; }
             var b = r.Value!;
             (_code, _title, _productId, _baseQty, _outWh, _inWh, _from, _to, _default, _active, _notes, _reportCount) =
                 (b.Code, b.Title, b.ProductId, b.BaseQuantity, b.OutputWarehouseId, b.IssueWarehouseId, b.ValidFrom, b.ValidTo, b.IsDefault, b.IsActive, b.Notes, b.ReportCount);
@@ -320,6 +337,7 @@
             {
                 var r = await Backend.Run<BomService>(s => s.UpdateAsync(id, request, default));
                 if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+                _editing = false;
                 Snackbar.Add("فرمول ساخت ذخیره شد.", Severity.Success);
             }
             else

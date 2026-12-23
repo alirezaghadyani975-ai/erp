@@ -7,7 +7,7 @@
     <MudAutocomplete T="SearchHit" @ref="_box" Value="_value" ValueChanged="Go" SearchFunc="Search"
                      ToStringFunc="@(h => h?.Title)" Placeholder="جستجو: فرم، معین، شخص   (Ctrl+K)"
                      DebounceInterval="200" MaxItems="25" Dense="true" ResetValueOnEmptyText="true" SelectValueOnTab="true"
-                     Variant="Variant.Outlined" Margin="Margin.Dense" AdornmentIcon="@Icons.Material.Outlined.Search"
+                     Variant="Variant.Outlined" Margin="Margin.Dense" AdornmentIcon="@Icons.Material.Outlined.Search" AdornmentAriaLabel="نمایش فرم‌ها" aria-label="جستجوی سراسری"
                      Class="global-search-box">
         <ItemTemplate Context="h">
             <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">

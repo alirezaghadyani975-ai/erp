@@ -12,17 +12,6 @@ html, body {
     font-feature-settings: "ss01"; /* ارقام هم‌عرض */
 }
 
-/* مبالغ: هم‌عرض و چپ‌چین برای خواندن راحت ستون اعداد */
-.num, .num input {
-    font-variant-numeric: tabular-nums;
-    direction: ltr;
-    text-align: left;
-}
-
-.code { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
-/* ورود تاریخ و مدت با ماسک: جهت چپ‌به‌راست تا مکان‌نما و «/» و «:» درست بیفتند (در صفحه راست‌چین) */
-.code input { direction: ltr; text-align: right; unicode-bidi: plaintext; }
-
 /* فرمول اقلام حقوق: چپ‌به‌راست با قلم هم‌عرض */
 .formula { direction: ltr; unicode-bidi: isolate; font-family: Consolas, "Courier New", monospace; font-size: .8rem; }
 .formula-input textarea { direction: ltr; text-align: left; font-family: Consolas, "Courier New", monospace; }
@@ -37,7 +26,6 @@ html, body {
 .payslip-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .payslip-lines { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .payslip-lines th, .payslip-lines td { border-bottom: 1px solid var(--mud-palette-lines-default); padding: 3px 6px; text-align: right; }
-.payslip-lines th.num, .payslip-lines td.num { text-align: left; }
 .payslip-lines tfoot td { font-weight: 700; }
 .payslip-net { margin-top: 10px; padding: 6px 8px; border: 1px solid var(--mud-palette-lines-default); border-radius: 4px; }
 .payslip-foot { margin-top: 4px; font-size: .8rem; color: var(--mud-palette-text-secondary); }
@@ -57,7 +45,6 @@ html, body {
 .report-grid th, .report-grid td { border: 1px solid var(--mud-palette-lines-default); padding: 3px 6px; white-space: nowrap; text-align: right; }
 .report-grid th { background: var(--mud-palette-background-gray); font-weight: 600; }
 .report-grid th.group { text-align: center; }
-.report-grid .num { text-align: left; font-variant-numeric: tabular-nums; }
 .report-grid tr.report-parent { cursor: pointer; }
 .report-grid tr.report-parent:hover td { background: var(--mud-palette-action-default-hover); }
 .report-grid tr.report-child td { background: var(--mud-palette-background-gray); font-size: .78rem; color: var(--mud-palette-text-secondary); }
@@ -75,7 +62,7 @@ html, body {
 /* جدول کارکرد ماه */
 .attendance-grid td { vertical-align: middle; }
 .attendance-grid .num-cell { margin: 0; }
-.attendance-grid .num-cell input { text-align: left; padding: 2px 0; }
+.attendance-grid .num-cell input { padding: 2px 0; }
 .attendance-grid tr.row-dirty td { background: var(--mud-palette-warning-lighten, rgba(255, 152, 0, .08)); }
 
 .voucher-grid { width: 100%; border-collapse: collapse; }
@@ -86,7 +73,6 @@ html, body {
 .voucher-grid .row-no { width: 32px; color: var(--mud-palette-text-secondary); padding-top: 18px; text-align: center; }
 .voucher-grid .col-account { min-width: 320px; width: 38%; }
 .voucher-grid .col-amount { width: 160px; }
-.voucher-grid th.col-amount, .voucher-grid tfoot td.num { text-align: left; }
 .voucher-grid .col-actions { width: 72px; white-space: nowrap; padding-top: 10px; }
 .detail-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .detail-chip-row > * { flex: 1 1 180px; }
@@ -103,7 +89,6 @@ html, body {
 /* گزارش‌ها */
 .report-table th { font-weight: 600; }
 .report-table .group-head { text-align: center; }
-.report-table .num-head { text-align: left; }
 .report-table .total-row td { font-weight: 700; background: var(--mud-palette-background-gray); }
 .report-head { margin-bottom: 8px; }
 .temp-no { color: var(--mud-palette-info); }
@@ -124,44 +109,15 @@ html, body {
 .guide-list { padding-inline-start: 20px; line-height: 2; }
 .guide-list li { margin-bottom: 2px; }
 
-/* تب فرم‌های باز */
-.tab-strip { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; margin: -8px 0 12px; padding-bottom: 0;
-    border-bottom: 1px solid var(--mud-palette-lines-default); }
-.tab-item { display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 6px 10px; cursor: pointer; user-select: none;
-    border: 1px solid var(--mud-palette-lines-default); border-bottom: none; border-radius: 8px 8px 0 0;
-    background: var(--mud-palette-background-gray, #eef0f3); color: var(--mud-palette-text-secondary); font-size: .85rem;
-    margin-bottom: -1px; }
-.tab-item:hover { color: var(--mud-palette-text-primary); }
-.tab-item.active { background: var(--mud-palette-surface, #fff); color: var(--mud-palette-primary); font-weight: 600;
-    border-color: var(--mud-palette-lines-default); }
-.tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tab-close { border-radius: 50%; width: 18px; height: 18px; line-height: 16px; text-align: center; font-size: 15px; opacity: .55; }
-.tab-close:hover { opacity: 1; background: rgba(0,0,0,.08); }
-.tab-close-others { margin-bottom: 2px; }
-@media print { .tab-strip { display: none; } }
-
-/* صفحه نخست */
-.quick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.quick-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 8px; cursor: pointer;
-    text-align: center; font-size: .9rem; transition: box-shadow .15s, transform .15s; }
-.quick-item:hover { transform: translateY(-2px); box-shadow: var(--mud-elevation-4); }
-.kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
-.kpi-card { padding: 14px 16px; cursor: pointer; border-inline-start: 4px solid var(--mud-palette-primary); }
-.kpi-amount { font-size: 1.45rem; font-weight: 700; margin: 4px 0 2px; }
 kbd { font-family: inherit; font-size: .75rem; padding: 1px 5px; border: 1px solid var(--mud-palette-lines-default);
     border-radius: 4px; background: var(--mud-palette-background-gray); direction: ltr; }
-.tab-home .tab-title { font-weight: 600; }
-
-/* جستجوی سراسری در نوار بالا */
-.global-search { width: min(420px, 45vw); }
-.global-search .mud-input-outlined { background: rgba(255,255,255,.95); border-radius: 8px; }
 .select-hint { color: var(--mud-palette-text-secondary); font-size: .8em; }
 
 /* فهرست کنار فرم */
 .form-with-list { display: flex; gap: 14px; align-items: flex-start; }
 .form-with-list .form-main { flex: 1 1 auto; min-width: 0; }
 .side-list { flex: 0 0 270px; width: 270px; min-width: 0; position: sticky; top: 64px; max-height: calc(100vh - 90px); display: flex; flex-direction: column;
-    background: var(--mud-palette-surface); border-radius: 8px; box-shadow: var(--mud-elevation-1); padding: 8px; }
+    background: var(--mud-palette-surface); border-radius: 6px; border: 1px solid var(--mud-palette-lines-default); padding: 8px; }
 .list-closed .side-list { flex: 0 0 auto; width: auto; padding: 4px; }
 .side-list-head { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; }
 .side-list-items { overflow-y: auto; flex: 1 1 auto; }
@@ -174,14 +130,6 @@ kbd { font-family: inherit; font-size: .75rem; padding: 1px 5px; border: 1px sol
 .side-item-amount { flex-shrink: 0; font-size: .8rem; white-space: nowrap; }
 @media (max-width: 960px) { .side-list { display: none; } }
 
-/* نوار ابزار فرم */
-.form-toolbar { position: sticky; top: 48px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 8px; background: var(--mud-palette-background); padding: 6px 0 8px; margin-bottom: 10px;
-    border-bottom: 1px solid var(--mud-palette-lines-default); }
-.form-toolbar-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.form-toolbar-buttons { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.side-list { top: 112px; max-height: calc(100vh - 130px); }
-
 /* ارزش افزوده ردیف */
 .line-vat { display: flex; align-items: center; gap: 2px; }
 .line-vat .mud-input-control { flex: 1 1 auto; }
@@ -189,9 +137,6 @@ kbd { font-family: inherit; font-size: .75rem; padding: 1px 5px; border: 1px sol
 /* جمع به حروف */
 .amount-words { font-size: .78rem; color: var(--mud-palette-text-secondary); }
 
-/* حالت نمایش فرم: فیلدهای غیرفعال خواناتر */
-.view-mode .mud-input.mud-disabled, .view-mode .mud-input.mud-disabled input { color: var(--mud-palette-text-primary) !important; -webkit-text-fill-color: var(--mud-palette-text-primary); }
-.view-mode .mud-input-label.mud-disabled { color: var(--mud-palette-text-secondary) !important; }
 .totals-bar { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: 24px; }
 .totals-item { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 120px; }
 .totals-label { font-size: .78rem; color: var(--mud-palette-text-secondary); }
@@ -211,46 +156,6 @@ kbd { font-family: inherit; font-size: .75rem; padding: 1px 5px; border: 1px sol
 .trade-lines tr:has(+ .trade-line-desc) td { border-bottom: none; }
 .trade-lines .trade-line-desc td { padding-top: 0; }
 
-/* راهنمای حالت خالی فرم (مثلاً برگشت قبل از انتخاب فاکتور) */
-.empty-hint { display: flex; align-items: center; justify-content: center; gap: 10px; border-style: dashed !important; }
-
-/* دکمه حذف ردیف فهرست: خاکستری، با رفتن موس قرمز */
-.row-delete:not(:disabled) { color: var(--mud-palette-text-secondary); }
-.row-delete:not(:disabled):hover, .row-delete:not(:disabled):focus-visible { color: var(--mud-palette-error); }
-
-/* صفحه‌های ورود، تغییر رمز و انتخاب شرکت */
-.auth-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px;
-    background: linear-gradient(160deg, #1F5F8B 0%, #174a6d 55%, #2E8B6E 140%); }
-.auth-card { width: 100%; max-width: 400px; background: #fff; border-radius: 14px; padding: 28px 28px 20px;
-    box-shadow: 0 12px 40px rgba(0,0,0,.18); }
-.auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
-.auth-logo { width: 42px; height: 42px; border-radius: 10px; background: #1F5F8B; color: #fff; display: flex;
-    align-items: center; justify-content: center; font-weight: 800; font-size: 1.3rem; }
-.auth-title { font-weight: 800; font-size: 1.2rem; color: #1F5F8B; }
-.auth-sub { font-size: .8rem; color: #667; }
-.auth-h1 { font-size: 1.15rem; font-weight: 700; margin: 0 0 14px; color: #222; }
-.auth-form { display: flex; flex-direction: column; gap: 6px; }
-.auth-form label { font-size: .85rem; color: #444; margin-top: 6px; }
-.auth-form input { font: inherit; padding: 10px 12px; border: 1px solid #cfd6dd; border-radius: 8px; outline: none; }
-.auth-form input:focus { border-color: #1F5F8B; box-shadow: 0 0 0 3px rgba(31,95,139,.15); }
-.auth-button { margin-top: 14px; font: inherit; font-weight: 600; padding: 10px; border: 0; border-radius: 8px;
-    background: #1F5F8B; color: #fff; cursor: pointer; }
-.auth-button:hover { background: #174a6d; }
-.auth-alert { background: #fdecea; color: #8a1c13; border-radius: 8px; padding: 10px 12px; font-size: .88rem; margin-bottom: 10px; }
-.auth-info { background: #e8f2fa; color: #174a6d; border-radius: 8px; padding: 10px 12px; font-size: .88rem; margin-bottom: 10px; }
-.auth-hint { font-size: .8rem; color: #667; margin: 10px 0 0; line-height: 1.7; }
-.auth-links { text-align: center; font-size: .85rem; margin: 10px 0 0; }
-.auth-links a { color: #1F5F8B; text-decoration: none; }
-.auth-companies { display: flex; flex-direction: column; gap: 8px; }
-.auth-company { font: inherit; text-align: right; padding: 12px 14px; border: 1px solid #cfd6dd; border-radius: 10px; background: #fff;
-    cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
-.auth-company:hover { border-color: #1F5F8B; background: #f3f8fc; }
-.auth-company.current { border-color: #2E8B6E; }
-.auth-company small { color: #2E8B6E; }
-
-/* نوار بالا: کاربر و شرکت */
-.appbar-company { font-size: .85rem; opacity: .9; margin-inline-end: 8px; white-space: nowrap; }
-
 /* لاگ تغییرات */
 .audit-timeline { display: flex; flex-direction: column; gap: 10px; }
 .audit-op { border: 1px solid var(--mud-palette-lines-default); border-radius: 8px; padding: 8px 10px; background: var(--mud-palette-surface); }
@@ -260,8 +165,8 @@ kbd { font-family: inherit; font-size: .75rem; padding: 1px 5px; border: 1px sol
 .audit-changes { margin: 4px 24px 2px 0; border-collapse: collapse; font-size: .85rem; }
 .audit-changes td { padding: 1px 6px; vertical-align: top; }
 .audit-field { color: var(--mud-palette-text-secondary); white-space: nowrap; }
-.audit-old { color: #9b2c20; text-decoration: line-through; text-decoration-color: rgba(155,44,32,.35); }
-.audit-new { color: #1e6b45; }
+.audit-old { color: var(--mud-palette-error); text-decoration: line-through; }
+.audit-new { color: var(--mud-palette-success); }
 .audit-arrow { color: var(--mud-palette-text-secondary); }
 
 /* نقش‌ها و مجوزها */
@@ -318,13 +223,13 @@ kbd { font-family: inherit; font-size: .75rem; padding: 1px 5px; border: 1px sol
 }
 
 /* صورت‌های مالی */
-.statement { max-width: 900px; margin: 0 auto; background: var(--mud-palette-surface); padding: 18px 22px; border-radius: 8px; box-shadow: var(--mud-elevation-1); }
+.statement { max-width: 900px; margin: 0 auto; background: var(--mud-palette-surface); padding: 18px 22px; border-radius: 6px; border: 1px solid var(--mud-palette-lines-default); }
 .statement-head { text-align: center; margin-bottom: 12px; }
 .statement-title { font-size: 1.15rem; font-weight: 700; margin-top: 2px; }
 .statement-sub { font-size: .8rem; color: var(--mud-palette-text-secondary); }
 .statement-table { width: 100%; border-collapse: collapse; }
 .statement-table th { font-weight: 600; font-size: .85rem; border-bottom: 2px solid var(--mud-palette-text-primary); padding: 6px 8px; }
-.statement-table th.num-head { text-align: left; width: 22%; }
+.statement-table th.num-head { text-align: right; width: 22%; }
 .statement-table td { padding: 4px 8px; }
 .statement-table td.num { white-space: nowrap; }
 .statement-table .st-heading td { font-weight: 700; padding-top: 12px; }
@@ -332,10 +237,10 @@ kbd { font-family: inherit; font-size: .75rem; padding: 1px 5px; border: 1px sol
 .statement-table .st-code { color: var(--mud-palette-text-secondary); font-size: .8em; margin-inline-end: 6px; }
 .statement-table .st-subtotal td { font-weight: 700; border-top: 1px solid var(--mud-palette-lines-default); }
 .statement-table .st-total td { font-weight: 800; border-top: 1px solid var(--mud-palette-text-primary); border-bottom: 3px double var(--mud-palette-text-primary); }
-@media print { .statement { box-shadow: none; padding: 0; max-width: none; } }
+@media print { .statement { border: none; padding: 0; max-width: none; } }
 
 /* دفاتر قانونی */
-.book { max-width: 1100px; margin: 0 auto 16px; background: var(--mud-palette-surface); padding: 16px 20px; border-radius: 8px; box-shadow: var(--mud-elevation-1); }
+.book { max-width: 1100px; margin: 0 auto 16px; background: var(--mud-palette-surface); padding: 16px 20px; border-radius: 6px; border: 1px solid var(--mud-palette-lines-default); }
 .book-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .book-table th, .book-table td { border: 1px solid var(--mud-palette-lines-default); padding: 3px 6px; vertical-align: top; }
 .book-table th { background: var(--mud-palette-background-gray); font-weight: 700; text-align: center; }
@@ -344,7 +249,7 @@ kbd { font-family: inherit; font-size: .75rem; padding: 1px 5px; border: 1px sol
 .book-table .book-desc td { color: var(--mud-palette-text-secondary); font-size: .8rem; border-top: none; }
 .book-table tfoot td { font-weight: 700; background: var(--mud-palette-background-gray); }
 @media print {
-    .book { box-shadow: none; padding: 0; max-width: none; }
+    .book { border: none; padding: 0; max-width: none; }
     .book-table th, .book-table td { border-color: #000; }
     .book-table thead { display: table-header-group; }
     .book-account { page-break-after: always; break-after: page; }
@@ -357,9 +262,9 @@ kbd { font-family: inherit; font-size: .75rem; padding: 1px 5px; border: 1px sol
 .formula-display.formula-error { border-color: var(--mud-palette-error); }
 .formula-placeholder { color: var(--mud-palette-text-secondary); font-size: .85rem; }
 .formula-token { padding: 2px 6px; border-radius: 4px; cursor: pointer; line-height: 1.6; }
-.formula-var { background: var(--mud-palette-primary-lighten); color: var(--mud-palette-primary-text); }
+.formula-var { background: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent); color: var(--mud-palette-primary); }
 .formula-unknown { background: var(--mud-palette-error); color: var(--mud-palette-error-text); }
-.formula-fn { background: var(--mud-palette-secondary); color: var(--mud-palette-secondary-text); }
+.formula-fn { background: color-mix(in srgb, var(--mud-palette-secondary) 14%, transparent); color: var(--mud-palette-text-primary); }
 .formula-op { font-weight: 700; padding: 2px 3px; }
 .formula-paren { font-weight: 700; font-size: 1.1rem; padding: 0 2px; }
 .formula-num { font-variant-numeric: tabular-nums; }

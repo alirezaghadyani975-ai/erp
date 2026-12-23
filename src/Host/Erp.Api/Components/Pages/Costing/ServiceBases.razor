@@ -13,11 +13,11 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" OnClick="New">مبنای تازه</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     مقدار مبنای هر مرکز خدماتی یا اداری برای مراکز گیرنده (مثلاً کیلووات برق، متراژ، تعداد نفر) از تاریخ اثر. سهم هر گیرنده = مقدارش ÷ جمع.
     جدول تسهیم آخرین مبنای ثبت‌شده تا پایان بازه را به کار می‌برد؛ مرکزی که مبنا ندارد با درصدهای ثابت تعریف خود مرکز تسهیم می‌شود.
     برای مبنای متغیر (مثل برق) هر ماه یک مبنای تازه با تاریخ اول ماه ثبت کنید.
-</MudText>
+</PageHelp>
 
 <MudGrid Spacing="2">
     <MudItem xs="12" md="5">
@@ -29,7 +29,7 @@
                     <MudTh>مرکز</MudTh>
                     <MudTh>از تاریخ</MudTh>
                     <MudTh>مبنا</MudTh>
-                    <MudTh Style="text-align:left">گیرنده‌ها</MudTh>
+                    <MudTh Class="num">گیرنده‌ها</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd>@context.CenterTitle</MudTd>

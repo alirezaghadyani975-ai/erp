@@ -13,9 +13,9 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/purchases/returns/new"))">برگشت جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     برگشت همیشه از یک فاکتور خرید است و مقدار هر ردیف از مانده آن ردیف بیشتر نمی‌شود. سند: بدهکار تأمین‌کننده، بستانکار موجودی و ارزش افزوده.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
@@ -33,9 +33,9 @@
             <MudTh>فاکتور خرید</MudTh>
             <MudTh>تأمین‌کننده</MudTh>
             <MudTh>شرح</MudTh>
-            <MudTh Style="text-align:left">مبلغ</MudTh>
-            <MudTh Style="text-align:left">ارزش افزوده</MudTh>
-            <MudTh Style="text-align:left">جمع</MudTh>
+            <MudTh Class="num">مبلغ</MudTh>
+            <MudTh Class="num">ارزش افزوده</MudTh>
+            <MudTh Class="num">جمع</MudTh>
             <MudTh>سند</MudTh>
         </HeaderContent>
         <RowTemplate>

@@ -17,10 +17,10 @@
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ContentCopy" OnClick="() => _copyOpen = true">کپی به سال جدید</MudButton>
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">پارامتر جدید</MudButton>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     ارقام مصوب شورای عالی کار و بخشنامه‌های تأمین اجتماعی برای هر سال؛ هر کد در فرمول اقلام حقوق یک متغیر است و محاسبه هر ماه
     از پارامترهای سال همان ماه استفاده می‌کند. برای سال تازه، پارامترهای سال قبل را کپی و ارقام مصوب جدید را وارد کنید.
-</MudText>
+</PageHelp>
 
 <MudGrid Spacing="3">
     <MudItem xs="12" md="8">
@@ -30,7 +30,7 @@
                 <HeaderContent>
                     <MudTh>کد</MudTh>
                     <MudTh>عنوان</MudTh>
-                    <MudTh Style="text-align:left">مقدار</MudTh>
+                    <MudTh Class="num">مقدار</MudTh>
                     <MudTh></MudTh>
                 </HeaderContent>
                 <RowTemplate>

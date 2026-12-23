@@ -10,10 +10,10 @@
     <MudSpacer />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">گروه جدید</MudButton>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     هر گروه معین فروش، برگشت از فروش، خرید (موجودی) و بهای تمام‌شده کالاهایش را تعیین می‌کند؛ فاکتورها و سند ماه انبار با همین معین‌ها ثبت می‌شوند.
     گروه خدمات معین خرید ندارد (خرید خدمت با «شناسایی هزینه»). تغییر معین روی فاکتورهای بعدی و اصلاح فاکتورهای قبلی اثر دارد.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="ItemGroupDto" Items="_groups" Dense="true" Hover="true" Elevation="0" Loading="_loading"
@@ -25,7 +25,7 @@
             <MudTh>معین برگشت از فروش</MudTh>
             <MudTh>معین خرید (قدیمی)</MudTh>
             <MudTh>معین بهای تمام‌شده</MudTh>
-            <MudTh Style="text-align:left">تعداد کالا</MudTh>
+            <MudTh Class="num">تعداد کالا</MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

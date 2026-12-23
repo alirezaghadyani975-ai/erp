@@ -27,6 +27,29 @@ public class InventoryDbContext : DbContext, IInventoryDbContext
     public IQueryable<FiscalPeriodRef> FiscalPeriods => Set<FiscalPeriodRef>().AsNoTracking();
     public IQueryable<CostRun> CostRuns => Set<CostRun>();
     public IQueryable<CostBalance> CostBalances => Set<CostBalance>();
+    public IQueryable<CostAdjustment> CostAdjustments => Set<CostAdjustment>();
+
+    public async Task<DateOnly?> CostClosedThroughAsync(CancellationToken ct) =>
+        await Database.SqlQuery<DateOnly?>($"""
+            SELECT MAX(r.EndDate) AS Value FROM inv.CostRuns r
+            JOIN fin.Vouchers v ON v.SourceModule = 'inventory' AND v.SourceDocType = 'inv_cost' AND v.SourceDocumentId = r.Id
+            WHERE v.[Status] = 3
+            """).SingleAsync(ct);
+
+    public Task<List<LateReceipt>> LateReceiptsAsync(DateOnly closedThrough, DateOnly periodStart, CancellationToken ct) =>
+        Database.SqlQuery<LateReceipt>($"""
+            SELECT x.LineId, x.DocNo, x.DocDate, x.ItemId, x.WarehouseId, x.Quantity, x.Difference
+            FROM (SELECT l.Id AS LineId, d.DocNo, d.DocDate, l.ItemId, d.WarehouseId, l.Quantity, l.RowNo,
+                         ISNULL(p.Amount, 0) - ISNULL(l.Amount, 0) - ISNULL(a.Amount, 0) AS Difference
+                  FROM inv.StockDocLines l
+                  JOIN inv.StockDocs d ON d.Id = l.DocId
+                  LEFT JOIN pur.PurchaseInvoiceLines p ON p.ReceiptLineId = l.Id
+                  OUTER APPLY (SELECT SUM(j.Amount) AS Amount FROM inv.CostAdjustments j JOIN inv.CostRuns r ON r.Id = j.RunId
+                               WHERE j.ReceiptLineId = l.Id AND r.StartDate < {periodStart}) a
+                  WHERE d.DocType = 2 AND d.DocDate <= {closedThrough}) x
+            WHERE x.Difference <> 0
+            ORDER BY x.DocDate, x.DocNo, x.RowNo
+            """).ToListAsync(ct);
 
     public async Task<Dictionary<long, decimal>> ReceiptInvoiceAmountsAsync(IReadOnlyCollection<long> receiptLineIds, CancellationToken ct)
     {
@@ -296,6 +319,16 @@ internal class CostBalanceConfiguration : IEntityTypeConfiguration<CostBalance>
         b.Property(x => x.Amount).HasPrecision(24, 4);
         b.Property(x => x.LaborAmount).HasPrecision(24, 4);
         b.Property(x => x.OverheadAmount).HasPrecision(24, 4);
+    }
+}
+
+internal class CostAdjustmentConfiguration : IEntityTypeConfiguration<CostAdjustment>
+{
+    public void Configure(EntityTypeBuilder<CostAdjustment> b)
+    {
+        b.ToTable("CostAdjustments", "inv");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Amount).HasPrecision(24, 4);
     }
 }
 

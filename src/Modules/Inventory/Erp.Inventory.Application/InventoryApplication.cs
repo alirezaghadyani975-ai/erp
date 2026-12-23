@@ -34,6 +34,15 @@ public interface IInventoryDbContext
 
     IQueryable<CostRun> CostRuns { get; }
     IQueryable<CostBalance> CostBalances { get; }
+    IQueryable<CostAdjustment> CostAdjustments { get; }
+
+    /// <summary>پایان آخرین ماهی که سند بهای تمام‌شده‌اش دائم شده؛ آن ماه و ماه‌های پیش از آن دیگر محاسبه نمی‌شوند.</summary>
+    Task<DateOnly?> CostClosedThroughAsync(CancellationToken ct);
+
+    /// <summary>
+    /// رسیدهای خرید ماه‌های بسته که مبلغ فاکتورشان با بهای ثبت‌شده (و تعدیل‌های ماه‌های پیش از این ماه) فرق دارد.
+    /// </summary>
+    Task<List<LateReceipt>> LateReceiptsAsync(DateOnly closedThrough, DateOnly periodStart, CancellationToken ct);
 
     /// <summary>مبلغ (پس از تخفیف) ردیف فاکتور خریدی که هر ردیف رسید را فاکتور کرده.</summary>
     Task<Dictionary<long, decimal>> ReceiptInvoiceAmountsAsync(IReadOnlyCollection<long> receiptLineIds, CancellationToken ct);
@@ -57,6 +66,18 @@ public interface IInventoryDbContext
     void Add<T>(T entity) where T : class;
     void Remove<T>(T entity) where T : class;
     Task<int> SaveChangesAsync(CancellationToken ct);
+}
+
+/// <summary>رسید خرید ماه بسته با اختلاف بهای فاکتور.</summary>
+public sealed class LateReceipt
+{
+    public long LineId { get; init; }
+    public int DocNo { get; init; }
+    public DateOnly DocDate { get; init; }
+    public int ItemId { get; init; }
+    public int WarehouseId { get; init; }
+    public decimal Quantity { get; init; }
+    public decimal Difference { get; init; }
 }
 
 public sealed class UnitRef
@@ -237,8 +258,10 @@ public sealed record ReturnSourceDto(long LineId, long DocId, int DocNo, string 
 
 /// <param name="UnitCost">بها پس از محاسبه ماهانه؛ null = محاسبه‌نشده.</param>
 /// <param name="BalanceAmount">مانده ریالی؛ null اگر ردیفی تا اینجا محاسبه‌نشده باشد.</param>
+/// <param name="IsAdjustment">تعدیل بهای رسید ماه بسته با فاکتور دیررس (فقط ریالی؛ سند = همان رسید).</param>
 public sealed record KardexRowDto(string Date, StockDocType Type, long DocId, int DocNo, string Warehouse, string? PartyName,
-    string? Description, decimal In, decimal Out, decimal Balance, decimal? UnitCost = null, decimal? Amount = null, decimal? BalanceAmount = null);
+    string? Description, decimal In, decimal Out, decimal Balance, decimal? UnitCost = null, decimal? Amount = null, decimal? BalanceAmount = null,
+    bool IsAdjustment = false);
 
 public sealed record KardexDto(int ItemId, string ItemCode, string ItemTitle, string UnitTitle, decimal Opening, List<KardexRowDto> Rows,
     decimal TotalIn, decimal TotalOut, decimal Closing, decimal? OpeningAmount = null, decimal? ClosingAmount = null);

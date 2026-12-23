@@ -522,6 +522,17 @@ public class StockReportService(IInventoryDbContext db, IAccessControl access)
             .Where(x => to == null || x.DocDate <= to)
             .ToListAsync(ct);
 
+        // تعدیل بهای رسیدهای ماه بسته با فاکتور دیررس؛ در محاسبه پیش از همه گردش‌های آن ماه می‌آید
+        var allowedIds = access.WarehouseIds();
+        var adjustments = (await db.CostAdjustments.AsNoTracking()
+                .Where(a => a.ItemId == itemId && a.WarehouseId != null && (warehouseId == null || a.WarehouseId == warehouseId))
+                .Join(db.CostRuns, a => a.RunId, r => r.Id, (a, r) => new { a.ReceiptLineId, WarehouseId = a.WarehouseId!.Value, a.Amount, r.StartDate })
+                .Where(a => to == null || a.StartDate <= to).ToListAsync(ct))
+            .Where(a => allowedIds is null || allowedIds.Contains(a.WarehouseId)).ToList();
+        var receiptLines = adjustments.Select(a => a.ReceiptLineId).Distinct().ToList();
+        var receipts = await db.StockDocs.AsNoTracking().SelectMany(d => d.Lines.Where(l => receiptLines.Contains(l.Id)),
+            (d, l) => new { l.Id, DocId = d.Id, d.DocNo }).ToDictionaryAsync(x => x.Id, ct);
+
         // ترتیب همان محاسبه بهای تمام‌شده: در هر روز رسیدهای مستقل، حواله‌ها، برگشت از فروش
         static int Phase(StockDocType t) => t switch
         {
@@ -531,7 +542,8 @@ public class StockReportService(IInventoryDbContext db, IAccessControl access)
         };
         var before = lines.Where(l => from is not null && l.DocDate < from).ToList();
         var opening = before.Sum(l => l.In - l.Out);
-        decimal? openingAmount = before.Any(l => l.Amount is null) ? null : before.Sum(l => l.In > 0 ? l.Amount!.Value : -l.Amount!.Value);
+        decimal? openingAmount = before.Any(l => l.Amount is null) ? null : before.Sum(l => l.In > 0 ? l.Amount!.Value : -l.Amount!.Value)
+            + adjustments.Where(a => from is not null && a.StartDate < from).Sum(a => a.Amount);
         var period = lines.Where(l => from is null || l.DocDate >= from)
             .OrderBy(l => l.DocDate).ThenBy(l => Phase(l.DocType)).ThenBy(l => l.Id).ThenBy(l => l.RowNo).ToList();
 
@@ -541,13 +553,28 @@ public class StockReportService(IInventoryDbContext db, IAccessControl access)
 
         var balance = opening;
         var balanceAmount = openingAmount;
-        var rows = period.Select(l =>
+        var pending = new Queue<KardexRowDto>(adjustments.Where(a => from is null || a.StartDate >= from).OrderBy(a => a.StartDate)
+            .Select(a => new KardexRowDto(PersianDate.ToPersian(a.StartDate), StockDocType.PurchaseReceipt, receipts[a.ReceiptLineId].DocId, receipts[a.ReceiptLineId].DocNo,
+                warehouses.GetValueOrDefault(a.WarehouseId, "?"), null, "اختلاف بهای فاکتور خریدی که بعد از بسته شدن ماه رسید آمده است", 0, 0, 0, null, a.Amount, null, true)));
+        var rows = new List<KardexRowDto>();
+        void AddAdjustments(string? until)
         {
+            while (pending.TryPeek(out var a) && (until is null || string.CompareOrdinal(a.Date, until) <= 0))
+            {
+                pending.Dequeue();
+                balanceAmount += a.Amount;
+                rows.Add(a with { Balance = balance, BalanceAmount = balanceAmount });
+            }
+        }
+        foreach (var l in period)
+        {
+            AddAdjustments(PersianDate.ToPersian(l.DocDate));
             balance += l.In - l.Out;
             balanceAmount = balanceAmount is { } b && l.Amount is { } a ? b + (l.In > 0 ? a : -a) : null;
-            return new KardexRowDto(PersianDate.ToPersian(l.DocDate), l.DocType, l.Id, l.DocNo, warehouses.GetValueOrDefault(l.WarehouseId, "?"),
-                l.PartyId is int p ? parties.GetValueOrDefault(p) : null, l.Description, l.In, l.Out, balance, l.UnitCost, l.Amount, balanceAmount);
-        }).ToList();
+            rows.Add(new KardexRowDto(PersianDate.ToPersian(l.DocDate), l.DocType, l.Id, l.DocNo, warehouses.GetValueOrDefault(l.WarehouseId, "?"),
+                l.PartyId is int p ? parties.GetValueOrDefault(p) : null, l.Description, l.In, l.Out, balance, l.UnitCost, l.Amount, balanceAmount));
+        }
+        AddAdjustments(null);
         return new KardexDto(item.Id, item.Code, item.Title, item.Unit ?? "", opening, rows, rows.Sum(r => r.In), rows.Sum(r => r.Out), balance,
             openingAmount, balanceAmount);
     }

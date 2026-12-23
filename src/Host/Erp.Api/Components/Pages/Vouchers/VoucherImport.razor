@@ -11,10 +11,10 @@
     <MudSpacer />
     <MudButton Variant="Variant.Text" StartIcon="@Icons.Custom.FileFormats.FileExcel" OnClick="TemplateAsync">دریافت فایل نمونه</MudButton>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     برای سند افتتاحیه (مانده‌های اول دوره) یا هر سند پرردیف دیگر. فایل نمونه را بگیرید، ردیف‌ها را پر کنید و بارگذاری کنید؛
     همه ردیف‌ها پیش از ثبت بررسی می‌شوند و سند به‌صورت پیش‌نویس ثبت می‌شود.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3 mb-3" Elevation="1">
     <MudGrid Spacing="2" Class="align-center">
@@ -77,7 +77,7 @@
             <MudSpacer />
             @if (_check.IsValid)
             {
-                <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="_busy">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="_busy">
                     ثبت سند پیش‌نویس
                 </MudButton>
             }

@@ -68,7 +68,8 @@ builder.Services.AddOpenApi();
 
 // رابط کاربری Blazor (Interactive Server)
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
-builder.Services.AddMudServices();
+// پیام‌ها پایین صفحه: روی تب‌ها، منو و نوار ابزار نمی‌افتند
+builder.Services.AddMudServices(o => o.SnackbarConfiguration.PositionClass = MudBlazor.Defaults.Classes.Position.BottomCenter);
 builder.Services.AddScoped<Backend>();
 builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<UiLookups>();

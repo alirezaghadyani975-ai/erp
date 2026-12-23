@@ -21,11 +21,11 @@
     <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
 </MudStack>
 
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     بستن در دو قدم است: «صدور اسناد بستن» سند بستن حساب‌های موقت (درآمد، بهای تمام‌شده و هزینه به سود و زیان جاری) و سند اختتامیه
     را در همین سال و سند افتتاحیه را در سال بعد (با انتقال سود و زیان جاری به انباشته) به‌صورت موقت می‌سازد و سال را قفل می‌کند.
     اسناد را بررسی کنید؛ اگر اصلاحی لازم بود «برگشت» بزنید. با «قطعی کردن» اسناد بستن دائم و سال برای همیشه بسته می‌شود.
-</MudText>
+</PageHelp>
 
 @if (_busy)
 {
@@ -59,7 +59,7 @@
                     case ClosingStage.Pending:
                         <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Outlined.Undo"
                                    Disabled="_busy" OnClick="UndoAsync">برگشت</MudButton>
-                        <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Lock"
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Lock"
                                    Disabled="_busy" OnClick="FinalizeAsync">قطعی کردن بستن سال</MudButton>
                         break;
                 }
@@ -95,7 +95,7 @@
                 <MudTh>ش. قطعی</MudTh>
                 <MudTh>ردیف</MudTh>
                 <MudTh>وضعیت</MudTh>
-                <MudTh Style="text-align:left">مبلغ</MudTh>
+                <MudTh Class="num">مبلغ</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd><b>@Format.Type(context.Type)</b></MudTd>

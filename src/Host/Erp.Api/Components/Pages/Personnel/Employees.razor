@@ -13,10 +13,10 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NewAsync">پرونده جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     پرونده فقط برای شخص حقیقی با نقش «کارمند» است (نقش را در اطلاعات اشخاص اضافه کنید؛ تفصیلی کارکنان همان‌جا ساخته می‌شود).
     مرکز هزینه پرونده، پیش‌فرض کارکرد ماهانه است و در هر ماه قابل تغییر و تقسیم است. وضعیت تأهل از اطلاعات شخص خوانده می‌شود.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
@@ -166,7 +166,7 @@
                     <MudTextField @bind-Value="_leaveReason" Label="علت ترک کار" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="3" Class="d-flex align-center gap-2">
-                    <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="LeaveAsync" Disabled="string.IsNullOrWhiteSpace(_leaveDateInput)">ثبت ترک کار</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LeaveAsync" Disabled="string.IsNullOrWhiteSpace(_leaveDateInput)">ثبت ترک کار</MudButton>
                     <MudButton OnClick="() => _leaveOpen = false">بستن</MudButton>
                 </MudItem>
             }

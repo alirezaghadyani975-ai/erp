@@ -13,10 +13,10 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/production/boms/new"))">فرمول جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     هر فرمول مواد، جایگزین‌ها، ضایعات و زمان استاندارد مراکز را برای «مقدار پایه» محصول نگه می‌دارد. هر محصول یک فرمول پیش‌فرض دارد؛
     فرمولی که در گزارش تولید آمده حذف نمی‌شود و فقط غیرفعال می‌شود.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="BomListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
@@ -25,10 +25,10 @@
             <MudTh>کد</MudTh>
             <MudTh>عنوان</MudTh>
             <MudTh>محصول</MudTh>
-            <MudTh Style="text-align:left">مقدار پایه</MudTh>
-            <MudTh Style="text-align:left">ردیف مواد</MudTh>
+            <MudTh Class="num">مقدار پایه</MudTh>
+            <MudTh Class="num">ردیف مواد</MudTh>
             <MudTh>اعتبار</MudTh>
-            <MudTh Style="text-align:left">گزارش تولید</MudTh>
+            <MudTh Class="num">گزارش تولید</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.Code</span></MudTd>

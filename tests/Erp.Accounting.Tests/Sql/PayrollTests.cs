@@ -479,4 +479,44 @@ public class PayrollTests(SqlFixture db)
             new SaveDecreeRequest(s.Employee, "1405/01/15", DecreeType.Other, null, [new DecreeItemInput(wage, 7_000_000)]), default)));
         Assert.Contains("حکم دیگری", sameDay.Message);
     }
+
+    [Fact]
+    public async Task Leave_carried_to_the_next_year_is_capped()
+    {
+        if (!db.Enabled) return;
+        var s = await SeedAsync();
+        await db.Run<YearParamService, int>(x => x.CopyAsync(1405, 1406, default));
+        var roles = await db.Run<PersonService, List<PersonRoleTypeDto>>(x => x.GetRoleTypesAsync(false, default));
+        var person = await db.Run<PersonService, int>(x => x.CreateAsync(new SavePersonRequest
+        {
+            Kind = PersonKind.Natural, FirstName = "کارمند", LastName = "مرخصی", NationalId = PersonTests.NewNationalCode(),
+            RoleIds = [roles.Single(r => r.Code == RoleCodes.Employee).Id]
+        }, default));
+        var workshop = await db.Run<WorkshopService, int>(x => x.CreateAsync(new SaveWorkshopRequest("9900665577", "کارگاه مرخصی"), default));
+        var employee = await db.Run<EmployeeService, int>(x => x.CreateAsync(new SaveEmployeeRequest(person, null, workshop, null,
+            ContractType.Temporary, "1405/01/01", "1234567894", InsuranceStatus.Insured, 0, s.Center), default));
+        var draft = await db.Run<DecreeService, DecreeDto>(x => x.DraftAsync(employee, default));
+        var wage = draft.Items.Single(i => i.Code == DecreeService.DailyWageCode).PayItemId;
+        await db.Run<DecreeService, int>(x => x.CreateAsync(
+            new SaveDecreeRequest(employee, "1405/01/01", DecreeType.Hire, null, [new DecreeItemInput(wage, 6_000_000)]), default));
+        for (byte month = 1; month <= 12; month++)
+            await db.Run<PayRunService, int>(x => x.CreateAsync(new CreatePayRunRequest(1405, month, workshop), default));
+
+        // یک سال کامل = ۲۶ روز؛ ۹ روز به ۱۴۰۶ می‌رود + استحقاق فروردین
+        await db.Run<EmployeeService>(x => x.LeaveAsync(employee, "1406/01/31", "پایان قرارداد", default));
+        var st = await db.Run<PayRunService, SettlementDto>(x => x.SettleAsync(employee, default));
+        Assert.InRange(st.LeaveBalance, 11.1m, 11.3m);
+
+        var kardex = await db.Run<Erp.Payroll.Application.Reports.PayrollReportService, Erp.SharedKernel.Reports.ReportTable>(x =>
+            x.LeaveKardexAsync(new Erp.Payroll.Application.Reports.PayrollReportFilter(1406, null, workshop, employee), default));
+        Assert.Equal(9m, kardex.Rows[0]["balance"]);
+        Assert.Equal(st.LeaveBalance, kardex.Rows.Sum(r => r["bought"] is decimal d ? d : 0));
+    }
+
+    [Theory]
+    [InlineData(26, 9, 9)]
+    [InlineData(5, 9, 5)]
+    [InlineData(-3, 9, -3)]
+    [InlineData(26, null, 26)]
+    public void Leave_carry_rule(int balance, int? cap, int expected) => Assert.Equal(expected, LeaveRules.Carry(balance, cap));
 }

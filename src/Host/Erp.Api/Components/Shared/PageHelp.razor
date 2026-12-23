@@ -1,0 +1,19 @@
+@* راهنمای بالای صفحه: یک سطر کوتاه؛ اگر متن بلندتر باشد «بیشتر» کنارش می‌آید (بریده شدن را erpClip در App.razor می‌فهمد). *@
+@inject IJSRuntime JS
+
+<div class="page-help @(_open ? "open" : null) no-print" @ref="_box">
+    <div class="page-help-text">@ChildContent</div>
+    <button type="button" aria-expanded="@(_open ? "true" : "false")" @onclick="() => _open = !_open">@(_open ? "کمتر" : "بیشتر")</button>
+</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private ElementReference _box;
+    private bool _open;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("erpClip", _box);
+    }
+}

@@ -15,9 +15,9 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/production/reports/new"))">گزارش تولید جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     هر گزارش تولید رسید تولید (محصول و ضایعات) و حواله مصرف مواد را خودش در انبار می‌سازد؛ این سندها از فرم‌های انبار تغییر نمی‌کنند.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="ProductionReportListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
@@ -27,9 +27,9 @@
             <MudTh>تاریخ</MudTh>
             <MudTh>محصول</MudTh>
             <MudTh>فرمول</MudTh>
-            <MudTh Style="text-align:left">مقدار</MudTh>
-            <MudTh Style="text-align:left">اپراتور</MudTh>
-            <MudTh Style="text-align:left">ساعت اپراتور</MudTh>
+            <MudTh Class="num">مقدار</MudTh>
+            <MudTh Class="num">اپراتور</MudTh>
+            <MudTh Class="num">ساعت اپراتور</MudTh>
             <MudTh>شرح</MudTh>
         </HeaderContent>
         <RowTemplate>

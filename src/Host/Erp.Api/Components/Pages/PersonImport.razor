@@ -17,10 +17,10 @@
         </CustomContent>
     </MudFileUpload>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     مشتریان، تأمین‌کنندگان و سایر طرف‌حساب‌ها را یک‌جا وارد کنید تا تفصیلی‌شان ساخته شود و بعد مانده اول دوره‌شان را در سند افتتاحیه بیاورید.
     همه سطرها پیش از ثبت بررسی می‌شوند؛ اگر حتی یک سطر خطا داشته باشد چیزی ثبت نمی‌شود.
-</MudText>
+</PageHelp>
 
 @if (_busy)
 {
@@ -39,7 +39,7 @@
             <MudSpacer />
             @if (ErrorCount == 0)
             {
-                <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="_busy || _saved">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="_busy || _saved">
                     ثبت @_rows.Count شخص
                 </MudButton>
             }

@@ -1,16 +1,22 @@
 <!DOCTYPE html>
-<html lang="fa" dir="rtl">
+<html lang="fa" dir="rtl" data-theme="@(Dark ? "dark" : "light")">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
     <title>Erp</title>
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
-    <link href="css/app.css" rel="stylesheet" />
+    <link href="@Assets["css/app.css"]" rel="stylesheet" />
+    <link href="@Assets["css/design.css"]" rel="stylesheet" />
     <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 <body>
-    <Routes @rendermode="PageRenderMode" />
+    <Routes Dark="Dark" @rendermode="PageRenderMode" />
+    @* پیام قطع ارتباط با سرور؛ Blazor کلاس components-reconnect-* را روی همین عنصر می‌گذارد *@
+    <div id="components-reconnect-modal" class="reconnect" role="alert">
+        <span class="reconnect-wait">ارتباط با سرور قطع شده است؛ در حال وصل شدن دوباره …</span>
+        <span class="reconnect-lost">ارتباط با سرور برنگشت. فرم‌های ذخیره‌نشده از دست رفته‌اند. <button type="button" onclick="location.reload()">بارگذاری دوباره</button></span>
+    </div>
     <script src="_framework/blazor.web.js"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script>
@@ -87,6 +93,53 @@
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
         };
+        window.erpTheme = dark => {
+            document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+            document.cookie = 'erp-theme=' + (dark ? 'dark' : 'light') + ';path=/;max-age=31536000;samesite=lax';
+        };
+        // راهنمای یک‌سطری صفحه: دکمه «بیشتر» فقط وقتی متن جا نشده است
+        window.erpClip = box => {
+            const text = box?.querySelector('.page-help-text');
+            if (!text) return;
+            const check = () => { if (!box.classList.contains('open')) box.toggleAttribute('data-clipped', text.scrollWidth > text.clientWidth + 1); };
+            new ResizeObserver(check).observe(text);
+            check();
+        };
+        // دسترسی با صفحه‌کلید به ردیف‌های کلیک‌شدنی جدول‌ها و فهرست‌ها: Tab برای رسیدن، Enter برای باز کردن، ↑ و ↓ برای جابه‌جایی
+        (() => {
+            const rows = 'tr[style*="cursor"], tr.report-parent, .side-item, .tree-node, [data-click]';
+            const mark = () => {
+                document.querySelectorAll(rows).forEach(r => { if (!r.hasAttribute('tabindex')) r.tabIndex = 0; });
+                // در صفحه باریک هر ردیف جدول کارت می‌شود؛ نام ستون کنار مقدار بیاید
+                if (innerWidth < 600) document.querySelectorAll('.mud-table-body td:not([data-label]), .mud-table-body td[data-label=""]').forEach(td => {
+                    const head = td.closest('table').tHead?.rows;
+                    const title = head?.[head.length - 1]?.cells[td.cellIndex]?.innerText.trim();
+                    if (title) td.setAttribute('data-label', title);
+                });
+                document.querySelectorAll('.mud-input-adornment button:not([aria-label])').forEach(b => b.setAttribute('aria-label', 'باز کردن فهرست'));
+                document.querySelectorAll('input[placeholder]:not([aria-label])').forEach(i => { if (!i.labels?.length && i.placeholder.trim()) i.setAttribute('aria-label', i.placeholder); });
+                // خانه‌های ورود داخل جدول برچسب ندارند؛ نام ستون برای صفحه‌خوان گذاشته می‌شود
+                document.querySelectorAll('td input:not([type=hidden]):not([aria-label]), td textarea:not([aria-label])').forEach(i => {
+                    if (i.labels?.length) return;
+                    const cell = i.closest('td'), head = cell.closest('table').tHead?.rows;
+                    const title = head?.[head.length - 1]?.cells[cell.cellIndex]?.innerText.trim();
+                    if (title) i.setAttribute('aria-label', title);
+                });
+            };
+            let pending = false;
+            new MutationObserver(() => { if (!pending) { pending = true; setTimeout(() => { pending = false; mark(); }, 150); } })
+                .observe(document.documentElement, { childList: true, subtree: true });
+            document.addEventListener('keydown', e => {
+                const row = e.target;
+                if (!(row instanceof HTMLElement) || !row.matches(rows) || e.ctrlKey || e.altKey) return;
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); row.click(); }
+                else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    const all = [...row.parentElement.closest('table, .side-list-items, .page-tree, body').querySelectorAll(rows)].filter(r => r.offsetParent);
+                    const next = all[all.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)];
+                    if (next) { e.preventDefault(); next.focus(); }
+                }
+            });
+        })();
         // چاپ بعد از کامل شدن رندر (برای صفحه چاپ سند)
         window.erpPrint = () => setTimeout(() => window.print(), 300);
         // Ctrl+K (روی صفحه‌کلید فارسی هم): رفتن به جستجوی سراسری
@@ -102,6 +155,9 @@
 
 @code {
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    /// <summary>حالت تیره در کوکی می‌ماند تا صفحه از همان اول با رنگ درست بیاید.</summary>
+    private bool Dark => HttpContext.Request.Cookies["erp-theme"] == "dark";
 
     // صفحه‌های ورود/تغییر رمز/انتخاب شرکت بدون اتصال تعاملی (static SSR) رندر می‌شوند تا کوکی صادر شود
     private IComponentRenderMode? PageRenderMode =>

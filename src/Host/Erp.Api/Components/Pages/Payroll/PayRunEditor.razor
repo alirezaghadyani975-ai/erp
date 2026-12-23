@@ -24,8 +24,8 @@ else
         @if (editable)
         {
             <IfAllowed Permission="@PayrollPermissions.RunEdit">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Calculate" OnClick="CalculateAsync"
-                           Disabled="_busy">@(_dirty.Count > 0 ? "ذخیره و محاسبه" : "محاسبه")</MudButton>
+                <MudButton Variant="@(_run.Status == PayRunStatus.Calculated && _dirty.Count == 0 ? Variant.Outlined : Variant.Filled)" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Calculate" OnClick="CalculateAsync"
+                           Disabled="_busy">@(_dirty.Count > 0 ? "ذخیره و محاسبه" : _run.Status == PayRunStatus.Calculated ? "محاسبه دوباره" : "محاسبه")</MudButton>
                 <MudFileUpload T="IBrowserFile" FilesChanged="ImportTaxAsync" MaximumFileCount="1" Accept=".xlsx" Disabled="_busy">
                     <CustomContent Context="upload">
                         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.UploadFile" OnClick="upload.OpenFilePickerAsync"
@@ -49,17 +49,14 @@ else
         @if (_run.Status == PayRunStatus.Calculated)
         {
             <IfAllowed Permission="@PayrollPermissions.RunFinal">
-                <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Outlined.Lock" OnClick="FinalizeAsync" Disabled="_busy">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Lock" OnClick="FinalizeAsync" Disabled="_busy">
                     قطعی و صدور سند
                 </MudButton>
             </IfAllowed>
         }
         @if (_voucher is { } v)
         {
-            <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.ReceiptLong"
-                     OnClick="@(() => Nav.NavigateTo($"/vouchers/{v.VoucherId}"))">
-                سند @(v.VoucherNo?.ToString() ?? $"موقت {v.TempNo}")
-            </MudChip>
+            <VoucherChip Id="v.VoucherId" TempNo="v.TempNo" Status="(byte)(v.IsPermanent ? VoucherStatus.Permanent : VoucherStatus.Temporary)" />
             @if (_run.Status == PayRunStatus.Final && !v.IsPermanent)
             {
                 <IfAllowed Permission="@PayrollPermissions.RunFinal">
@@ -207,15 +204,15 @@ else
                 <HeaderContent>
                     <MudTh>پرسنلی</MudTh>
                     <MudTh>نام</MudTh>
-                    <MudTh Style="text-align:left">کارکرد</MudTh>
-                    <MudTh Style="text-align:left">جمع مزایا</MudTh>
-                    <MudTh Style="text-align:left">مشمول بیمه</MudTh>
-                    <MudTh Style="text-align:left">بیمه سهم کارگر</MudTh>
-                    <MudTh Style="text-align:left">مالیات</MudTh>
-                    <MudTh Style="text-align:left">سایر کسور</MudTh>
-                    <MudTh Style="text-align:left">خالص پرداختی</MudTh>
-                    <MudTh Style="text-align:left">سهم کارفرما</MudTh>
-                    <MudTh Style="text-align:left">ذخیره‌ها</MudTh>
+                    <MudTh Class="num">کارکرد</MudTh>
+                    <MudTh Class="num">جمع مزایا</MudTh>
+                    <MudTh Class="num">مشمول بیمه</MudTh>
+                    <MudTh Class="num">بیمه سهم کارگر</MudTh>
+                    <MudTh Class="num">مالیات</MudTh>
+                    <MudTh Class="num">سایر کسور</MudTh>
+                    <MudTh Class="num">خالص پرداختی</MudTh>
+                    <MudTh Class="num">سهم کارفرما</MudTh>
+                    <MudTh Class="num">ذخیره‌ها</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd><span class="code">@context.PersonnelNo</span></MudTd>
@@ -264,8 +261,8 @@ else
                     <MudTh>شماره</MudTh>
                     <MudTh>تاریخ</MudTh>
                     <MudTh>حساب بانکی</MudTh>
-                    <MudTh Style="text-align:left">نفر</MudTh>
-                    <MudTh Style="text-align:left">مبلغ</MudTh>
+                    <MudTh Class="num">نفر</MudTh>
+                    <MudTh Class="num">مبلغ</MudTh>
                     <MudTh>سند</MudTh>
                     <MudTh></MudTh>
                 </HeaderContent>
@@ -313,7 +310,7 @@ else
             </MudItem>
             <MudItem xs="12">
                 <table class="voucher-grid">
-                    <thead><tr><th></th><th>کارمند</th><th>شبا</th><th style="text-align:left">خالص</th><th style="text-align:left">پرداخت‌شده</th><th style="text-align:left">این پرداخت</th></tr></thead>
+                    <thead><tr><th></th><th>کارمند</th><th>شبا</th><th class="num">خالص</th><th class="num">پرداخت‌شده</th><th class="num">این پرداخت</th></tr></thead>
                     <tbody>
                         @foreach (var c in _candidates)
                         {

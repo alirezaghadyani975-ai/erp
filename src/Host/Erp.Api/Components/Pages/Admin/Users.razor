@@ -11,9 +11,9 @@
     <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="@(() => Tabs.Go("/admin/users/new"))">کاربر جدید</MudButton>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     کاربران بین همه شرکت‌ها مشترک‌اند؛ در فرم هر کاربر مشخص می‌کنید به کدام شرکت با چه نقش‌هایی دسترسی دارد.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTextField T="string" @bind-Value="_term" Immediate="true" Placeholder="جستجو" Clearable="true" Class="mb-2"

@@ -15,12 +15,23 @@ public static class GroupRules
         ("BONUS_CAP_DAYS", "عیدی", "سقف عیدی (روز حداقل مزد)"),
         ("SEVERANCE_DAYS", "سنوات", "روز مزد سنوات به ازای هر سال"),
         ("LEAVE_DAYS", "مرخصی", "روز مرخصی استحقاقی سال"),
+        (LeaveRules.CarryParam, "مرخصی", "سقف انتقال مانده به سال بعد (روز)"),
         ("DAY_HOURS", "کارکرد", "ساعت کار روزانه"),
         ("OT_RATE", "کارکرد", "ضریب اضافه‌کار"),
         ("NIGHT_RATE", "کارکرد", "ضریب شب‌کاری"),
         ("HOLIDAY_RATE", "کارکرد", "ضریب تعطیل‌کاری (اضافه بر مزد)"),
         ("INS_CAP_FACTOR", "بیمه", "سقف دستمزد بیمه (برابر حداقل مزد)"),
     ];
+}
+
+/// <summary>قاعده مانده مرخصی استحقاقی.</summary>
+public static class LeaveRules
+{
+    /// <summary>پارامتر سال: حداکثر روزی که از پایان آن سال به سال بعد می‌رود (ماده ۶۶ قانون کار: ۹ روز). نبودنش = بدون سقف.</summary>
+    public const string CarryParam = "LEAVE_CARRY_DAYS";
+
+    /// <summary>مانده پایان سال که به سال بعد می‌رود؛ مانده منفی (مرخصی بیش از استحقاق) کامل منتقل می‌شود.</summary>
+    public static decimal Carry(decimal balance, decimal? cap) => cap is decimal c && balance > c ? c : balance;
 }
 
 /// <summary>گروه استخدامی (pay.EmploymentGroups): قواعد مشترک چند الگوی محاسبه.</summary>

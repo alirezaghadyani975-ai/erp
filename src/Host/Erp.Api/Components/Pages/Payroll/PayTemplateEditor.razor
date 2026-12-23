@@ -7,25 +7,29 @@
 
 <TabTitle Text="@(Id is null ? "الگوی محاسبه جدید" : $"الگو {_code}")" />
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Spacing="2" Wrap="Wrap.Wrap">
-    <MudText Typo="Typo.h5">@(Id is null ? "الگوی محاسبه جدید" : $"الگوی محاسبه {_title}")</MudText>
-    @if (_employeeCount > 0) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@_employeeCount کارمند</MudChip> }
-    <MudSpacer />
-    <IfAllowed Permission="@(Id is null ? PayrollPermissions.TemplateCreate : PayrollPermissions.TemplateEdit)">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Save" OnClick="SaveAsync" Disabled="_busy">ذخیره</MudButton>
-    </IfAllowed>
-    @if (Id is not null)
-    {
-        <IfAllowed Permission="@PayrollPermissions.TemplateCreate">
-            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ContentCopy" OnClick="() => _copyOpen = true" Disabled="_busy">کپی</MudButton>
-        </IfAllowed>
-        <IfAllowed Permission="@PayrollPermissions.TemplateDelete">
-            <MudButton Color="Color.Error" OnClick="DeleteAsync" Disabled="_busy">حذف</MudButton>
-        </IfAllowed>
-    }
-    <MudButton OnClick="@(() => Tabs.Go("/payroll/templates"))">فهرست</MudButton>
-</MudStack>
+@if (_missing is not null)
+{
+    <MudAlert Severity="Severity.Warning">@_missing <MudLink Href="/payroll/templates">برگشت به فهرست</MudLink></MudAlert>
+    return;
+}
 
+<FormToolbar Title="@(Id is null ? "الگوی محاسبه جدید" : $"الگوی محاسبه {_title}")" Permission="pay.template" IsNew="Id is null" Editing="_editing" Busy="_busy"
+             OnNew="@(() => Tabs.Go("/payroll/templates/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+    <Chips>
+        @if (_employeeCount > 0) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@_employeeCount کارمند</MudChip> }
+    </Chips>
+    <Extra>
+        @if (Id is not null && !_editing)
+        {
+            <IfAllowed Permission="@PayrollPermissions.TemplateCreate">
+                <MudButton StartIcon="@Icons.Material.Outlined.ContentCopy" OnClick="() => _copyOpen = true" Disabled="_busy">کپی</MudButton>
+            </IfAllowed>
+        }
+    </Extra>
+</FormToolbar>
+
+<fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
+<MudForm Spacing="0" ReadOnly="!_editing">
 <MudPaper Class="pa-3 mb-3" Elevation="1">
     <MudGrid Spacing="2">
         <MudItem xs="6" sm="2"><MudTextField @bind-Value="_code" Label="کد" Required="true" RequiredError="کد الزامی است." MaxLength="20" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
@@ -81,6 +85,8 @@
         </table>
     }
 </MudPaper>
+</MudForm>
+</fieldset>
 
 <MudDialog @bind-Visible="_formulaOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true }">
     <TitleContent><MudText Typo="Typo.h6">فرمول «@_formulaRow?.Item.Title» در این الگو</MudText></TitleContent>
@@ -153,7 +159,23 @@
         _formulaOpen = false;
     }
 
-    protected override async Task OnInitializedAsync()
+    private bool _editing;
+    private string? _missing;
+
+    protected override Task OnInitializedAsync()
+    {
+        _editing = Id is null;
+        return LoadAsync();
+    }
+
+    private async Task CancelAsync()
+    {
+        if (Id is null) { Tabs.Go("/payroll/templates"); return; }
+        await LoadAsync();
+        _editing = false;
+    }
+
+    private async Task LoadAsync()
     {
         _groups = (await Backend.Run<PayTemplateService, List<EmploymentGroupDto>>(s => s.GroupsAsync(default))).Value ?? [];
         _catalog = (await Backend.Run<PayFormulaService, List<FormulaVariableDto>>(s => s.CatalogAsync(default))).Value ?? [];
@@ -162,7 +184,7 @@
         if (Id is int id)
         {
             var r = await Backend.Run<PayTemplateService, CalcTemplateDto>(s => s.TemplateAsync(id, default));
-            if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+            if (!r.Success) { _missing = r.Error; return; }
             var t = r.Value!;
             (_code, _title, _groupId, _active, _notes, _employeeCount) = (t.Code, t.Title, t.GroupId, t.IsActive, t.Notes, t.EmployeeCount);
             foreach (var row in _rows)
@@ -189,6 +211,7 @@
             {
                 var r = await Backend.Run<PayTemplateService>(s => s.UpdateTemplateAsync(id, request, default));
                 if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+                _editing = false;
                 Snackbar.Add("الگو ذخیره شد.", Severity.Success);
             }
             else

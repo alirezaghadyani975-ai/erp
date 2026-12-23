@@ -7,25 +7,26 @@
 
 <TabTitle Text="@(Id is null ? "گزارش تولید جدید" : $"گزارش تولید {Format.No(_docNo)}")" />
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Spacing="2" Wrap="Wrap.Wrap">
-    <MudText Typo="Typo.h5">@(Id is null ? "گزارش تولید جدید" : $"گزارش تولید {Format.No(_docNo)}")</MudText>
-    <MudSpacer />
-    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Timer" OnClick="OpenTimes">زمان (@_ops.Count)</MudButton>
-    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Engineering" OnClick="OpenOperators">
-        اپراتورها (@_operators.Count، @DurationField.Format(_operators.Sum(o => o.Hours) * 3600))
-    </MudButton>
-    <IfAllowed Permission="@(Id is null ? ProductionPermissions.ReportCreate : ProductionPermissions.ReportEdit)">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Save" OnClick="SaveAsync" Disabled="_busy">ذخیره</MudButton>
-    </IfAllowed>
-    @if (Id is not null)
-    {
-        <IfAllowed Permission="@ProductionPermissions.ReportDelete">
-            <MudButton Color="Color.Error" OnClick="DeleteAsync" Disabled="_busy">حذف</MudButton>
-        </IfAllowed>
-    }
-    <MudButton OnClick="@(() => Tabs.Go("/production/reports"))">فهرست</MudButton>
-</MudStack>
+@if (_missing is not null)
+{
+    <MudAlert Severity="Severity.Warning">@_missing <MudLink Href="/production/reports">برگشت به فهرست</MudLink></MudAlert>
+    return;
+}
 
+<FormToolbar Title="@(Id is null ? "گزارش تولید جدید" : $"گزارش تولید {Format.No(_docNo)}")" Permission="prd.report" IsNew="Id is null" Editing="_editing" Busy="_busy"
+             OnNew="@(() => Tabs.Go("/production/reports/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+    <Chips>
+    </Chips>
+    <Extra>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Timer" OnClick="OpenTimes">زمان (@_ops.Count)</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Engineering" OnClick="OpenOperators">
+            اپراتورها (@_operators.Count، @DurationField.Format(_operators.Sum(o => o.Hours) * 3600))
+        </MudButton>
+    </Extra>
+</FormToolbar>
+
+<fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
+<MudForm Spacing="0" ReadOnly="!_editing">
 <MudPaper Class="pa-3 mb-3" Elevation="1">
     <MudGrid Spacing="2">
         <MudItem xs="6" sm="3"><PersianDateField Value="@_date" ValueChanged="OnDate" Label="تاریخ" Required="true" /></MudItem>
@@ -48,7 +49,7 @@
         </MudItem>
         <MudItem xs="12" sm="6"><MudTextField @bind-Value="_description" Label="شرح" MaxLength="500" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
         <MudItem xs="12" sm="3" Class="d-flex align-center">
-            <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Outlined.AutoFixHigh" OnClick="FillAsync"
+            <MudButton Class="edit-only" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.AutoFixHigh" OnClick="FillAsync"
                        Disabled="_bomId is null || _quantity <= 0">پر کردن از فرمول</MudButton>
         </MudItem>
     </MudGrid>
@@ -70,7 +71,7 @@
     <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1">
         <MudText Typo="Typo.h6">مواد مصرفی</MudText>
         <MudSpacer />
-        <MudButton StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => _materials.Add(new MaterialRow { WarehouseId = _warehouses.FirstOrDefault()?.Id }))">ماده خارج از فرمول</MudButton>
+        <MudButton Class="edit-only" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => _materials.Add(new MaterialRow { WarehouseId = _warehouses.FirstOrDefault()?.Id }))">ماده خارج از فرمول</MudButton>
     </MudStack>
     <table class="voucher-grid">
         <thead><tr><th>#</th><th>ماده</th><th>جایگزین</th><th>انبار برداشت</th><th>مقدار مصرف</th><th>واحد</th><th></th></tr></thead>
@@ -123,7 +124,7 @@
     <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1">
         <MudText Typo="Typo.h6">ضایعات</MudText>
         <MudSpacer />
-        <MudButton StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => _scraps.Add(new ScrapRow()))">ردیف ضایعات</MudButton>
+        <MudButton Class="edit-only" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => _scraps.Add(new ScrapRow()))">ردیف ضایعات</MudButton>
     </MudStack>
     <table class="voucher-grid">
         <thead><tr><th>#</th><th>کالای ضایعات</th><th>نوع</th><th>مقدار</th><th>واحد</th><th></th></tr></thead>
@@ -149,6 +150,8 @@
         </tbody>
     </table>
 </MudPaper>
+</MudForm>
+</fieldset>
 
 <MudDialog @bind-Visible="_timeOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true }">
     <TitleContent><MudText Typo="Typo.h6">زمان کار مراکز</MudText></TitleContent>
@@ -181,7 +184,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="() => _timeOpen = false">انصراف</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyTimes">تأیید</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyTimes" Disabled="!_editing">تأیید</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -215,7 +218,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="() => _opOpen = false">انصراف</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyOperators">تأیید</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyOperators" Disabled="!_editing">تأیید</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -275,7 +278,23 @@
     private List<OpRow> _opEdit = [];
     private List<OperatorRow> _operatorEdit = [];
 
-    protected override async Task OnInitializedAsync()
+    private bool _editing;
+    private string? _missing;
+
+    protected override Task OnInitializedAsync()
+    {
+        _editing = Id is null;
+        return LoadAsync();
+    }
+
+    private async Task CancelAsync()
+    {
+        if (Id is null) { Tabs.Go("/production/reports"); return; }
+        await LoadAsync();
+        _editing = false;
+    }
+
+    private async Task LoadAsync()
     {
         _items = (await Backend.Run<BomService, List<ProductionItemDto>>(s => s.ItemsAsync(default))).Value ?? [];
         _warehouses = (await Backend.Run<BomService, List<LookupDto>>(s => s.WarehousesAsync(default))).Value ?? [];
@@ -284,7 +303,7 @@
         if (Id is long id)
         {
             var r = await Backend.Run<ProductionReportService, ProductionReportDto>(s => s.GetAsync(id, default));
-            if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+            if (!r.Success) { _missing = r.Error; return; }
             var p = r.Value!;
             (_docNo, _date, _productId, _bomId, _quantity, _outWh, _description) = (p.DocNo, p.Date, p.ProductId, p.BomId, p.Quantity, p.OutputWarehouseId, p.Description);
             _materials = p.Materials.Select(m => new MaterialRow
@@ -414,6 +433,7 @@
                 if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
                 var g = await Backend.Run<ProductionReportService, ProductionReportDto>(s => s.GetAsync(id, default));
                 if (g.Success) _stockDocs = g.Value!.StockDocs;
+                _editing = false;
                 Snackbar.Add("گزارش تولید و سندهای انبار ذخیره شد.", Severity.Success);
             }
             else

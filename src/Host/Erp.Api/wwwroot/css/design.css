@@ -1,0 +1,305 @@
+/* سیستم طراحی برنامه: پوسته، فیلدها، دکمه‌ها، جدول‌ها و حالت تیره.
+   رنگ‌ها فقط از AppTheme.cs (متغیرهای --mud-palette-*) می‌آیند؛ اینجا و در صفحه‌ها رنگ ثابت ننویسید.
+   صفحه‌های ورود MudBlazor ندارند، پس همان رنگ‌ها برایشان پایین همین بخش تعریف شده است. */
+:root {
+    --line: var(--mud-palette-lines-default);
+    --muted: var(--mud-palette-text-secondary);
+    --ink: var(--mud-palette-text-primary);
+    --paper: var(--mud-palette-surface);
+    --canvas: var(--mud-palette-background);
+    --frame: var(--mud-palette-drawer-background);
+    --accent: var(--mud-palette-primary);
+    --soft: color-mix(in srgb, var(--mud-palette-primary) 9%, transparent);
+    --soft-strong: color-mix(in srgb, var(--mud-palette-primary) 15%, transparent);
+    --bar: 48px;      /* نوار بالا */
+    --tabs: 38px;     /* نوار تب‌ها */
+}
+html { color-scheme: light; }
+html[data-theme=dark] { color-scheme: dark; }
+html[data-theme=dark] body { background: #141B21; }
+body { font-size: .9rem; }
+button, input, select, textarea, .mud-chip { font-feature-settings: inherit; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mud-input-slot:focus-visible { outline: none; }
+tr:focus-visible { outline-offset: -2px; }
+.mud-main-content:focus { outline: none; }
+.skip-link { position: fixed; top: -60px; inset-inline-start: 12px; z-index: 2000; padding: 8px 14px; background: var(--accent);
+    color: var(--mud-palette-primary-text); border-radius: 0 0 6px 6px; }
+.skip-link:focus { top: 0; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* ---------- عددها: رقم‌های یکان زیر هم ---------- */
+.num, .code { font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.num { direction: ltr; text-align: right; }
+.num input { font-variant-numeric: tabular-nums; direction: ltr; text-align: right; }
+.code { direction: ltr; unicode-bidi: isolate; }
+.code input { direction: ltr; text-align: right; unicode-bidi: plaintext; letter-spacing: -.02em; }
+th.num { direction: rtl; letter-spacing: normal; }
+
+/* ---------- پوسته ---------- */
+.app-bar.mud-appbar { border-bottom: 0; }
+.app-bar .mud-toolbar { gap: 10px; padding-inline: 12px; }
+.app-brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.05rem; color: inherit; width: 176px; }
+.app-mark, .auth-logo { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: var(--accent);
+    color: var(--mud-palette-primary-text); font-size: .95rem; font-weight: 800; }
+.app-company { font-size: .85rem; color: var(--muted); white-space: nowrap; padding-inline-end: 10px; border-inline-end: 1px solid var(--line); }
+.global-search { width: min(460px, 42vw); }
+.global-search .mud-input-outlined { background: var(--paper); }
+.global-search .mud-input-control { margin: 0; }
+
+.app-drawer.mud-drawer { border: 0; }
+.app-drawer .mud-drawer-content { padding: 4px 8px 24px; }
+.side-nav { display: flex; flex-direction: column; gap: 1px; font-size: .87rem; }
+.side-nav button { font: inherit; background: none; border: 0; cursor: pointer; text-align: start; }
+.side-nav a, .side-nav button { color: var(--ink); display: flex; align-items: center; gap: 10px; width: 100%; border-radius: 6px; }
+.side-nav .nav-module { padding: 7px 8px; font-weight: 600; min-height: 36px; }
+.nav-module .mud-icon-root { color: var(--muted); font-size: 1.2rem; }
+.nav-module span, .nav-group span { flex: 1; }
+.nav-caret { transform: rotate(90deg); transition: transform .15s; }
+[aria-expanded=true] > .nav-caret { transform: none; }
+.nav-items { display: flex; flex-direction: column; gap: 1px; padding-inline-start: 30px; margin-bottom: 4px; }
+.nav-items .nav-items { padding-inline-start: 10px; margin-inline-start: 6px; border-inline-start: 1px solid var(--line); }
+.nav-link, .nav-group { padding: 6px 10px; min-height: 32px; }
+.side-nav .nav-group { color: var(--muted); font-weight: 600; font-size: .82rem; }
+.side-nav a:hover, .side-nav button:hover { background: var(--soft); }
+.nav-module.on-path .mud-icon-root:first-child { color: var(--accent); }
+.side-nav .current { background: var(--paper); color: var(--accent); font-weight: 700; }
+
+/* تب‌ها ادامه قاب بالا هستند و تب فعال به برگه زیرش وصل است */
+.tab-strip { position: sticky; top: var(--bar); z-index: 9; display: flex; align-items: flex-end; gap: 2px; height: var(--tabs); padding: 0 16px; margin: 0;
+    background: var(--frame); border: 0; }
+.tab-item { display: flex; align-items: center; flex: 0 1 auto; min-width: 64px; max-width: 230px; height: 34px; border: 0; border-radius: 7px 7px 0 0;
+    background: transparent; color: var(--muted); padding: 0; margin: 0; font-size: .85rem; }
+.tab-item:hover { background: var(--soft); }
+.tab-item.active { background: var(--canvas); color: var(--ink); font-weight: 700; flex-shrink: 0; }
+.tab-item button, .tab-close-others { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.tab-title { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 12px; border-radius: inherit; }
+.tab-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-item:has(.tab-close) .tab-title { padding-inline-end: 2px; }
+.tab-close { display: grid; place-items: center; flex: none; width: 22px; height: 22px; margin-inline-end: 6px; border-radius: 4px; opacity: .65; }
+.tab-close .mud-icon-root { font-size: .95rem; }
+.tab-close:hover, .tab-close:focus-visible { opacity: 1; background: var(--soft-strong); }
+.tab-close-others { margin-inline-start: auto; align-self: center; font-size: .8rem; color: var(--muted); padding: 4px 8px; border-radius: 4px; white-space: nowrap; }
+.tab-close-others:hover { background: var(--soft); color: var(--ink); }
+.tab-page { padding: 14px 20px 40px; max-width: 1720px; }
+
+/* ---------- عنوان، راهنما و نوار ابزار ---------- */
+.page-help { display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; font-size: .84rem; color: var(--muted); max-width: 130ch; }
+.page-help-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.8; }
+.page-help.open .page-help-text { white-space: normal; }
+.page-help button { display: none; flex: none; font: inherit; color: var(--accent); background: none; border: 0; padding: 0 2px; cursor: pointer; }
+.page-help[data-clipped] button, .page-help.open button { display: inline; }
+.page-help button:hover { text-decoration: underline; }
+
+.form-toolbar { position: sticky; top: calc(var(--bar) + var(--tabs)); z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 6px 14px;
+    flex-wrap: wrap; background: var(--canvas); padding: 10px 0; margin: -14px 0 10px; border-bottom: 1px solid var(--line); }
+.form-toolbar-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.form-toolbar-buttons { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-inline-start: auto; }
+
+.voucher-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 10px; border-radius: 5px; font-size: .79rem; font-weight: 600; --chip: var(--mud-palette-info);
+    color: var(--chip); background: color-mix(in srgb, var(--chip) 11%, transparent); white-space: nowrap; }
+.voucher-chip.permanent { --chip: var(--mud-palette-success); }
+.voucher-chip .mud-icon-root { font-size: 1.05rem; }
+a.voucher-chip:hover { background: color-mix(in srgb, var(--chip) 20%, transparent); }
+
+/* ---------- دکمه‌ها ---------- */
+.mud-button-root.mud-button { min-height: 34px; padding-block: 4px; }
+.mud-button-filled, .mud-button-filled:hover, .mud-button-filled:active { box-shadow: none; }
+.mud-button-outlined:not([class*=mud-button-outlined-]):not(:disabled), .mud-button-outlined-default:not(:disabled) { border-color: var(--mud-palette-lines-inputs); }
+.mud-button-group-root .mud-button { min-height: 34px; }
+.mud-icon-button { color: var(--muted); }
+.app-bar .mud-icon-button { color: inherit; }
+.mud-icon-button.mud-primary-text { color: var(--accent); }
+.excel-button .mud-button-icon-start { color: var(--mud-palette-success); }
+.excel-button:disabled .mud-button-icon-start { color: inherit; }
+
+/* حذف در ردیف‌ها آرام است و فقط با اشاره یا فوکوس قرمز می‌شود؛ رنگ قرمز ثابت برای دکمه «حذف» خود فرم می‌ماند */
+td .mud-icon-button.mud-error-text:not(:disabled), .row-delete:not(:disabled) { color: var(--muted) !important; }
+td .mud-icon-button.mud-error-text:not(:disabled):is(:hover, :focus-visible), .row-delete:not(:disabled):is(:hover, :focus-visible) { color: var(--mud-palette-error) !important; }
+
+/* ---------- برچسب وضعیت: زمینه کم‌رنگ و متن خوانا، در هر دو حالت ---------- */
+.mud-chip.mud-chip { border-radius: 5px; font-weight: 600; margin: 0 2px; }
+.mud-chip.mud-chip-size-small { height: 23px; padding: 0 8px; font-size: .77rem; }
+.mud-chip-filled:not(.mud-chip-color-default):not(.mud-chip-selected) { background: color-mix(in srgb, var(--chip) 11%, transparent) !important; color: var(--chip) !important; }
+.mud-chip-color-primary { --chip: var(--mud-palette-primary); }
+.mud-chip-color-secondary { --chip: var(--mud-palette-secondary); }
+.mud-chip-color-info { --chip: var(--mud-palette-info); }
+.mud-chip-color-success { --chip: var(--mud-palette-success); }
+.mud-chip-color-warning { --chip: var(--mud-palette-warning); }
+.mud-chip-color-error { --chip: var(--mud-palette-error); }
+
+/* ---------- فیلدها: برچسب همیشه بالای کادر، کادر بدون بریدگی ---------- */
+.mud-input-control.mud-input-control-margin-dense, .mud-input-control.mud-input-control-margin-dense.mud-input-outlined-with-label { margin: 0; }
+.mud-grid-item > .mud-input-control, .mud-grid-item > :is(.mud-select, .mud-picker) { margin-bottom: 5px !important; }
+.mud-input-control > .mud-input-control-input-container { display: flex; flex-direction: column; }
+.mud-input-control-input-container > .mud-input-label { order: -1; position: static; transform: none !important; max-width: 100%; pointer-events: auto;
+    display: block; margin: 0 0 3px; padding: 0; font-size: .8rem !important; font-weight: 500; line-height: 1.5; color: var(--muted); background: none;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mud-input-control-input-container > .mud-input-label.mud-input-error { color: var(--mud-palette-error); }
+.mud-input-required > .mud-input-control-input-container > .mud-input-label::after { color: var(--mud-palette-error); }
+.mud-input.mud-input-outlined, .mud-input-outlined .mud-input-root-outlined { margin-top: 0; }
+.mud-input-outlined-border { top: 0 !important; border-radius: 6px !important; }
+.mud-input-outlined-border legend { display: none !important; }
+.mud-input.mud-input-outlined { background: var(--paper); border-radius: 6px; min-height: 36px; }
+.mud-input > input.mud-input-root, div.mud-input-slot.mud-input-root { font-size: .9rem; }
+.mud-input > input.mud-input-root-outlined.mud-input-root-margin-dense, div.mud-input-slot.mud-input-root-outlined.mud-input-root-margin-dense { padding: 7px 10px; }
+.mud-input > input.mud-input-root-outlined.mud-input-root-adorned-end { padding-inline-end: 2px; }
+.mud-input::placeholder, .mud-input input::placeholder, .mud-input textarea::placeholder { color: var(--mud-palette-text-disabled) !important; opacity: 1 !important; }
+.mud-input-adornment .mud-icon-button { padding: 4px; }
+.mud-input-adornment .mud-icon-root, .mud-input .mud-input-clear-button .mud-icon-root { font-size: 1.15rem; }
+.mud-input .mud-input-clear-button { padding: 3px; }
+.mud-input-control-helper-container { padding: 0 2px !important; }
+.mud-input-helper-text { font-size: .75rem; margin-top: 3px; }
+.auto-date { container-type: inline-size; min-width: 128px; }
+@container (max-width: 150px) { .auto-date .mud-input-clear-button { display: none; } }
+.auto-date .mud-input-adornment { margin-inline: 4px 0; }
+.mud-input-control-input-container > .mud-input-label { direction: rtl; text-align: start; }
+.auto-date input { min-width: 82px; padding-inline: 4px !important; }
+
+/* در یک ردیف فیلتر، فیلدهای برچسب‌دار و بی‌برچسب از پایین هم‌ترازند */
+.flex-row.align-center:has(> .mud-input-control > .mud-input-control-input-container > .mud-input-label),
+.flex-row.align-center:has(> div > .mud-picker .mud-input-label),
+.flex-row.align-center:has(> .mud-select .mud-input-label),
+.flex-row.align-center:has(> div > .mud-select .mud-input-label) { align-items: flex-end !important; }
+.mud-grid.align-center { align-items: flex-end !important; }
+
+/* حالت نمایش فرم: کادر و پیکان محو می‌شود و مقدار مثل برگه خوانده می‌شود */
+.view-mode .mud-input.mud-disabled { background: transparent; }
+.view-mode .mud-input.mud-disabled .mud-input-outlined-border { border-width: 0 0 1px !important; border-style: solid !important; border-color: var(--line) !important; border-radius: 0 !important; }
+.view-mode .mud-input.mud-disabled, .view-mode .mud-input.mud-disabled input, .view-mode .mud-input.mud-disabled textarea, .view-mode .mud-input.mud-disabled .mud-input-slot {
+    color: var(--ink) !important; -webkit-text-fill-color: var(--ink); }
+.view-mode .mud-input.mud-disabled input::placeholder { -webkit-text-fill-color: transparent; }
+.view-mode .mud-input.mud-disabled .mud-input-adornment { display: none; }
+.view-mode .mud-input.mud-disabled .mud-input-root-outlined { padding-inline: 2px !important; }
+.view-mode .mud-input-label.mud-disabled { color: var(--muted) !important; }
+.view-mode .mud-grid-item .mud-input-control:has(.mud-disabled) > .mud-input-control-helper-container { display: none; }
+.view-mode td .mud-input.mud-disabled .mud-input-outlined-border { border: 0 !important; }
+/* فرم‌هایی که کل فرم در fieldset غیرفعال است */
+fieldset.view-mode:disabled .mud-input { background: transparent; }
+fieldset.view-mode:disabled .mud-input-outlined-border { border-width: 0 0 1px !important; border-color: var(--line) !important; border-radius: 0 !important; }
+fieldset.view-mode:disabled td .mud-input-outlined-border { border: 0 !important; }
+fieldset.view-mode:disabled .mud-input-adornment, fieldset.view-mode:disabled .mud-input-clear-button, fieldset.view-mode:disabled .edit-only,
+fieldset.view-mode:disabled td .mud-icon-button { display: none; }
+fieldset.view-mode:disabled .mud-input-underline::before { border-bottom-color: transparent !important; }
+fieldset.view-mode:disabled input::placeholder { color: transparent !important; }
+fieldset.view-mode:disabled .mud-input-root-outlined { padding-inline: 2px !important; }
+.plain-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+
+/* ---------- کارت و جدول ---------- */
+.voucher-grid tbody td.num:not(:has(> *)), .voucher-grid tbody td.code:not(:has(> *)), .voucher-grid tbody td:not(:has(> *)) { padding-top: 9px; }
+.voucher-grid .col-actions, .voucher-grid .row-no { padding-top: 4px; }
+.voucher-grid td { padding: 3px 4px; }
+.mud-elevation-1 { box-shadow: none; }
+.mud-paper.mud-elevation-1, .mud-tabs.mud-elevation-1 { border: 1px solid var(--line); }
+/* ردیف سند: معین و تفصیلی‌ها */
+.voucher-grid .has-details td { border-bottom: 0; }
+.voucher-grid .line-details td { padding-bottom: 10px; }
+.voucher-grid .detail-chip-row > * { flex: 0 1 270px; }
+.voucher-grid tbody td .line-account { font-weight: 600; padding-top: 6px; }
+.line-details-text { display: flex; flex-wrap: wrap; gap: 0 18px; padding: 1px 0 6px; font-size: .84rem; color: var(--muted); }
+.voucher-grid .line-desc { color: var(--muted); }
+.voucher-grid .total-label { text-align: end; padding-inline-end: 12px; }
+.mud-table.mud-elevation-0, .mud-simple-table.mud-elevation-0 { background: transparent; }
+.mud-table-root .mud-table-head .mud-table-cell, .mud-simple-table table thead th { font-size: .8rem; font-weight: 600; color: var(--muted); line-height: 1.5;
+    border-bottom: 1px solid var(--mud-palette-lines-inputs); }
+.mud-table-dense .mud-table-row .mud-table-cell, .mud-table-dense * .mud-table-row .mud-table-cell { padding: 6px 10px; }
+.mud-table-dense .mud-table-cell.num { font-size: .875rem; }
+.mud-table-root .mud-table-foot .mud-table-cell { font-size: .875rem; color: var(--ink); border-bottom: 0; }
+.mud-simple-table.mud-table-dense table :is(th, td) { padding: 6px 10px; }
+.mud-table-body .mud-table-row:last-child > .mud-table-cell { border-bottom-color: transparent; }
+.mud-table-pagination-toolbar { min-height: 44px; }
+
+.empty-hint { display: flex; align-items: center; justify-content: center; gap: 10px; border-style: dashed !important; background: transparent; }
+
+/* فهرست کنار فرم */
+.form-with-list { gap: 18px; }
+.side-list { border: 0; flex: 0 0 252px; width: 252px; top: calc(var(--bar) + var(--tabs) + 12px); max-height: calc(100vh - var(--bar) - var(--tabs) - 28px);
+    background: transparent; box-shadow: none; border-radius: 0; padding: 0; border-inline-end: 1px solid var(--line); padding-inline-end: 14px; }
+.list-closed .side-list { border: 0; padding: 0; }
+.side-item { border: 0; border-radius: 6px; padding: 7px 8px; }
+.side-item.current { border: 0; background: var(--soft-strong); }
+.side-item-title { font-weight: 600; }
+
+.statement-table .st-code { margin: 0 0 0 7px; }
+
+/* ---------- صفحه نخست ---------- */
+.home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .home-grid { grid-template-columns: minmax(0, 1fr); } }
+.kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); border: 1px solid var(--line); border-radius: 6px; background: var(--paper); overflow: hidden; margin-bottom: 20px; }
+.kpi { display: block; padding: 14px 16px; color: inherit; border-inline-start: 1px solid var(--line); border-top: 1px solid var(--line); margin: -1px -1px 0 0; }
+a.kpi:hover { background: var(--mud-palette-table-hover); }
+.kpi-title { font-size: .84rem; color: var(--muted); }
+.kpi-amount { font-size: 1.4rem; font-weight: 700; line-height: 1.7; text-align: right; direction: ltr; }
+.kpi-hint { font-size: .76rem; color: var(--muted); }
+.home-side { display: flex; flex-direction: column; gap: 20px; }
+.home-grid th { white-space: nowrap; }
+.home-title { font-size: .95rem; font-weight: 700; margin: 0 0 6px; }
+.home-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); overflow: hidden; }
+.home-list a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; color: var(--ink); font-size: .87rem; line-height: 1.7; }
+.home-list a + a { border-top: 1px solid var(--mud-palette-table-lines); }
+.home-list a:hover { background: var(--mud-palette-table-hover); }
+.home-list .mud-icon-root { flex: none; font-size: 1.2rem; color: var(--muted); }
+.home-list .warn .mud-icon-root { color: var(--mud-palette-warning); }
+
+/* ---------- ورود، تغییر رمز و انتخاب شرکت (بدون MudBlazor) ---------- */
+.auth-page { --a-accent: #17567D; --a-on: #fff; --a-ink: #1C2A35; --a-muted: #52616D; --a-line: #B4C0CA; --a-rule: #D3DEE6; --a-paper: #fff; --a-frame: #E4EBF0; --a-error: #B42318; --a-ok: #1A7446;
+    min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; color: var(--a-ink);
+    /* خط‌کشی دفتر حسابداری */
+    background: linear-gradient(var(--a-rule) 1px, transparent 1px) 0 -1px / 100% 36px, var(--a-frame); }
+html[data-theme=dark] .auth-page { --a-accent: #86BFE3; --a-on: #0A1D2A; --a-ink: #E2E9EE; --a-muted: #A2B1BD; --a-line: #4A5964; --a-rule: #1A242B; --a-paper: #1A232A; --a-frame: #0D1317; --a-error: #F29A92; --a-ok: #75CB9B; }
+.auth-card { width: 100%; max-width: 380px; background: var(--a-paper); border: 1px solid var(--a-line); border-radius: 8px; padding: 28px; }
+.auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+.auth-logo { width: 40px; height: 40px; border-radius: 8px; font-size: 1.3rem; background: var(--a-accent); color: var(--a-on); }
+.auth-title { font-weight: 800; font-size: 1.15rem; }
+.auth-sub, .auth-hint { font-size: .82rem; color: var(--a-muted); }
+.auth-h1 { font-size: 1.15rem; font-weight: 700; margin: 0 0 14px; }
+.auth-h1:focus { outline: none; }
+.auth-form { display: flex; flex-direction: column; gap: 5px; }
+.auth-form label { font-size: .85rem; font-weight: 500; margin-top: 8px; }
+.auth-form input { font: inherit; font-size: 1rem; padding: 9px 12px; border: 1px solid var(--a-line); border-radius: 6px; background: transparent; color: inherit; }
+.auth-form input:focus { outline: 2px solid var(--a-accent); outline-offset: 0; border-color: transparent; }
+.auth-button { margin-top: 18px; font: inherit; font-weight: 700; padding: 10px; border: 0; border-radius: 6px; background: var(--a-accent); color: var(--a-on); cursor: pointer; }
+.auth-button:hover { filter: brightness(1.1); }
+.auth-page :focus-visible { outline: 2px solid var(--a-accent); outline-offset: 2px; }
+.auth-alert, .auth-info { --c: var(--a-error); border-radius: 6px; padding: 10px 12px; font-size: .87rem; line-height: 1.8; margin-bottom: 10px; color: var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); }
+.auth-info { --c: var(--a-accent); }
+.auth-hint { margin: 14px 0 0; line-height: 1.8; }
+.auth-links { font-size: .87rem; margin: 14px 0 0; }
+.auth-links a { color: var(--a-accent); }
+.auth-companies { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.auth-company { font: inherit; text-align: start; padding: 11px 14px; border: 1px solid var(--a-line); border-radius: 6px; background: transparent; color: inherit;
+    cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+.auth-company:hover, .auth-company.current { border-color: var(--a-accent); }
+.auth-company small { color: var(--a-ok); }
+
+/* ---------- قطع ارتباط با سرور ---------- */
+.reconnect { display: none; position: fixed; inset: auto 0 0 0; z-index: 4000; padding: 12px 20px; text-align: center; font-weight: 600; background: #7A1F14; color: #fff; }
+.reconnect.components-reconnect-show, .reconnect.components-reconnect-failed, .reconnect.components-reconnect-rejected { display: block; }
+.reconnect-lost, .reconnect.components-reconnect-failed .reconnect-wait, .reconnect.components-reconnect-rejected .reconnect-wait { display: none; }
+.reconnect.components-reconnect-failed .reconnect-lost, .reconnect.components-reconnect-rejected .reconnect-lost { display: inline; }
+.reconnect button { font: inherit; color: #7A1F14; background: #fff; border: 0; border-radius: 5px; padding: 3px 12px; margin-inline-start: 10px; cursor: pointer; }
+
+/* ---------- صفحه باریک ---------- */
+@media (max-width: 960px) {
+    .app-brand { width: auto; }
+    .app-company { display: none; }
+    .tab-page { padding-inline: 12px; }
+    .global-search { width: auto; flex: 1; min-width: 0; }
+}
+@media (max-width: 600px) { .app-brand { font-size: 0; gap: 0; } .app-bar .mud-menu .mud-button-label { font-size: 0; } }
+
+/* ---------- چاپ همیشه با رنگ روشن ---------- */
+@media print {
+    :root { --mud-palette-text-primary: #000 !important; --mud-palette-text-secondary: #444 !important; --mud-palette-surface: #fff !important; --mud-palette-background: #fff !important;
+        --mud-palette-background-gray: #f1f1f1 !important; --mud-palette-lines-default: #999 !important; --mud-palette-table-lines: #bbb !important; --mud-palette-error: #8a1c13 !important;
+        --mud-palette-secondary: #444 !important; --mud-palette-success: #1A7446 !important; --mud-palette-info: #1D66A8 !important; --mud-palette-warning: #8A5200 !important; --mud-palette-primary: #17567D !important; }
+    html { color-scheme: light; }
+    body, .mud-layout { background: #fff !important; color: #000 !important; }
+    .tab-strip, .form-toolbar { display: none !important; }
+    .tab-page { padding: 0; max-width: none; }
+}
+
+/* متن فارسی داخل فیلدهای چپ‌به‌راست (راهنما و نمونه مقدار) برعکس نشود */
+.mud-input-control-helper-container { direction: rtl; }
+.code input:placeholder-shown { direction: rtl; unicode-bidi: normal; }

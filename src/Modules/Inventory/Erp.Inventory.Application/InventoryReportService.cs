@@ -117,6 +117,12 @@ public class InventoryReportService(IInventoryDbContext db, IAccessControl acces
         if (access.WarehouseIds() is { } allowed) docs = docs.Where(d => allowed.Contains(d.WarehouseId));
         var lines = (await docs.SelectMany(d => d.Lines.Select(l => new { d.DocType, d.DocDate, d.WarehouseId, l.ItemId, l.Quantity, l.Amount }))
             .ToListAsync(ct)).Select(l => new MoveLine(l.DocType.IsReceipt(), l.DocDate, l.WarehouseId, l.ItemId, l.Quantity, l.Amount)).ToList();
+        // تعدیل بهای رسیدهای ماه بسته (فاکتور دیررس): فقط ریالی، در ورود همان ماهی که حساب شده
+        var known = lines.Select(l => (l.ItemId, l.WarehouseId)).ToHashSet();
+        lines.AddRange((await db.CostAdjustments.Where(x => x.WarehouseId != null)
+                .Join(db.CostRuns, x => x.RunId, r => r.Id, (x, r) => new { x.ItemId, WarehouseId = x.WarehouseId!.Value, x.Amount, r.StartDate })
+                .Where(x => x.StartDate <= to).ToListAsync(ct))
+            .Where(x => known.Contains((x.ItemId, x.WarehouseId))).Select(x => new MoveLine(true, x.StartDate, x.WarehouseId, x.ItemId, 0, x.Amount)));
         var items = await ItemsAsync(lines.Select(l => l.ItemId), ct);
         var warehouses = await WarehousesAsync(ct);
 

@@ -14,10 +14,10 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/sales/new"))">فاکتور فروش جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     فروش کالا و خدمات: بدهکار مشتری (دریافتنی تجاری) و تخفیف، بستانکار معین فروش گروه هر کالا و ارزش افزوده پرداختنی؛
     دریافت وجه از خزانه‌داری. فاکتور تا وقتی برگشت ندارد و به سامانه مودیان ارسال نشده قابل اصلاح است.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
@@ -37,9 +37,9 @@
             <MudTh>مشتری</MudTh>
             <MudTh>تسویه</MudTh>
             <MudTh>شرح</MudTh>
-            <MudTh Style="text-align:left">فروش ناخالص</MudTh>
-            <MudTh Style="text-align:left">ارزش افزوده</MudTh>
-            <MudTh Style="text-align:left">جمع</MudTh>
+            <MudTh Class="num">فروش ناخالص</MudTh>
+            <MudTh Class="num">ارزش افزوده</MudTh>
+            <MudTh Class="num">جمع</MudTh>
             <MudTh>سند</MudTh>
         </HeaderContent>
         <RowTemplate>

@@ -12,17 +12,17 @@
     <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
     <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     چک‌های دریافتنی هنوز وصول‌نشده (در صندوق و در جریان وصول) در برابر چک‌های صادره پاس‌نشده، به تفکیک ماه سررسید؛ برای پیش‌بینی نقدینگی.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="DueMonthDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading">
         <HeaderContent>
             <MudTh>ماه</MudTh>
-            <MudTh Style="text-align:left">دریافتنی</MudTh><MudTh Style="text-align:center">تعداد</MudTh>
-            <MudTh Style="text-align:left">پرداختنی</MudTh><MudTh Style="text-align:center">تعداد</MudTh>
-            <MudTh Style="text-align:left">خالص</MudTh><MudTh Style="text-align:left">خالص انباشته</MudTh>
+            <MudTh Class="num">دریافتنی</MudTh><MudTh Style="text-align:center">تعداد</MudTh>
+            <MudTh Class="num">پرداختنی</MudTh><MudTh Style="text-align:center">تعداد</MudTh>
+            <MudTh Class="num">خالص</MudTh><MudTh Class="num">خالص انباشته</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><b>@context.Title</b></MudTd>

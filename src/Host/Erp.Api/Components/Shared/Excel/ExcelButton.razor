@@ -7,7 +7,7 @@
 
 @if (Session.Has(SecurityPermissions.Excel))
 {
-    <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Custom.FileFormats.FileExcel"
+    <MudButton Class="excel-button" Variant="Variant.Outlined" StartIcon="@Icons.Custom.FileFormats.FileExcel"
                OnClick="ExportAsync" Disabled="Disabled || _busy">اکسل</MudButton>
 }
 

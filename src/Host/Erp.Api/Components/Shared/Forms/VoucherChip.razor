@@ -1,0 +1,21 @@
+@* سند حسابداری فرم: شماره موقت و وضعیت؛ با کلیک خود سند باز می‌شود (بدون مجوز مشاهده سند فقط نمایش است). *@
+@inject TabService Tabs
+@inject Erp.Api.Infrastructure.AppSession Session
+
+@if (Session.Has(Erp.Accounting.Application.AccountingPermissions.VoucherView))
+{
+    <a class="voucher-chip @Css" href="@($"/vouchers/{Id}")" title="باز کردن سند حسابداری"><MudIcon Icon="@Icons.Material.Outlined.ReceiptLong" />@Text</a>
+}
+else
+{
+    <span class="voucher-chip @Css"><MudIcon Icon="@Icons.Material.Outlined.ReceiptLong" />@Text</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public long Id { get; set; }
+    [Parameter, EditorRequired] public int TempNo { get; set; }
+    [Parameter, EditorRequired] public byte Status { get; set; }
+
+    private string Text => $"سند {TempNo} — {Format.Status((VoucherStatus)Status)}";
+    private string Css => (VoucherStatus)Status == VoucherStatus.Permanent ? "permanent" : "";
+}

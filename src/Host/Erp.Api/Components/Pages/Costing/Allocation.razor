@@ -12,12 +12,12 @@
     <MudSpacer />
     <div style="width:160px"><YearSelect Years="_years" Value="_yearId" ValueChanged="YearChanged" /></div>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     هزینه مستقیم هر مرکز = گردش معین‌های هزینه (گروه ۸) با تفصیلی همان مرکز در سندهای موقت و دائم بازه؛ حقوق مراکز تولیدی کنار می‌رود
     (با نرخ دستمزد جذب می‌شود). مراکز خدماتی و اداری به ترتیب «ترتیب تسهیم» با مبنای تسهیم‌شان به مراکز بعدی پخش می‌شوند (یک‌طرفه).
     نرخ سربار هر مرکز تولیدی = هزینه نهایی ÷ مقدار مبنای جذبش در گزارش‌های تولید بازه. جدول برای یک یا چند ماه ساخته و ذخیره می‌شود؛
     با «ثبت نرخ سربار» نرخ‌ها برای ماه‌های انتخابی ذخیره می‌شوند و «محاسبه بهای تمام‌شده» با همان جذب می‌کند.
-</MudText>
+</PageHelp>
 
 <IfAllowed Permission="@CostingPermissions.AllocationCompute">
     <MudPaper Class="pa-3 mb-3" Elevation="1">
@@ -74,7 +74,7 @@
                                 <MudSelectItem T="int" Value="m.PeriodId">@m.Title</MudSelectItem>
                             }
                         </MudSelect>
-                        <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Outlined.Bookmark" OnClick="ApplyAsync"
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Bookmark" OnClick="ApplyAsync"
                                    Disabled="@(_busy || !_months.Any())">ثبت نرخ سربار</MudButton>
                     </IfAllowed>
                     <ExcelButton Build="BuildExcel" />
@@ -93,9 +93,9 @@
                         <thead>
                             <tr>
                                 <th>مرکز</th><th>وظیفه</th><th>ترتیب</th>
-                                <th style="text-align:left">هزینه مستقیم</th><th style="text-align:left">دریافتی از تسهیم</th>
-                                <th style="text-align:left">تسهیم‌شده</th><th style="text-align:left">سربار / باقی‌مانده</th>
-                                <th>مبنای جذب</th><th style="text-align:left">مقدار مبنا</th><th style="text-align:left">نرخ سربار</th>
+                                <th class="num">هزینه مستقیم</th><th class="num">دریافتی از تسهیم</th>
+                                <th class="num">تسهیم‌شده</th><th class="num">سربار / باقی‌مانده</th>
+                                <th>مبنای جذب</th><th class="num">مقدار مبنا</th><th class="num">نرخ سربار</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -133,7 +133,7 @@
                 <MudPaper Class="pa-3 mb-3" Elevation="1">
                     <MudText Typo="Typo.subtitle1" Class="mb-2"><b>گردش تسهیم</b></MudText>
                     <MudSimpleTable Dense="true" Elevation="0">
-                        <thead><tr><th>از مرکز</th><th>به مرکز</th><th style="text-align:left">سهم</th><th style="text-align:left">مبلغ</th></tr></thead>
+                        <thead><tr><th>از مرکز</th><th>به مرکز</th><th class="num">سهم</th><th class="num">مبلغ</th></tr></thead>
                         <tbody>
                             @foreach (var f in sheet.Flows)
                             {
@@ -155,7 +155,7 @@
             <MudTable T="OverheadRateRowDto" Items="_rates" Dense="true" Elevation="0" GroupBy="_byPeriod" GroupHeaderStyle="background:var(--mud-palette-background-gray)">
                 <GroupHeaderTemplate>
                     <MudTh colspan="3"><b>@context.Key</b></MudTh>
-                    <MudTh Style="text-align:left">
+                    <MudTh Class="num">
                         <IfAllowed Permission="@CostingPermissions.OverheadRateSet">
                             <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text"
                                        OnClick="() => RemoveRatesAsync(context.Items.First().PeriodId, (string)context.Key!)">حذف نرخ ماه</MudButton>
@@ -163,7 +163,7 @@
                     </MudTh>
                 </GroupHeaderTemplate>
                 <HeaderContent>
-                    <MudTh>مرکز تولیدی</MudTh><MudTh>مبنا</MudTh><MudTh Style="text-align:left">نرخ</MudTh><MudTh>از جدول</MudTh>
+                    <MudTh>مرکز تولیدی</MudTh><MudTh>مبنا</MudTh><MudTh Class="num">نرخ</MudTh><MudTh>از جدول</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd>@context.CenterTitle</MudTd>

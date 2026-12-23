@@ -15,7 +15,7 @@
             </MudItem>
             <MudItem xs="6" sm="3" md="2"><PersianDateField @bind-Value="_from" Label="از تاریخ" /></MudItem>
             <MudItem xs="6" sm="3" md="2"><PersianDateField @bind-Value="_to" Label="تا تاریخ" /></MudItem>
-            <MudItem xs="12" sm="6" md="3"><PersonPicker @bind-PersonId="_supplierId" Label="تأمین‌کننده (خالی = همه)" /></MudItem>
+            <MudItem xs="12" sm="6" md="3"><PersonPicker HelperText="@null" @bind-PersonId="_supplierId" Label="تأمین‌کننده (خالی = همه)" /></MudItem>
             <MudItem xs="6" sm="3" md="2">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RunAsync" Disabled="_busy">نمایش</MudButton>
             </MudItem>

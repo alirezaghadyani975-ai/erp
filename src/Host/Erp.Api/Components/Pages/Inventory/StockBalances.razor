@@ -11,9 +11,9 @@
     <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
     <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     موجودی تعدادی هر کالا در هر انبار تا پایان تاریخ انتخابی (بدون تاریخ: همه سندها). برای دیدن گردش، روی ردیف بزنید.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
@@ -40,7 +40,7 @@
             <MudTh>گروه</MudTh>
             <MudTh>انبار</MudTh>
             <MudTh>واحد</MudTh>
-            <MudTh Style="text-align:left">موجودی</MudTh>
+            <MudTh Class="num">موجودی</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.ItemCode</span></MudTd>

@@ -23,11 +23,11 @@
                        Disabled="_accountId is null">صورتحساب تازه</MudButton>
         </IfAllowed>
     </MudStack>
-    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+    <PageHelp>
         صورتحساب بانک هر بازه را (دستی یا از اکسل با ستون‌های «تاریخ»، «شرح»، «شماره پیگیری»، «واریز»، «برداشت») ثبت کنید، بعد ردیف‌هایش را با
         ردیف‌های سند معین بانک همین حساب تطبیق دهید: «تطبیق خودکار» ردیف‌های هم‌مبلغ و هم‌جهت را با فاصله تاریخ مجاز جفت می‌کند و بقیه را با انتخاب
         ردیف‌ها از دو طرف (جمع برابر) تطبیق می‌دهید. صورت مغایرت اقلام باز دو طرف را نشان می‌دهد و هر دو مانده را به عدد یکسان می‌رساند.
-    </MudText>
+    </PageHelp>
 </div>
 
 @if (_busy) { <MudProgressLinear Indeterminate="true" Class="mb-2 no-print" /> }
@@ -90,8 +90,8 @@
     <MudPaper Elevation="1">
         <MudTable T="BankStatementListItemDto" Items="_list" Dense="true" Hover="true" Elevation="0" OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
             <HeaderContent>
-                <MudTh>حساب بانکی</MudTh><MudTh>از</MudTh><MudTh>تا</MudTh><MudTh Style="text-align:left">مانده اول</MudTh>
-                <MudTh Style="text-align:left">مانده آخر</MudTh><MudTh Style="text-align:left">ردیف</MudTh><MudTh Style="text-align:left">تطبیق‌نشده</MudTh><MudTh>وضعیت</MudTh>
+                <MudTh>حساب بانکی</MudTh><MudTh>از</MudTh><MudTh>تا</MudTh><MudTh Class="num">مانده اول</MudTh>
+                <MudTh Class="num">مانده آخر</MudTh><MudTh Class="num">ردیف</MudTh><MudTh Class="num">تطبیق‌نشده</MudTh><MudTh>وضعیت</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd>@context.BankAccount</MudTd>

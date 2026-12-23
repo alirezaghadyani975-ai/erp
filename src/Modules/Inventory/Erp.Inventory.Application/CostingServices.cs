@@ -17,6 +17,8 @@ namespace Erp.Inventory.Application;
 /// حواله فروش و مصرف = میانگین لحظه؛ برگشت‌ها = بهای ردیف مبدأ. حواله‌ای که آخرین مقدار را می‌برد باقی مبلغ را می‌گیرد.</para>
 /// <para>سند ماه: فروش (بدهکار بهای تمام‌شده گروه، بستانکار موجودی)، مصرف (بدهکار هزینه عامل/مرکز)، برگشت از فروش (برعکس فروش).
 /// رسید خرید و حواله برگشت از خرید را فاکتورها ثبت کرده‌اند و اول دوره سند افتتاحیه دارد.</para>
+/// <para>ماه بسته (سند دائم) دوباره محاسبه نمی‌شود: اختلاف فاکتور خریدی که بعدش رسیده، در اولین ماه باز روی موجودی مانده و
+/// (سهم کالای خارج‌شده) بهای تمام‌شده می‌نشیند (inv.CostAdjustments).</para>
 /// </summary>
 public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user, TimeProvider clock,
     IProductionAbsorption absorption,
@@ -64,6 +66,13 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
         var periodIds = periods.Select(p => p.Id).ToList();
         var runs = await db.CostRuns.AsNoTracking().Where(r => periodIds.Contains(r.FiscalPeriodId))
             .ToDictionaryAsync(r => r.FiscalPeriodId, r => r.Status, ct);
+
+        // تا آخرین سند دائم، ماه‌ها بسته‌اند (محاسبه ماه قبل از آن، ماه دائم را بی‌اعتبار می‌کرد)
+        var closed = await db.CostClosedThroughAsync(ct);
+        if (target.EndDate <= closed)
+            throw new DomainException($"سند بهای تمام‌شده تا {PersianDate.ToPersian(closed.Value)} دائم شده است؛ این ماه دوباره محاسبه نمی‌شود. " +
+                                      "اختلاف فاکتورهای دیررس در محاسبه ماه باز بعدی می‌آید.");
+        periods = periods.Where(p => closed is null || p.EndDate > closed).ToList();
 
         var results = new List<CostRunResultDto>();
         var rerun = false; // بعد از محاسبه دوباره یک ماه، ماه‌های بعد هم دوباره
@@ -127,7 +136,7 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
 
         // رسید انتقال = بهای ردیف هم‌شماره حواله انتقال (شناسه حواله = SourceId هر دو سند)
         var transferIssues = lines.Where(l => l.Type == StockDocType.TransferIssue).ToDictionary(l => (l.DocId, l.RowNo), l => l.Id);
-        var state = new Dictionary<(int, int), Balance>(opening);
+        var state = new Dictionary<(int ItemId, int WarehouseId), Balance>(opening);
         var costs = new Dictionary<long, (decimal Unit, decimal Amount)>();
         // سهم دستمزد و سربار هر ردیف (همراه میانگین متحرک؛ نیم‌ساخته مصرفی آن را به محصول می‌برد)
         var elements = new Dictionary<long, (decimal Labor, decimal Overhead)>();
@@ -141,6 +150,36 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
         var materials = new Dictionary<long, decimal>();
         var productionValues = new Dictionary<long, (decimal Value, decimal Labor, decimal Overhead)>();
         decimal laborTotal = 0, overheadTotal = 0;
+
+        // فاکتور دیررس رسیدهای ماه بسته: پیش از همه گردش‌های این ماه روی موجودی اول ماه می‌نشیند
+        var late = await db.CostClosedThroughAsync(ct) is { } closed && closed < period.StartDate
+            ? await db.LateReceiptsAsync(closed, period.StartDate, ct) : [];
+        var adjustments = new List<(long LineId, int ItemId, int? WarehouseId, decimal Amount)>();
+        foreach (var byItem in late.GroupBy(x => x.ItemId))
+        {
+            var available = state.Where(s => s.Key.ItemId == byItem.Key && s.Value.Qty > 0).ToDictionary(s => s.Key.WarehouseId, s => s.Value.Qty);
+            foreach (var x in byItem)
+            {
+                var parts = CostAdjustment.Split(x.Difference, x.Quantity, x.WarehouseId, available);
+                foreach (var (warehouse, amount) in parts)
+                {
+                    adjustments.Add((x.LineId, x.ItemId, warehouse, amount));
+                    if (warehouse is int w) state[(x.ItemId, w)] = state[(x.ItemId, w)] with { Amount = state[(x.ItemId, w)].Amount + amount };
+                }
+                var sold = parts.Where(p => p.WarehouseId is null).Sum(p => p.Amount);
+                notes.Add($"فاکتور خرید رسید {x.DocNo} ({PersianDate.ToPersian(x.DocDate)}) بعد از بسته شدن ماهش ثبت یا اصلاح شده است: اختلاف " +
+                          $"{x.Difference:#,0} ریال؛ {x.Difference - sold:#,0} روی موجودی و {sold:#,0} روی بهای تمام‌شده کالای خارج‌شده.");
+            }
+        }
+        // برگشت از همان رسیدها با بهای اصلاح‌شده خارج می‌شود
+        var adjustedSources = outsideSources.Count == 0 ? [] : (await db.CostAdjustments.AsNoTracking()
+                .Where(a => outsideSources.Contains(a.ReceiptLineId) && db.CostRuns.Any(r => r.Id == a.RunId && r.StartDate < period.StartDate))
+                .Select(a => new { a.ReceiptLineId, a.Amount }).ToListAsync(ct))
+            .Select(a => (a.ReceiptLineId, a.Amount)).Concat(adjustments.Select(a => (ReceiptLineId: a.LineId, a.Amount)))
+            .GroupBy(a => a.ReceiptLineId).ToDictionary(g => g.Key, g => g.Sum(a => a.Amount));
+        foreach (var l in await db.StockDocs.AsNoTracking().SelectMany(d => d.Lines).Where(l => adjustedSources.Keys.Contains(l.Id) && outsideSources.Contains(l.Id))
+                     .Select(l => new { l.Id, l.Quantity }).ToListAsync(ct))
+            sourceCosts[l.Id] = (sourceCosts.GetValueOrDefault(l.Id) ?? 0) + Math.Round(adjustedSources[l.Id] / l.Quantity, 4);
 
         void Warn(Line l, string problem) => warnings.Add(new CostWarningDto(PersianDate.ToPersian(l.Date), l.Type, l.DocId, l.DocNo, l.RowNo,
             itemTitles.GetValueOrDefault(l.ItemId, "?"), l.Quantity, problem));
@@ -202,6 +241,8 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
         await db.SaveChangesAsync(ct);
 
         await db.CostBalances.Where(b => b.RunId == run.Id).ExecuteDeleteAsync(ct);
+        await db.CostAdjustments.Where(a => a.RunId == run.Id).ExecuteDeleteAsync(ct);
+        foreach (var a in adjustments) db.Add(new CostAdjustment(run.Id, a.LineId, a.ItemId, a.WarehouseId, a.Amount));
         foreach (var ((itemId, warehouseId), s) in state.Where(s => s.Value.Qty != 0 || s.Value.Amount != 0))
             db.Add(new CostBalance(run.Id, itemId, warehouseId, s.Qty, s.Amount, s.Labor, s.Overhead));
         await db.SaveChangesAsync(ct);
@@ -209,7 +250,8 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
             (c.Key, c.Value.Unit, c.Value.Amount, elements.GetValueOrDefault(c.Key).Labor, elements.GetValueOrDefault(c.Key).Overhead)).ToList(), ct);
         await db.MarkStaleAfterAsync(period.EndDate, ct);
 
-        var request = await PostingRequestAsync(run, period, lines, costs, laborTotal, overheadTotal, ct);
+        var request = await PostingRequestAsync(run, period, lines, costs, laborTotal, overheadTotal,
+            adjustments.Where(a => a.WarehouseId is null).GroupBy(a => a.ItemId).Select(g => (g.Key, g.Sum(a => a.Amount))).ToList(), ct);
         PostedVoucher? voucher = null;
         if (request.Lines.Count > 0) voucher = await posting.PostAsync(request, ct);
         else await posting.UnpostAsync(CostRun.Module, CostRun.DocType, run.Id, ct);
@@ -318,9 +360,10 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
     };
 
     private async Task<PostingRequest> PostingRequestAsync(CostRun run, FiscalPeriodRef period, List<Line> lines,
-        Dictionary<long, (decimal Unit, decimal Amount)> costs, decimal laborAbsorbed, decimal overheadAbsorbed, CancellationToken ct)
+        Dictionary<long, (decimal Unit, decimal Amount)> costs, decimal laborAbsorbed, decimal overheadAbsorbed,
+        List<(int ItemId, decimal Amount)> lateSold, CancellationToken ct)
     {
-        var itemIds = lines.Select(l => l.ItemId).Distinct().ToList();
+        var itemIds = lines.Select(l => l.ItemId).Concat(lateSold.Select(a => a.ItemId)).Distinct().ToList();
         var accounts = await db.Items.Where(i => itemIds.Contains(i.Id))
             .Join(db.ItemGroups, i => i.GroupId, g => g.Id, (i, g) => new { i.Id, i.Title, i.CategoryId, g.CostAccountId })
             .Select(x => new
@@ -370,6 +413,16 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
                     Add("cogs_return", a.CostAccountId ?? throw new DomainException($"گروه کالای «{a.Title}» معین بهای تمام‌شده ندارد."), null, null, amount);
                     break;
             }
+        }
+
+        // سهم کالای خارج‌شده از اختلاف فاکتورهای دیررس (فاکتور همه مبلغ را روی موجودی برده است)
+        foreach (var (itemId, amount) in lateSold)
+        {
+            var a = accounts[itemId];
+            var inventory = a.PurchaseAccountId ?? throw new DomainException($"نوع کالای «{a.Title}» معین موجودی ندارد.");
+            var cogs = a.CostAccountId ?? throw new DomainException($"گروه کالای «{a.Title}» معین بهای تمام‌شده ندارد.");
+            Add(amount > 0 ? "cogs" : "cogs_return", cogs, null, null, Math.Abs(amount));
+            Add(amount > 0 ? "inventory_out" : "inventory_in", inventory, null, null, Math.Abs(amount));
         }
 
         Add("labor_absorbed", null, null, null, laborAbsorbed);

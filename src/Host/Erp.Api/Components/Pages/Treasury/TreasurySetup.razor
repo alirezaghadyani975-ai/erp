@@ -6,15 +6,15 @@
 <TabTitle Text="تعاریف خزانه‌داری" />
 
 <MudText Typo="Typo.h5" Class="mb-1">تعاریف خزانه‌داری</MudText>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     تفصیلی هر صندوق، حساب بانکی و تنخواه‌گردان همین‌جا خودکار ساخته می‌شود. نوع دریافت و پرداخت تعیین می‌کند طرف حساب در کدام معین ثبت شود.
-</MudText>
+</PageHelp>
 
 <MudTabs Elevation="1" Rounded="true" TabPanelsClass="pa-3" @bind-ActivePanelIndex="_tab">
     <MudTabPanel Text="صندوق‌ها" Icon="@Icons.Material.Outlined.Inventory2">
         <MudStack Row="true" Class="mb-2"><MudSpacer /><MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => EditBox(null)">صندوق جدید</MudButton></MudStack>
         <MudSimpleTable Dense="true" Hover="true" Elevation="0">
-            <thead><tr><th>کد تفصیلی</th><th>صندوق</th><th style="text-align:left">مانده</th><th>وضعیت</th><th></th></tr></thead>
+            <thead><tr><th>کد تفصیلی</th><th>صندوق</th><th class="num">مانده</th><th>وضعیت</th><th></th></tr></thead>
             <tbody>
                 @foreach (var b in _boxes)
                 {
@@ -30,7 +30,7 @@
     <MudTabPanel Text="حساب‌های بانکی" Icon="@Icons.Material.Outlined.AccountBalance">
         <MudStack Row="true" Class="mb-2"><MudSpacer /><MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => EditBank(null)">حساب جدید</MudButton></MudStack>
         <MudSimpleTable Dense="true" Hover="true" Elevation="0">
-            <thead><tr><th>کد تفصیلی</th><th>حساب</th><th>بانک و شعبه</th><th>شماره حساب</th><th>شبا</th><th style="text-align:left">مانده</th><th></th><th></th></tr></thead>
+            <thead><tr><th>کد تفصیلی</th><th>حساب</th><th>بانک و شعبه</th><th>شماره حساب</th><th>شبا</th><th class="num">مانده</th><th></th><th></th></tr></thead>
             <tbody>
                 @foreach (var b in _banks)
                 {
@@ -47,7 +47,7 @@
     <MudTabPanel Text="تنخواه‌گردان‌ها" Icon="@Icons.Material.Outlined.Wallet">
         <MudStack Row="true" Class="mb-2"><MudSpacer /><MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => EditFund(null)">تنخواه‌گردان جدید</MudButton></MudStack>
         <MudSimpleTable Dense="true" Hover="true" Elevation="0">
-            <thead><tr><th>کد تفصیلی</th><th>تنخواه‌گردان</th><th>دارنده</th><th style="text-align:left">مانده</th><th></th><th></th></tr></thead>
+            <thead><tr><th>کد تفصیلی</th><th>تنخواه‌گردان</th><th>دارنده</th><th class="num">مانده</th><th></th><th></th></tr></thead>
             <tbody>
                 @foreach (var f in _funds)
                 {

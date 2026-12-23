@@ -10,9 +10,9 @@
     <MudSpacer />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">شغل جدید</MudButton>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     کد شغل در لیست بیمه تأمین اجتماعی برای هر کارمند فرستاده می‌شود. شغلی که در پرونده پرسنلی آمده حذف نمی‌شود؛ غیرفعالش کنید.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="JobDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
@@ -20,7 +20,7 @@
         <HeaderContent>
             <MudTh>عنوان شغل</MudTh>
             <MudTh>کد شغل بیمه</MudTh>
-            <MudTh Style="text-align:left">کارمندان</MudTh>
+            <MudTh Class="num">کارمندان</MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

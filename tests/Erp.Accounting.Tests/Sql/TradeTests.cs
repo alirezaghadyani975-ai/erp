@@ -11,6 +11,7 @@ using Erp.Purchases.Domain;
 using Erp.Sales.Application;
 using Erp.Sales.Domain;
 using Erp.SharedKernel.Domain;
+using Microsoft.Data.SqlClient;
 
 namespace Erp.Accounting.Tests.Sql;
 
@@ -457,6 +458,89 @@ public class TradeTests(SqlFixture db)
             (await db.Run<StockCostingService, List<CostPeriodDto>>(x => x.PeriodsAsync(year, default))).Single(p => p.PeriodNo == 8).Status);
         var again = await db.Run<StockCostingService, List<CostRunResultDto>>(x => x.RunUpToAsync(aban.PeriodId, default));
         Assert.Equal(after.VoucherId, again[^1].VoucherId);
+    }
+
+    [Fact]
+    public async Task Late_purchase_invoice_of_a_closed_month_is_costed_in_the_next_open_month()
+    {
+        if (!db.Enabled) return;
+        var s = await SeedAsync();
+        var item = await NewItemAsync("کالای فاکتور دیررس");
+        var year = await db.Run<FiscalYearService, short>(x => x.CreateAsync(1420, 1, default));
+        async Task<CostPeriodDto> Month(int no) =>
+            (await db.Run<StockCostingService, List<CostPeriodDto>>(x => x.PeriodsAsync(year, default))).Single(p => p.PeriodNo == no);
+        async Task<CostRunResultDto> Compute(int no)
+        {
+            var id = (await Month(no)).PeriodId;
+            return (await db.Run<StockCostingService, List<CostRunResultDto>>(x => x.RunUpToAsync(id, default)))[^1];
+        }
+        SavePurchaseInvoiceRequest Invoice(string date, long receiptLine, decimal price) => new(date, s.Supplier, PayableKind.Trade, null, null, null, null,
+            [new PurchaseLineRequest(item, 10, price, ReceiptLineId: receiptLine)]);
+
+        // فروردین: رسید ۱۰ به ۱۲۰، رسید ۱۰ بدون فاکتور، فروش ۱۴ (میانگین ۶۰ = ۸۴۰)؛ مانده ۶ به ۳۶۰
+        var r1 = await StockAsync(StockDocType.PurchaseReceipt, "1420/01/05", s.Supplier, new StockLineRequest(item, 10));
+        var r2 = await StockAsync(StockDocType.PurchaseReceipt, "1420/01/06", s.Supplier, new StockLineRequest(item, 10));
+        await db.Run<PurchaseInvoiceService, long>(x => x.CreateAsync(Invoice("1420/01/05", r1[0], 120), default));
+        await StockAsync(StockDocType.SalesIssue, "1420/01/10", s.Customer, new StockLineRequest(item, 14));
+        var first = await Compute(1);
+        await db.Run<VoucherService, int>(x => x.MarkPermanentAsync(first.VoucherId!.Value, default));
+        try
+        {
+            // فاکتور دیررس ۱۰ به ۱۰۰: ماه بسته دست نمی‌خورد و محاسبه‌اش رد می‌شود
+            var late = await db.Run<PurchaseInvoiceService, long>(x => x.CreateAsync(Invoice("1420/02/02", r2[0], 100), default));
+            Assert.Equal(CostRunStatus.Computed, (await Month(1)).Status);
+            Assert.Contains("دائم شده", (await Assert.ThrowsAsync<DomainException>(() => Compute(1))).Message);
+
+            // اردیبهشت: از ۱۰۰۰ اختلاف، ۶۰۰ روی ۶ عدد مانده (۹۶۰) و ۴۰۰ روی بهای تمام‌شده؛ فروش ۳ = ۴۸۰
+            await StockAsync(StockDocType.SalesIssue, "1420/02/10", s.Customer, new StockLineRequest(item, 3));
+            var second = await Compute(2);
+            Assert.Contains(second.Notes!, n => n.Contains("600") && n.Contains("400"));
+            var kardex = await db.Run<StockReportService, KardexDto>(x => x.KardexAsync(item, null, null, null, default));
+            Assert.Equal((3m, 480m), (kardex.Closing, kardex.ClosingAmount));
+            Assert.Equal((600m, 960m), (Assert.Single(kardex.Rows, r => r.IsAdjustment).Amount, kardex.Rows.Single(r => r.IsAdjustment).BalanceAmount));
+            var fromSecond = await db.Run<StockReportService, KardexDto>(x => x.KardexAsync(item, null, "1420/02/05", null, default));
+            Assert.Equal((6m, 960m), (fromSecond.Opening, fromSecond.OpeningAmount));
+            var v = await Voucher(second.VoucherId!.Value);
+            Assert.True(v.IsBalanced);
+            Assert.Equal((880m, 880m), (v.Lines.Where(l => l.AccountCode == "7001").Sum(l => l.Debit), v.Lines.Where(l => l.AccountCode == "2206").Sum(l => l.Credit)));
+
+            // اصلاح فاکتور به ۷۰: فقط ماه باز «نیازمند محاسبه دوباره» می‌شود و اختلاف از نو حساب می‌شود (۷۰۰ = ۴۲۰ + ۲۸۰)
+            await db.Run<PurchaseInvoiceService>(x => x.UpdateAsync(late, Invoice("1420/02/02", r2[0], 70), default));
+            Assert.Equal((CostRunStatus.Computed, CostRunStatus.Stale), ((await Month(1)).Status, (await Month(2)).Status));
+            await Compute(2);
+            Assert.Equal(390m, (await db.Run<StockReportService, KardexDto>(x => x.KardexAsync(item, null, null, null, default))).ClosingAmount);
+
+            // کاهش مبلغ بعد از بسته شدن اردیبهشت: خرداد فقط تفاوت تازه را می‌گیرد
+            await db.Run<VoucherService, int>(x => x.MarkPermanentAsync(second.VoucherId!.Value, default));
+            await db.Run<PurchaseInvoiceService>(x => x.UpdateAsync(late, Invoice("1420/02/02", r2[0], 60), default));
+            var third = await Compute(3);
+            Assert.Equal(360m, (await db.Run<StockReportService, KardexDto>(x => x.KardexAsync(item, null, null, null, default))).ClosingAmount);
+            var v3 = await Voucher(third.VoucherId!.Value);
+            Assert.True(v3.IsBalanced);
+            Assert.Equal(70m, v3.Lines.Where(l => l.AccountCode == "7001").Sum(l => l.Credit));
+        }
+        finally
+        {
+            // تست‌های دیگر روی ماه‌های پیش از این کار می‌کنند؛ دیتابیس آزمایشی دوباره باز می‌شود
+            await using var c = new SqlConnection(SqlFixture.ConnectionString);
+            await c.OpenAsync();
+            await using var cmd = new SqlCommand("""
+                DISABLE TRIGGER fin.trg_Vouchers_Protect ON fin.Vouchers;
+                UPDATE fin.Vouchers SET [Status] = 2, VoucherNo = NULL WHERE SourceDocType = 'inv_cost' AND [Status] = 3;
+                ENABLE TRIGGER fin.trg_Vouchers_Protect ON fin.Vouchers;
+                """, c);
+            await cmd.ExecuteNonQueryAsync();
+        }
+    }
+
+    [Fact]
+    public void Late_invoice_difference_is_split_between_stock_and_cost_of_goods_sold()
+    {
+        var available = new Dictionary<int, decimal> { [1] = 2, [2] = 5 };
+        Assert.Equal([(1, 200m), (2, 500m), (null, 300m)], CostAdjustment.Split(1000, 10, 1, available));
+        Assert.Equal([(null, 50m)], CostAdjustment.Split(50, 1, 1, available)); // موجودی را رسید قبلی گرفته است
+        Assert.Equal([(1, 33m), (2, 67m)], CostAdjustment.Split(100, 3, 1, new Dictionary<int, decimal> { [1] = 1, [2] = 9 }));
+        Assert.Equal([(1, -60m), (null, -40m)], CostAdjustment.Split(-100, 10, 1, new Dictionary<int, decimal> { [1] = 6 }));
     }
 
     private async Task<int> NewItemAsync(string title)

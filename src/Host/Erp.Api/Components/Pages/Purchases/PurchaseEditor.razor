@@ -17,13 +17,12 @@
 <FormWithList Title="فاکتور خرید" Load="LoadSideAsync" NewUrl="/purchases/new" CurrentUrl="@SelfUrl" Version="_listVersion" Editing="Dirty">
 <FormToolbar Title="@Heading" Permission="pur.invoice" AuditEntity="PurchaseInvoice" AuditId="Id" IsNew="IsNew" Editing="_editing"
              CanEdit="LockReason is null" CanDelete="LockReason is null" Busy="_saving"
-             SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")" VoucherId="_voucher?.VoucherId" LockReason="@LockReason"
+             SaveText="@(IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")" LockReason="@LockReason"
              OnNew="@(() => Tabs.Go("/purchases/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_voucher is not null)
         {
-            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.ReceiptLong"
-                     Color="@Format.StatusColor((VoucherStatus)_voucher.Status)">سند @_voucher.TempNo — @Format.Status((VoucherStatus)_voucher.Status)</MudChip>
+            <VoucherChip Id="_voucher.VoucherId" TempNo="_voucher.TempNo" Status="_voucher.Status" />
         }
         @if (_returnCount > 0)
         {

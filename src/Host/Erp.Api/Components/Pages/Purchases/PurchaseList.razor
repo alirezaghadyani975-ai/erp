@@ -14,10 +14,10 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/purchases/new"))">فاکتور خرید جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     خرید داخلی کالا: بدهکار معین موجودی گروه هر کالا و ارزش افزوده دریافتنی، بستانکار تأمین‌کننده؛ پرداخت بعداً از خزانه‌داری.
     خرید خدمت با «شناسایی هزینه» ثبت می‌شود.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
@@ -37,9 +37,9 @@
             <MudTh>تأمین‌کننده</MudTh>
             <MudTh>ش. فاکتور</MudTh>
             <MudTh>شرح</MudTh>
-            <MudTh Style="text-align:left">مبلغ کالا</MudTh>
-            <MudTh Style="text-align:left">ارزش افزوده</MudTh>
-            <MudTh Style="text-align:left">جمع</MudTh>
+            <MudTh Class="num">مبلغ کالا</MudTh>
+            <MudTh Class="num">ارزش افزوده</MudTh>
+            <MudTh Class="num">جمع</MudTh>
             <MudTh>سند</MudTh>
         </HeaderContent>
         <RowTemplate>

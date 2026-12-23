@@ -12,10 +12,10 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">گروه جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     هر گروه قواعد خودش را دارد: روز عیدی و سقف آن، روز سنوات، روز مرخصی سال، ساعت کار و ضریب اضافه‌کار و شب‌کاری، سقف بیمه و نرخ‌های بیمه.
     قاعده خالی یعنی همان پارامتر قانونی سال. الگوهای محاسبه به گروه وصل می‌شوند.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="EmploymentGroupDto" Items="_groups" Dense="true" Hover="true" Elevation="0" Loading="_loading"
@@ -25,7 +25,7 @@
             <MudTh>عنوان</MudTh>
             <MudTh>قواعد جایگزین</MudTh>
             <MudTh>نرخ بیمه (کارگر / کارفرما / بیکاری)</MudTh>
-            <MudTh Style="text-align:left">الگو</MudTh>
+            <MudTh Class="num">الگو</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.Code</span></MudTd>

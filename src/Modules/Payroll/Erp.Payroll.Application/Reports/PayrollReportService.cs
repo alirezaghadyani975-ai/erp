@@ -106,17 +106,24 @@ public class PayrollReportService(IPayrollDbContext db, IAccessControl access)
 
     /// <summary>
     /// کاردکس مرخصی: با کارمند، گردش ماه‌به‌ماه سال (استحقاق، استفاده، بازخرید در تسویه، مانده)؛ بدون کارمند، خلاصه همه کارکنان.
-    /// استحقاق هر ماه = LEAVE_DAYS سال × کارکرد ÷ روزهای سال؛ تسویه حساب مانده را صفر می‌کند.
+    /// استحقاق هر ماه = LEAVE_DAYS سال × کارکرد ÷ روزهای سال؛ مانده پایان سال تا سقف LEAVE_CARRY_DAYS به سال بعد می‌رود و
+    /// تسویه حساب مانده را صفر می‌کند.
     /// </summary>
     public async Task<ReportTable> LeaveKardexAsync(PayrollReportFilter f, CancellationToken ct)
     {
         access.Demand(PayrollPermissions.ReportView);
         var settings = await db.Settings.AsNoTracking().SingleAsync(ct);
-        var leaveDays = await db.YearParams.AsNoTracking().Where(p => p.Code == "LEAVE_DAYS").ToDictionaryAsync(p => p.Year, p => p.Value, ct);
+        var yearParams = await db.YearParams.AsNoTracking().Where(p => p.Code == "LEAVE_DAYS" || p.Code == LeaveRules.CarryParam).ToListAsync(ct);
+        var leaveDays = yearParams.Where(p => p.Code == "LEAVE_DAYS").ToDictionary(p => p.Year, p => p.Value);
+        var carryCaps = yearParams.Where(p => p.Code == LeaveRules.CarryParam).ToDictionary(p => p.Year, p => p.Value);
         // روز مرخصی گروه استخدامی الگوی آن ماه (اگر گروه جایگزین کرده باشد)
-        var groupLeave = await db.Templates.AsNoTracking()
-            .Join(db.Groups.AsNoTracking().SelectMany(g => g.Params.Where(p => p.Code == "LEAVE_DAYS")), t => t.GroupId, p => p.GroupId, (t, p) => new { t.Id, p.Value })
-            .ToDictionaryAsync(x => x.Id, x => x.Value, ct);
+        var groupParams = await db.Templates.AsNoTracking()
+            .Join(db.Groups.AsNoTracking().SelectMany(g => g.Params.Where(p => p.Code == "LEAVE_DAYS" || p.Code == LeaveRules.CarryParam)),
+                t => t.GroupId, p => p.GroupId, (t, p) => new { t.Id, p.Code, p.Value })
+            .ToListAsync(ct);
+        var groupLeave = groupParams.Where(x => x.Code == "LEAVE_DAYS").ToDictionary(x => x.Id, x => x.Value);
+        var groupCarry = groupParams.Where(x => x.Code == LeaveRules.CarryParam).ToDictionary(x => x.Id, x => x.Value);
+        decimal? Cap(short year, int? template) => template is int t && groupCarry.TryGetValue(t, out var g) ? g : carryCaps.TryGetValue(year, out var v) ? v : null;
         var query = db.Runs.AsNoTracking().Include(r => r.Attendances).Where(r => r.Year <= f.Year);
         if (f.WorkshopId is int w) query = query.Where(r => r.WorkshopId == w);
         var runs = await query.ToListAsync(ct);
@@ -146,8 +153,11 @@ public class PayrollReportService(IPayrollDbContext db, IAccessControl access)
         {
             decimal balance = 0, opening = 0, earnedYear = 0, usedYear = 0, boughtYear = 0;
             if (detail) rows.Add(new ReportRow(new Dictionary<string, object?> { ["month"] = "مانده از سال‌های قبل", ["balance"] = 0m }));
+            (short Year, int? Template)? last = null;
             foreach (var m in movements.Where(x => x.EmployeeId == id))
             {
+                if (last is { } p && p.Year < m.Year) balance = opening = Math.Round(LeaveRules.Carry(balance, Cap(p.Year, p.Template)), 2);
+                last = (m.Year, m.TemplateId);
                 var yearLeave = m.TemplateId is int tid && groupLeave.TryGetValue(tid, out var gl) ? gl : leaveDays.GetValueOrDefault(m.Year);
                 var earned = Math.Round(yearLeave * m.WorkDays / YearDays(m.Year), 2);
                 balance += earned - m.LeaveDays;
@@ -162,6 +172,7 @@ public class PayrollReportService(IPayrollDbContext db, IAccessControl access)
                         ["bought"] = bought, ["balance"] = Math.Round(balance, 2)
                     }));
             }
+            if (last is { } end && end.Year < f.Year) balance = opening = Math.Round(LeaveRules.Carry(balance, Cap(end.Year, end.Template)), 2);
             if (detail)
                 rows[0] = new ReportRow(new Dictionary<string, object?> { ["month"] = "مانده از سال‌های قبل", ["balance"] = Math.Round(opening, 2) });
             else
@@ -173,7 +184,8 @@ public class PayrollReportService(IPayrollDbContext db, IAccessControl access)
         }
         var who = detail && employees.TryGetValue(f.EmployeeId!.Value, out var one) ? $" — {one.PersonnelNo} {one.DisplayName}" : "";
         return new ReportTable($"کاردکس مرخصی سال {f.Year}{who}",
-            [$"استحقاق سالانه {leaveDays.GetValueOrDefault(f.Year):0.##} روز کاری؛ مانده با تسویه حساب بازخرید و صفر می‌شود."], columns, rows);
+            [$"استحقاق سالانه {leaveDays.GetValueOrDefault(f.Year):0.##} روز کاری؛ مانده با تسویه حساب بازخرید و صفر می‌شود."
+             + (carryCaps.TryGetValue((short)(f.Year - 1), out var carried) ? $" از سال قبل حداکثر {carried:0.##} روز منتقل شده است." : "")], columns, rows);
     }
 
     // ---------------- ۴) خلاصه سالانه اقلام ----------------

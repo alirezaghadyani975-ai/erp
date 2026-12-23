@@ -15,10 +15,10 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/payroll/templates/new"))">الگوی جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     هر الگو اقلامی را که برای گروهی از کارکنان محاسبه می‌شود و فرمول هر قلم را نگه می‌دارد و به یک گروه استخدامی (قواعد عیدی، سنوات،
     مرخصی و بیمه) وصل است. هر کارمند از یک تاریخ به یک الگو وصل می‌شود؛ تغییر الگو حقوق قطعی‌شده را عوض نمی‌کند.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="CalcTemplateListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
@@ -27,8 +27,8 @@
             <MudTh>کد</MudTh>
             <MudTh>عنوان</MudTh>
             <MudTh>گروه استخدامی</MudTh>
-            <MudTh Style="text-align:left">اقلام</MudTh>
-            <MudTh Style="text-align:left">کارکنان</MudTh>
+            <MudTh Class="num">اقلام</MudTh>
+            <MudTh Class="num">کارکنان</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.Code</span></MudTd>

@@ -13,7 +13,7 @@
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/treasury/transfers/new"))">انتقال جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">جابه‌جایی وجه بین صندوق، حساب‌های بانکی و تنخواه‌گردان‌ها (مثل شارژ تنخواه یا واریز صندوق به بانک).</MudText>
+<PageHelp>جابه‌جایی وجه بین صندوق، حساب‌های بانکی و تنخواه‌گردان‌ها (مثل شارژ تنخواه یا واریز صندوق به بانک).</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
@@ -24,7 +24,7 @@
               OnRowClick="@(a => Tabs.Go($"/treasury/transfers/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh>شماره</MudTh><MudTh>تاریخ</MudTh><MudTh>از</MudTh><MudTh>به</MudTh><MudTh>شرح</MudTh>
-            <MudTh Style="text-align:left">مبلغ</MudTh><MudTh Style="text-align:left">کارمزد</MudTh><MudTh>سند</MudTh>
+            <MudTh Class="num">مبلغ</MudTh><MudTh Class="num">کارمزد</MudTh><MudTh>سند</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@Format.No(context.DocNo)</span></MudTd>

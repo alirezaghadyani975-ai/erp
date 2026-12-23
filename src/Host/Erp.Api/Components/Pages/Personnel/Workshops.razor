@@ -10,10 +10,10 @@
     <MudSpacer />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">کارگاه جدید</MudButton>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     هر کارمند در یک کارگاه تأمین اجتماعی است و لیست بیمه ماهانه برای هر کارگاه جدا تهیه می‌شود.
     نرخ‌های بیمه هر کارگاه در فرمول‌های حق بیمه به کار می‌رود. کارگاهی که کارمند دارد حذف نمی‌شود؛ غیرفعالش کنید.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="WorkshopDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
@@ -23,10 +23,10 @@
             <MudTh>عنوان</MudTh>
             <MudTh>کارفرما</MudTh>
             <MudTh>شعبه</MudTh>
-            <MudTh Style="text-align:left">سهم کارگر٪</MudTh>
-            <MudTh Style="text-align:left">سهم کارفرما٪</MudTh>
-            <MudTh Style="text-align:left">بیکاری٪</MudTh>
-            <MudTh Style="text-align:left">کارمندان</MudTh>
+            <MudTh Class="num">سهم کارگر٪</MudTh>
+            <MudTh Class="num">سهم کارفرما٪</MudTh>
+            <MudTh Class="num">بیکاری٪</MudTh>
+            <MudTh Class="num">کارمندان</MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

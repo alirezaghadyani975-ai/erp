@@ -98,4 +98,20 @@ public sealed class SecurityBootstrapper(DatabaseMigrator migrator, CentralDatab
 
         return await db.Companies.AsNoTracking().Where(c => c.IsActive).ToListAsync(ct);
     }
+
+    /// <summary>
+    /// اجرای دوباره نصب‌کننده بعد از نصب نیمه‌کاره: تا وقتی هیچ‌کس وارد برنامه نشده، رمز اولیه admin و رشته اتصال شرکت‌ها
+    /// همان می‌شود که این بار داده شده است. بعد از اولین ورود کاری نمی‌کند.
+    /// </summary>
+    public async Task<bool> RetryUnusedInstallAsync(IReadOnlyDictionary<string, string> configuredCompanies, string initialAdminPassword,
+        CancellationToken ct = default)
+    {
+        var users = await db.Set<User>().Take(2).ToListAsync(ct);
+        if (users is not [{ UserName: AdminUserName, LastLoginAt: null } admin]) return false;
+        admin.SetPassword(PasswordHasher.Hash(initialAdminPassword), mustChange: true, clock.GetUtcNow().UtcDateTime);
+        foreach (var company in await db.Set<Company>().ToListAsync(ct))
+            if (configuredCompanies.TryGetValue(company.Key, out var cs)) company.Update(company.Title, cs, company.IsActive);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
 }

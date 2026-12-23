@@ -7,10 +7,10 @@
 <TabTitle Text="دسته‌چک، سفته و ضمانت‌نامه" />
 
 <MudText Typo="Typo.h5" Class="mb-1">دسته‌چک، سفته و ضمانت‌نامه</MudText>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     اسناد پرداختنی شرکت از قبل اینجا تعریف می‌شوند تا مصرف هر برگ کنترل شود: چک صادره فقط از برگ سفید دسته‌چک،
     سفته و چک تضمینی از دفترچه‌ها و ضمانت‌نامه پرداختی از ضمانت‌نامه‌های تعریف‌شده. برگ مخدوش یا مفقود را باطل کنید.
-</MudText>
+</PageHelp>
 
 <MudTabs Elevation="1" Rounded="true" TabPanelsClass="pa-3" @bind-ActivePanelIndex="_tab">
     @foreach (var kind in new[] { InstrumentKind.ChequeBook, InstrumentKind.PromissoryNoteBook })
@@ -31,7 +31,7 @@
                     <MudTh>عنوان</MudTh>
                     @if (k == InstrumentKind.ChequeBook) { <MudTh>حساب بانکی</MudTh> }
                     <MudTh>بازه برگ‌ها</MudTh><MudTh>تاریخ دریافت</MudTh>
-                    @if (k == InstrumentKind.PromissoryNoteBook) { <MudTh Style="text-align:left">سقف مبلغ</MudTh> }
+                    @if (k == InstrumentKind.PromissoryNoteBook) { <MudTh Class="num">سقف مبلغ</MudTh> }
                     <MudTh>مصرف</MudTh><MudTh>برگ بعدی</MudTh><MudTh></MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -62,7 +62,7 @@
         </MudStack>
         <MudTable T="BankGuaranteeDto" Items="@(_guarantees.Where(g => _showCancelled || g.Status != BankGuaranteeStatus.Cancelled).ToList())" Dense="true" Hover="true" Elevation="0">
             <HeaderContent>
-                <MudTh>شماره</MudTh><MudTh>بانک</MudTh><MudTh Style="text-align:left">مبلغ</MudTh><MudTh>صدور</MudTh><MudTh>اعتبار تا</MudTh>
+                <MudTh>شماره</MudTh><MudTh>بانک</MudTh><MudTh Class="num">مبلغ</MudTh><MudTh>صدور</MudTh><MudTh>اعتبار تا</MudTh>
                 <MudTh>موضوع</MudTh><MudTh>وضعیت</MudTh><MudTh></MudTh>
             </HeaderContent>
             <RowTemplate>

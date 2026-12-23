@@ -87,7 +87,8 @@
   کالا × انبار، بها در `UnitCost/Amount` و `inv.StockLineCosts` (عنصر بها؛ فعلاً مواد)، مانده ماه `inv.CostBalances`، سند ماه با الگوی `inv_cost`
   (فروش: 7001 گروه ← موجودی؛ مصرف: قاعده `cost`؛ برگشت از فروش برعکس). تغییر سند انبار یا فاکتور خرید با تریگر اجرای ماه را «نیازمند محاسبه دوباره»
   می‌کند؛ ماهی که سندش دائم شده سند انبار تازه نمی‌پذیرد. **هیچ بهایی از فی قبلی یا تقریبی نیست**: اطلاعات ناقص (رسید بدون فاکتور، مبدأ بی‌بها)
-  صفر لحاظ و بعد از محاسبه گزارش می‌شود (`CostRunResultDto.Warnings`). منو: فروش، خرید، انبار، تولید، بهای تمام‌شده، مالی.
+  صفر لحاظ و بعد از محاسبه گزارش می‌شود (`CostRunResultDto.Warnings`).
+  فاکتور خرید دیررسِ ماه بسته (اسکریپت ۳۶، `inv.CostAdjustments`، `CostAdjustment.Split`): اختلاف در اولین ماه باز روی موجودی مانده و بهای تمام‌شده. منو: فروش، خرید، انبار، تولید، بهای تمام‌شده، مالی.
 - **نوع کالا** (اسکریپت ۲۶، `inv.ItemCategories`، اجباری): مواد/نیم‌ساخته/محصول/ضایعات/بازرگانی/مصرفی؛ معین موجودی و مجاز بودن
   خرید/فروش/مصرف/ورود و خروج تولید را تعیین می‌کند (سرویس + تریگر 50320).
 - **تولید مرحله ۱** (`src/Modules/Production`، schema `prd`، اسکریپت ۲۷، طرح `docs/production-design.md`): فرمول ساخت (`BomService`) و
@@ -105,17 +106,23 @@
   گزارش‌ها: انبار (`InventoryReportService`)، فروش و خرید (`SalesReportService`، `PurchaseReportService`)، تراز مقایسه‌ای و تحلیل سنی (`AccountAnalysisService`).
 - **انتقال بین انبارها** (اسکریپت ۲۸، `StockTransferService`): جفت حواله ۱۵ و رسید ۵ با SourceModule `transfer`؛ بهای مقصد = میانگین مبدأ.
   **محدوده داده انبار** نوع ۵ (`ScopeKind.Warehouse`، اسکریپت مرکزی ۰۲). سند: کپی و معکوس (`VoucherService.CopyAsync`).
+- **سیستم طراحی** (۱۴۰۵/۱۰/۰۲): رنگ‌ها فقط در `Components/Layout/AppTheme.cs` (روشن و تیره؛ کوکی `erp-theme`) و ظاهر مشترک در
+  `wwwroot/css/design.css`؛ در صفحه‌ها رنگ ثابت و `text-align:left` ننویس. `Color.Secondary` = متن کم‌رنگ. برچسب فیلد همیشه بالای کادر است.
+  عدد با کلاس `num` (رقم یکان زیر هم؛ سرستون `<MudTh Class="num">`)، کد و تاریخ با `code`. متن راهنمای بالای صفحه با `<PageHelp>`، سند حسابداری فرم
+  با `<VoucherChip>`، منو `SideNav` (از `AppMenu`). هر فرم ثبت: `FormToolbar` + `<fieldset class="plain-fieldset view-mode" disabled>` با
+  `<MudForm ReadOnly>`؛ دکمه‌های فقط ویرایش با کلاس `edit-only`. هر صفحه یک دکمه پر (`Variant.Filled` + `Color.Primary`).
+  ردیف کلیک‌شدنی `RowStyle="cursor:pointer"` خودش با صفحه‌کلید کار می‌کند (اسکریپت `App.razor`).
 - پارامتر string کامپوننت را همیشه با `@` بده (`Value="@_date"`)؛ بدون `@` خود متن «_date» فرستاده می‌شود.
 - **بسته نصب** (`installer/`، راهنما `installer/README.md`): `build.ps1` (publish + Inno Setup 6) ← `ErpSetup-x.exe`؛ IIS، SQL نمونه ERP،
   `Erp.Api.exe --setup` (`InstallSetup`: دیتابیس‌ها، admin، `--grant` هویت IIS، حافظه SQL). کلیدهای ورود در `App_Data\keys`.
   فایل‌های Persian `.ps1`/`.iss` با UTF-8 BOM ذخیره شوند (PowerShell 5.1).
 - مخزن: گیت‌هاب خصوصی `alirezaghadyani975-ai/erp`؛ push فقط با دستور ساده `git push` از همین پوشه. وضعیت روز و قدم بعدی: `docs/HANDOFF.md`.
-- بعدی: بازبینی ظاهری فرم‌ها با افزونه UI Design Review، اتصال مستقیم سامانه مودیان (کلید، شماره مالیاتی، صف ارسال)،
+- بعدی: اتصال مستقیم سامانه مودیان (کلید، شماره مالیاتی، صف ارسال)،
   گزارش‌های فروش و خرید، سقف مبلغ و گردش تأیید.
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`36_...sql`؛ دیتابیس مرکزی: `database/central/03_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`37_...sql`؛ دیتابیس مرکزی: `database/central/03_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

@@ -12,10 +12,10 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NewAsync">حکم جدید</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     حکم مقدار اقلام «حکمی» (مزد روزانه، پایه سنوات و ...) را از تاریخ اجرا تا حکم بعدی تعیین می‌کند؛ حقوق هر ماه از حکمِ نافذ در آن ماه حساب می‌شود.
     حکم تازه با مبالغ آخرین حکم کارمند پر می‌شود. اقلام حکمی را در «اقلام حقوق» با منبع «حکم» تعریف کنید.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-2">
@@ -31,7 +31,7 @@
             <MudTh>شماره پرسنلی</MudTh>
             <MudTh>کارمند</MudTh>
             <MudTh>نوع حکم</MudTh>
-            <MudTh Style="text-align:left">مزد روزانه</MudTh>
+            <MudTh Class="num">مزد روزانه</MudTh>
             <MudTh>شرح</MudTh>
         </HeaderContent>
         <RowTemplate>
@@ -72,7 +72,7 @@
                 <MudItem xs="12" sm="6"><EnumSelect TEnum="DecreeType" @bind-Value="_type" Label="نوع حکم" Required="true" /></MudItem>
                 <MudItem xs="12">
                     <table class="voucher-grid">
-                        <thead><tr><th>قلم حکمی</th><th style="text-align:left">مبلغ (ریال)</th></tr></thead>
+                        <thead><tr><th>قلم حکمی</th><th class="num">مبلغ (ریال)</th></tr></thead>
                         <tbody>
                             @foreach (var row in _amounts)
                             {

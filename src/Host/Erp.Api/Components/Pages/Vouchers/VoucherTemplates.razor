@@ -14,16 +14,16 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" OnClick="@(() => Tabs.Go("/vouchers/new"))">سند تازه</MudButton>
     </IfAllowed>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     برای سندهای تکراری (اجاره، استهلاک، حقوق دستی، ...) ردیف‌ها یک بار به‌عنوان الگو ذخیره می‌شوند: در فرم سند، منوی «سند الگو» ←
     «ذخیره ردیف‌ها به‌عنوان الگو». سند تازه با «سند الگو» ← «از الگو: ...» پر می‌شود و مثل هر سند دیگری بررسی و ذخیره می‌شود.
     برای اصلاح ردیف‌های یک الگو، سندی از آن بسازید، ردیف‌ها را اصلاح کنید و با «جایگزین الگوی موجود» دوباره ذخیره کنید.
-</MudText>
+</PageHelp>
 
 <MudPaper Elevation="1">
     <MudTable T="VoucherTemplateListItemDto" Items="_list" Dense="true" Hover="true" Elevation="0" Loading="_loading">
         <HeaderContent>
-            <MudTh>عنوان</MudTh><MudTh>شرح</MudTh><MudTh Style="text-align:left">ردیف</MudTh><MudTh Style="text-align:left">جمع بدهکار</MudTh>
+            <MudTh>عنوان</MudTh><MudTh>شرح</MudTh><MudTh Class="num">ردیف</MudTh><MudTh Class="num">جمع بدهکار</MudTh>
             <MudTh>ساخته‌شده</MudTh><MudTh>وضعیت</MudTh><MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

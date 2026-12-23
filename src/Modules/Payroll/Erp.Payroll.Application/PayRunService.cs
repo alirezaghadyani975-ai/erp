@@ -248,7 +248,7 @@ public class PayRunService(IPayrollDbContext db, IAccessControl access, ICurrent
             .GroupBy(d => d.LoanId).ToDictionary(g => g.Key, g => g.Sum(d => d.Amount));
         var loanItems = items.Where(i => i.Source == PayItemSource.Loan).ToDictionary(i => i.Code, i => i.Id);
         var loanDeductions = new List<RunLoanDeduction>();
-        var facts = await FactsAsync(run, employees, id => plans[id].Parameters.GetValueOrDefault("LEAVE_DAYS"), ct);
+        var facts = await FactsAsync(run, employees, id => plans[id].Parameters, ct);
 
         var warnings = new List<CalcWarningDto>();
         var lines = new List<RunLine>();
@@ -340,9 +340,10 @@ public class PayRunService(IPayrollDbContext db, IAccessControl access, ICurrent
 
     /// <summary>
     /// متغیرهای عیدی، سنوات و مرخصی هر کارمند: کارکرد امسال تا این ماه، روزهای خدمت از استخدام یا آخرین تسویه
-    /// تا ترک کار (یا پایان ماه)، و مانده مرخصی = استحقاق (LEAVE_DAYS × کارکرد ÷ روزهای سال) − مرخصی استفاده‌شده از شروع خدمت.
+    /// تا ترک کار (یا پایان ماه)، و مانده مرخصی = استحقاق (LEAVE_DAYS × کارکرد ÷ روزهای سال) − مرخصی استفاده‌شده از شروع خدمت؛
+    /// مانده پایان هر سال حداکثر تا LEAVE_CARRY_DAYS به سال بعد می‌رود (<see cref="LeaveRules"/>).
     /// </summary>
-    private async Task<Facts> FactsAsync(PayRun run, Dictionary<int, EmployeeRef> employees, Func<int, decimal> leaveDaysFor, CancellationToken ct)
+    private async Task<Facts> FactsAsync(PayRun run, Dictionary<int, EmployeeRef> employees, Func<int, IReadOnlyDictionary<string, decimal>> parametersFor, CancellationToken ct)
     {
         var settings = await db.Settings.AsNoTracking().SingleAsync(ct);
         decimal yearDays = settings.MonthDaysMode == MonthDaysMode.Thirty ? 360 : Enumerable.Range(1, 12).Sum(m => PersianDate.DaysInMonth(run.Year, m));
@@ -374,9 +375,16 @@ public class PayRunService(IPayrollDbContext db, IAccessControl access, ICurrent
             facts.ServiceDays[e.Id] = Math.Max(0, stop.DayNumber - start.DayNumber + 1);
 
             var since = mine.Where(o => o.Year * 100 + o.Month > lastSettlement).ToList();
-            var worked = since.Sum(o => o.WorkDays) + a.WorkDays;
-            var used = since.Sum(o => o.LeaveDays) + a.LeaveDays;
-            facts.LeaveBalance[e.Id] = Math.Round(leaveDaysFor(e.Id) * worked / yearDays - used, 2);
+            var parameters = parametersFor(e.Id);
+            var leaveDays = parameters.GetValueOrDefault("LEAVE_DAYS");
+            decimal? cap = parameters.TryGetValue(LeaveRules.CarryParam, out var c) ? c : null;
+            // سال‌های قبل: مانده پایان هر سال با سقف به سال بعد می‌رود
+            decimal balance = 0;
+            foreach (var y in since.Where(o => o.Year < run.Year).GroupBy(o => o.Year).OrderBy(g => g.Key))
+                balance = LeaveRules.Carry(balance + leaveDays * y.Sum(o => o.WorkDays) / yearDays - y.Sum(o => o.LeaveDays), cap);
+            var thisYear = since.Where(o => o.Year == run.Year).ToList();
+            balance += leaveDays * (thisYear.Sum(o => o.WorkDays) + a.WorkDays) / yearDays - thisYear.Sum(o => o.LeaveDays) - a.LeaveDays;
+            facts.LeaveBalance[e.Id] = Math.Round(balance, 2);
         }
         return facts;
     }
@@ -452,7 +460,7 @@ public class PayRunService(IPayrollDbContext db, IAccessControl access, ICurrent
         var items = await db.PayItems.AsNoTracking().ToDictionaryAsync(i => i.Id, ct);
         var yearParams = await db.YearParams.AsNoTracking().Where(p => p.Year == run.Year).ToDictionaryAsync(p => p.Code, p => p.Value, ct);
         var plan = (await PayPlans.LoadAsync(db, [e.Id], Period(run).End, yearParams, ct))[e.Id];
-        var facts = await FactsAsync(run, new Dictionary<int, EmployeeRef> { [e.Id] = e }, _ => plan.Parameters.GetValueOrDefault("LEAVE_DAYS"), ct);
+        var facts = await FactsAsync(run, new Dictionary<int, EmployeeRef> { [e.Id] = e }, _ => plan.Parameters, ct);
         var mine = run.Lines.Where(l => l.EmployeeId == employeeId).Select(l => (Item: items[l.PayItemId], l.Amount)).ToList();
         decimal Code(string c) => mine.Where(x => x.Item.Code == c).Sum(x => x.Amount);
         var earnings = mine.Where(x => x.Item.Kind == PayItemKind.Earning).Sum(x => x.Amount);

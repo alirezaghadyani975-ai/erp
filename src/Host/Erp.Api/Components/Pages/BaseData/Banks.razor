@@ -11,10 +11,10 @@
     <MudSpacer />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">بانک جدید</MudButton>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     بانک حساب اشخاص از «کد شبا» (رقم‌های ۵ تا ۷ شبا) یا «پیش‌شماره کارت» (۶ رقم اول) همین جدول تشخیص داده می‌شود.
     اگر بانک یا پیش‌شماره جدیدی آمد، همین‌جا اضافه کنید؛ نیازی به تغییر برنامه نیست.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTextField T="string" @bind-Value="_term" Immediate="true" Placeholder="جستجو" Clearable="true" Class="mb-2"

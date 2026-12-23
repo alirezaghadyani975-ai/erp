@@ -10,9 +10,9 @@
     <MudSpacer />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">انبار جدید</MudButton>
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+<PageHelp>
     موجودی و بهای میانگین هر کالا جدا برای هر انبار حساب می‌شود. انباری که سند دارد حذف نمی‌شود؛ غیرفعالش کنید.
-</MudText>
+</PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="WarehouseDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading"
@@ -21,7 +21,7 @@
             <MudTh>کد</MudTh>
             <MudTh>عنوان</MudTh>
             <MudTh>انباردار</MudTh>
-            <MudTh Style="text-align:left">تعداد سند</MudTh>
+            <MudTh Class="num">تعداد سند</MudTh>
             <MudTh></MudTh>
         </HeaderContent>
         <RowTemplate>

@@ -60,7 +60,7 @@ public static class AppMenu
             new("رسیدهای انبار", Icons.Material.Outlined.MoveToInbox, "/inventory/receipts", P(I.ReceiptView)),
             new("حواله‌های انبار", Icons.Material.Outlined.Outbox, "/inventory/issues", P(I.IssueView)),
             new("انتقال بین انبارها", Icons.Material.Outlined.SyncAlt, "/inventory/transfers", P(I.TransferView)),
-            new("گزارش‌های انبار", Icons.Material.Outlined.Assessment, Children:
+            new("گزارش‌های انبار", Icons.Material.Outlined.Assessment, Expanded: false, Children:
             [
                 new("کاردکس کالا", Icons.Material.Outlined.ViewList, "/inventory/kardex", P(I.Kardex)),
                 new("موجودی انبارها", Icons.Material.Outlined.Inventory, "/inventory/balances", P(I.Kardex)),
@@ -123,13 +123,13 @@ public static class AppMenu
         ]),
         new("مالی", Icons.Material.Outlined.AccountBalanceWallet, Children:
         [
-            new("حسابداری", Icons.Material.Outlined.Calculate, Children:
+            new("حسابداری", Icons.Material.Outlined.Calculate, Expanded: false, Children:
             [
                 new("اسناد حسابداری", Icons.Material.Outlined.ReceiptLong, "/vouchers", P(A.VoucherView), NavLinkMatch.All),
                 new("ورود سند از اکسل", Icons.Material.Outlined.UploadFile, "/vouchers/import", P(A.VoucherCreate)),
                 new("سندهای الگو", Icons.Material.Outlined.LibraryBooks, "/vouchers/templates", P(A.VoucherCreate)),
                 new("ترتیب و دائم کردن اسناد", Icons.Material.Outlined.FormatListNumbered, "/vouchers/numbering", P(A.VoucherPermanent, A.VoucherRenumber)),
-                new("گزارش‌ها", Icons.Material.Outlined.Assessment, Children:
+                new("گزارش‌ها", Icons.Material.Outlined.Assessment, Expanded: false, Children:
                 [
                     new("تراز آزمایشی", Icons.Material.Outlined.TableChart, "/reports/trial-balance", P(A.TrialBalance)),
                     new("مرور حساب‌ها", Icons.Material.Outlined.ManageSearch, "/reports/review", P(A.Review)),
@@ -148,11 +148,11 @@ public static class AppMenu
                     new("الگوهای صدور سند", Icons.Material.Outlined.AutoMode, "/posting-templates", P(A.TemplateView)),
                 ]),
             ]),
-            new("هزینه‌ها", Icons.Material.Outlined.RequestQuote, Children:
+            new("هزینه‌ها", Icons.Material.Outlined.RequestQuote, Expanded: false, Children:
             [
                 new("شناسایی هزینه", Icons.Material.Outlined.Receipt, "/expenses", P(ExpensePermissions.View), NavLinkMatch.All),
             ]),
-            new("خزانه‌داری", Icons.Material.Outlined.Savings, Children:
+            new("خزانه‌داری", Icons.Material.Outlined.Savings, Expanded: false, Children:
             [
                 new("دریافت", Icons.Material.Outlined.CallReceived, "/treasury/receipts", P(T.ReceiptView)),
                 new("پرداخت", Icons.Material.Outlined.CallMade, "/treasury/payments", P(T.PaymentView)),

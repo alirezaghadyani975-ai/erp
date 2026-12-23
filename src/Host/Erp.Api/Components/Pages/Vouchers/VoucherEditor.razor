@@ -32,61 +32,52 @@ else
         <Extra>
             @if (_status == VoucherStatus.Draft && !IsSystem && Session.Has(AccountingPermissions.VoucherTemporary))
             {
-                <MudButton Variant="Variant.Filled" Color="Color.Info" StartIcon="@Icons.Material.Outlined.FactCheck"
+                <MudButton Variant="@(_editing ? Variant.Outlined : Variant.Filled)" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.FactCheck"
                            OnClick="MakeTemporaryAsync" Disabled="_busy">@(_editing ? "ذخیره و موقت کردن" : "موقت کردن")</MudButton>
             }
             @if (!_editing && _status == VoucherStatus.Temporary)
             {
                 <IfAllowed Permission="@AccountingPermissions.VoucherPermanent">
-                <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Lock" OnClick="MakePermanentAsync" Disabled="_busy">دائم کردن</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Lock" OnClick="MakePermanentAsync" Disabled="_busy">دائم کردن</MudButton>
                 </IfAllowed>
-                @if (!IsSystem && Session.Has(AccountingPermissions.VoucherDraft))
-                {
-                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Undo" OnClick="ReturnToDraftAsync" Disabled="_busy">برگشت به پیش‌نویس</MudButton>
-                }
             }
             @if (!_editing && Id is not null && _status != VoucherStatus.Void && Session.Has(AccountingPermissions.VoucherPrint))
             {
-                <MudTooltip Text="چاپ سند (A4)">
-                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" Disabled="_busy"
-                               OnClick="@(() => Nav.NavigateTo($"/vouchers/print?ids={Id}&year={_yearId}&auto=true"))">چاپ</MudButton>
-                </MudTooltip>
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" Disabled="_busy"
+                           OnClick="@(() => Nav.NavigateTo($"/vouchers/print?ids={Id}&year={_yearId}&auto=true"))">چاپ</MudButton>
             }
-            @if (!_editing && Id is not null && !IsSystem && Session.Has(AccountingPermissions.VoucherCreate))
-            {
-                <MudTooltip Text="یک سند پیش‌نویس تازه با همین ردیف‌ها">
-                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ContentCopy" Disabled="_busy"
-                               OnClick="@(() => OpenCopy(false))">کپی</MudButton>
-                </MudTooltip>
-                <MudTooltip Text="سند پیش‌نویس تازه با جابه‌جایی بدهکار و بستانکار (برای خنثی کردن این سند)">
-                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.SwapHoriz" Disabled="_busy"
-                               OnClick="@(() => OpenCopy(true))">سند معکوس</MudButton>
-                </MudTooltip>
-            }
-            @if (!_editing && Id is not null && (_status is VoucherStatus.Draft or VoucherStatus.Temporary) && !IsSystem
-                 && Session.Has(AccountingPermissions.VoucherVoid))
-            {
-                <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Block" OnClick="VoidAsync" Disabled="_busy">باطل کردن</MudButton>
-            }
-            @if (!IsSystem && (_editing || Id is not null) && Session.Has(AccountingPermissions.VoucherCreate))
+            @if (_editing && !IsSystem && Session.Has(AccountingPermissions.VoucherCreate))
             {
                 <MudMenu Label="سند الگو" StartIcon="@Icons.Material.Outlined.LibraryBooks" Variant="Variant.Outlined" Disabled="_busy"
                          AnchorOrigin="Origin.BottomLeft" OpenChanged="TemplatesMenuOpened">
-                    @if (_editing)
+                    @foreach (var t in _templates)
                     {
-                        @foreach (var t in _templates)
-                        {
-                            <MudMenuItem OnClick="() => ApplyTemplateAsync(t.Id)">از الگو: @t.Title</MudMenuItem>
-                        }
-                        @if (_templates.Count == 0)
-                        {
-                            <MudMenuItem Disabled="true">الگوی فعالی تعریف نشده است</MudMenuItem>
-                        }
+                        <MudMenuItem OnClick="() => ApplyTemplateAsync(t.Id)">از الگو: @t.Title</MudMenuItem>
                     }
-                    @if (Session.Has(AccountingPermissions.VoucherTemplateEdit))
+                    @if (_templates.Count == 0)
                     {
-                        <MudMenuItem Icon="@Icons.Material.Outlined.BookmarkAdd" OnClick="OpenSaveTemplate">ذخیره ردیف‌ها به‌عنوان الگو</MudMenuItem>
-                        <MudMenuItem Icon="@Icons.Material.Outlined.List" OnClick="@(() => Tabs.Go("/vouchers/templates"))">مدیریت سندهای الگو</MudMenuItem>
+                        <MudMenuItem Disabled="true">الگوی فعالی تعریف نشده است</MudMenuItem>
+                    }
+                    @TemplateItems
+                </MudMenu>
+            }
+            @if (!_editing && Id is not null && !IsSystem && HasMoreActions)
+            {
+                <MudMenu Icon="@Icons.Material.Outlined.MoreVert" AriaLabel="کارهای دیگر سند" Disabled="_busy" Dense="true" AnchorOrigin="Origin.BottomLeft">
+                    @if (_status == VoucherStatus.Temporary && Session.Has(AccountingPermissions.VoucherDraft))
+                    {
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Undo" OnClick="ReturnToDraftAsync">برگشت به پیش‌نویس</MudMenuItem>
+                    }
+                    @if (Session.Has(AccountingPermissions.VoucherCreate))
+                    {
+                        <MudMenuItem Icon="@Icons.Material.Outlined.ContentCopy" OnClick="@(() => OpenCopy(false))">کپی در یک سند پیش‌نویس تازه</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.SwapHoriz" OnClick="@(() => OpenCopy(true))">سند معکوس (جابه‌جایی بدهکار و بستانکار)</MudMenuItem>
+                        @TemplateItems
+                    }
+                    @if ((_status is VoucherStatus.Draft or VoucherStatus.Temporary) && Session.Has(AccountingPermissions.VoucherVoid))
+                    {
+                        <MudDivider />
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Block" IconColor="Color.Error" OnClick="VoidAsync">باطل کردن سند</MudMenuItem>
                     }
                 </MudMenu>
             }
@@ -109,9 +100,10 @@ else
         </MudAlert>
     }
 
+    <div class="@(ReadOnly ? "view-mode" : null)">
     <MudPaper Class="pa-4 mb-3" Elevation="1">
         <MudGrid Spacing="2">
-            <MudItem xs="12" sm="4" md="2">
+            <MudItem xs="6" sm="4" md="2">
                 <MudSelect T="short" Label="سال مالی" @bind-Value="_yearId" Disabled="Id is not null"
                            Variant="Variant.Outlined" Margin="Margin.Dense">
                     @foreach (var y in _years)
@@ -120,10 +112,10 @@ else
                     }
                 </MudSelect>
             </MudItem>
-            <MudItem xs="12" sm="4" md="2">
+            <MudItem xs="6" sm="4" md="3">
                 <PersianDateField @bind-Value="_date" Label="تاریخ" Disabled="ReadOnly" />
             </MudItem>
-            <MudItem xs="12" md="8">
+            <MudItem xs="12" md="7">
                 <MudTextField T="string" Label="شرح سند" @bind-Value="_description" Variant="Variant.Outlined"
                               Margin="Margin.Dense" Disabled="ReadOnly" />
             </MudItem>
@@ -147,24 +139,28 @@ else
                 {
                     var line = _lines[i];
                     var rowNo = i + 1;
-                    <tr @key="line.Key">
+                    if (ReadOnly)
+                    {
+                        <tr @key="line.Key">
+                            <td class="row-no">@rowNo</td>
+                            <td class="col-account">
+                                <div class="line-account"><span class="code">@line.Account?.Code</span> @line.Account?.Title</div>
+                                <div class="line-details-text">
+                                    @foreach (var d in line.Details.Where(d => d is not null)) { <span><span class="code">@d!.Code</span> @d.Title</span> }
+                                </div>
+                            </td>
+                            <td class="line-desc">@line.Description</td>
+                            <td class="num">@(line.Debit == 0 ? "" : Format.Amount(line.Debit))</td>
+                            <td class="num">@(line.Credit == 0 ? "" : Format.Amount(line.Credit))</td>
+                            <td></td>
+                        </tr>
+                        continue;
+                    }
+                    var detailed = line.Account is { DetailLevels.Count: > 0 };
+                    <tr @key="line.Key" class="@(detailed ? "has-details" : null)">
                         <td class="row-no">@rowNo</td>
                         <td class="col-account">
                             <AccountPicker Value="line.Account" ValueChanged="a => AccountChanged(line, a)" Disabled="ReadOnly" />
-                            @if (line.Account is { DetailLevels.Count: > 0 } account)
-                            {
-                                <div class="detail-chip-row mt-1">
-                                    @foreach (var level in account.DetailLevels.OrderBy(l => l.LevelNo))
-                                    {
-                                        var idx = level.LevelNo - 1;
-                                        <DetailPicker Value="line.Details[idx]" ValueChanged="d => line.Details[idx] = d"
-                                                      AllowedTypeIds="level.DetailTypeIds" RoleIds="level.RoleIds"
-                                                      CostNature="account.CostNature" CostFunction="account.CostFunction"
-                                                      Label="@($"تفصیلی {level.LevelNo}")"
-                                                      Required="level.IsRequired" Disabled="ReadOnly" />
-                                    }
-                                </div>
-                            }
                         </td>
                         <td>
                             <MudTextField T="string" @bind-Value="line.Description" Placeholder="@_description"
@@ -181,17 +177,32 @@ else
                                              Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="ReadOnly" />
                         </td>
                         <td class="col-actions">
-                            @if (!ReadOnly)
-                            {
-                                <MudTooltip Text="اختلاف سند را در این ردیف بنشان">
-                                    <MudIconButton Icon="@Icons.Material.Outlined.Balance" Size="Size.Small"
-                                                   OnClick="() => Balance(line)" aria-label="تراز کردن با این ردیف" />
-                                </MudTooltip>
-                                <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error"
-                                               OnClick="() => RemoveLine(line)" aria-label="حذف ردیف" />
-                            }
+                            <MudTooltip Text="اختلاف سند را در این ردیف بنشان">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Balance" Size="Size.Small"
+                                               OnClick="() => Balance(line)" aria-label="تراز کردن با این ردیف" />
+                            </MudTooltip>
+                            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error"
+                                           OnClick="() => RemoveLine(line)" aria-label="حذف ردیف" />
                         </td>
                     </tr>
+                    @if (line.Account is { DetailLevels.Count: > 0 } account)
+                    {
+                        <tr @key="@($"{line.Key}-d")" class="line-details">
+                            <td></td>
+                            <td colspan="5">
+                                <div class="detail-chip-row">
+                                    @foreach (var level in account.DetailLevels.OrderBy(l => l.LevelNo))
+                                    {
+                                        var idx = level.LevelNo - 1;
+                                        <DetailPicker Value="line.Details[idx]" ValueChanged="d => line.Details[idx] = d"
+                                                      AllowedTypeIds="level.DetailTypeIds" RoleIds="level.RoleIds"
+                                                      CostNature="account.CostNature" CostFunction="account.CostFunction"
+                                                      Label="@($"تفصیلی {level.LevelNo}")" Required="level.IsRequired" />
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
                 }
             </tbody>
             <tfoot>
@@ -203,14 +214,14 @@ else
                             <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="AddLine">ردیف جدید</MudButton>
                         }
                     </td>
-                    <td style="text-align:left">جمع</td>
+                    <td class="total-label">جمع</td>
                     <td class="num">@Format.Amount(TotalDebit)</td>
                     <td class="num">@Format.Amount(TotalCredit)</td>
                     <td></td>
                 </tr>
                 <tr>
                     <td></td><td></td>
-                    <td style="text-align:left">اختلاف</td>
+                    <td class="total-label">اختلاف</td>
                     <td colspan="2" class="num @(Difference == 0 ? "diff-ok" : "diff-bad")">
                         @(Difference == 0 ? "تراز است" : Format.Amount(Math.Abs(Difference)) + (Difference > 0 ? " (بدهکار بیشتر)" : " (بستانکار بیشتر)"))
                     </td>
@@ -219,7 +230,7 @@ else
             </tfoot>
         </table>
     </MudPaper>
-
+    </div>
 }
 
 </FormWithList>
@@ -263,6 +274,18 @@ else
 </MudDialog>
 
 @code {
+    /// <summary>گزینه‌های مشترک الگو در منوی ویرایش و منوی «کارهای دیگر».</summary>
+    private RenderFragment TemplateItems => __builder =>
+    {
+        if (!Session.Has(AccountingPermissions.VoucherTemplateEdit)) return;
+        <MudMenuItem Icon="@Icons.Material.Outlined.BookmarkAdd" OnClick="OpenSaveTemplate">ذخیره ردیف‌ها به‌عنوان سند الگو</MudMenuItem>
+        <MudMenuItem Icon="@Icons.Material.Outlined.List" OnClick="@(() => Tabs.Go("/vouchers/templates"))">مدیریت سندهای الگو</MudMenuItem>
+    };
+
+    private bool HasMoreActions => Session.Has(AccountingPermissions.VoucherCreate)
+        || (_status == VoucherStatus.Temporary && Session.Has(AccountingPermissions.VoucherDraft))
+        || (_status is VoucherStatus.Draft or VoucherStatus.Temporary && Session.Has(AccountingPermissions.VoucherVoid));
+
     [Parameter] public long? Id { get; set; }
 
     private List<VoucherTemplateListItemDto> _templates = [];

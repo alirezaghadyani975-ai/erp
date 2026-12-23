@@ -15,7 +15,7 @@
 
 <FormWithList Title="@Noun" Load="LoadSideAsync" NewUrl="@($"{BaseUrl}/new")" CurrentUrl="@SelfUrl" Version="_listVersion" Editing="Dirty">
 <FormToolbar Title="@Heading" Permission="@(IsPayment ? "trs.payment" : "trs.receipt")" AuditEntity="@(IsPayment ? "Payment" : "Receipt")" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!Locked" CanDelete="!Locked" Busy="_saving"
-             SaveText="@(_opening ? "ذخیره" : IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")" VoucherId="_voucher?.VoucherId"
+             SaveText="@(_opening ? "ذخیره" : IsNew ? "ثبت و صدور سند" : "ذخیره و اصلاح سند")"
              LockReason="@(Locked ? _lockReason ?? "سند حسابداری این فرم دائم شده است؛ فرم فقط قابل مشاهده است." : null)"
              OnNew="@(() => Tabs.Go($"{BaseUrl}/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
@@ -25,8 +25,7 @@
         }
         @if (_voucher is not null)
         {
-            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.ReceiptLong"
-                     Color="@Format.StatusColor((VoucherStatus)_voucher.Status)">سند @_voucher.TempNo — @Format.Status((VoucherStatus)_voucher.Status)</MudChip>
+            <VoucherChip Id="_voucher.VoucherId" TempNo="_voucher.TempNo" Status="_voucher.Status" />
         }
     </Chips>
 </FormToolbar>
@@ -196,7 +195,7 @@
                                 <MudItem xs="6" md="3"><PersianDateField @bind-Value="line.Due" Label="سررسید" Required="true" Disabled="ReadOnly" /></MudItem>
                                 @if (!IsPayment)
                                 {
-                                    <MudItem xs="6" md="2"><BankSelect @bind-Value="line.ChequeBankId" /></MudItem>
+                                    <MudItem xs="6" md="2"><BankSelect @bind-Value="line.ChequeBankId" Disabled="ReadOnly" /></MudItem>
                                     <MudItem xs="6" md="2"><MudTextField @bind-Value="line.Branch" Label="شعبه" MaxLength="100" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
                                     <MudItem xs="6" md="5"><MudTextField @bind-Value="line.Drawer" Label="صادرکننده" MaxLength="200" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
                                     <MudItem xs="6" md="3"><MudTextField @bind-Value="line.AccountNo" Label="شماره حساب صادرکننده" MaxLength="30" Disabled="ReadOnly" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>

@@ -7,26 +7,27 @@
 
 <TabTitle Text="@(Id is null ? "انتقال جدید" : $"انتقال {Format.No(_docNo)}")" />
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Spacing="2" Wrap="Wrap.Wrap">
-    <MudText Typo="Typo.h5">@(Id is null ? "انتقال بین انبارها" : $"انتقال {Format.No(_docNo)}")</MudText>
-    @if (_receiptId is long rid)
-    {
-        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Tabs.Go($"/inventory/issues/{Id}"))">حواله انتقال @Format.No(_docNo)</MudChip>
-        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Tabs.Go($"/inventory/receipts/{rid}"))">رسید انتقال @Format.No(_receiptNo)</MudChip>
-    }
-    <MudSpacer />
-    <IfAllowed Permission="@(Id is null ? InventoryPermissions.TransferCreate : InventoryPermissions.TransferEdit)">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Save" OnClick="SaveAsync" Disabled="_busy">ذخیره</MudButton>
-    </IfAllowed>
-    @if (Id is not null)
-    {
-        <IfAllowed Permission="@InventoryPermissions.TransferDelete">
-            <MudButton Color="Color.Error" OnClick="DeleteAsync" Disabled="_busy">حذف</MudButton>
-        </IfAllowed>
-    }
-    <MudButton OnClick="@(() => Tabs.Go("/inventory/transfers"))">فهرست</MudButton>
-</MudStack>
+@if (_missing is not null)
+{
+    <MudAlert Severity="Severity.Warning">@_missing <MudLink Href="/inventory/transfers">برگشت به فهرست</MudLink></MudAlert>
+    return;
+}
 
+<FormToolbar Title="@(Id is null ? "انتقال بین انبارها" : $"انتقال {Format.No(_docNo)}")" Permission="inv.transfer" IsNew="Id is null" Editing="_editing" Busy="_busy"
+             OnNew="@(() => Tabs.Go("/inventory/transfers/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+    <Chips>
+        @if (_receiptId is long rid)
+        {
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Tabs.Go($"/inventory/issues/{Id}"))">حواله انتقال @Format.No(_docNo)</MudChip>
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Tabs.Go($"/inventory/receipts/{rid}"))">رسید انتقال @Format.No(_receiptNo)</MudChip>
+        }
+    </Chips>
+    <Extra>
+    </Extra>
+</FormToolbar>
+
+<fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
+<MudForm Spacing="0" ReadOnly="!_editing">
 <MudPaper Class="pa-3 mb-3" Elevation="1">
     <MudGrid Spacing="2">
         <MudItem xs="12" sm="3"><PersianDateField @bind-Value="_date" Label="تاریخ" Required="true" /></MudItem>
@@ -50,7 +51,7 @@
     <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1">
         <MudText Typo="Typo.h6">کالاها</MudText>
         <MudSpacer />
-        <MudButton StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => _lines.Add(new Line()))">ردیف جدید</MudButton>
+        <MudButton Class="edit-only" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => _lines.Add(new Line()))">ردیف جدید</MudButton>
     </MudStack>
     <table class="voucher-grid">
         <thead><tr><th>#</th><th>کالا</th><th>مقدار</th><th>واحد</th><th>شرح</th><th></th></tr></thead>
@@ -78,6 +79,8 @@
         جمع مقدار: @_lines.Sum(l => l.Quantity).ToString("#,0.######") در @_lines.Count(l => l.Item is not null) ردیف. موجودی انبار مبدأ در تاریخ انتقال کنترل می‌شود.
     </MudText>
 </MudPaper>
+</MudForm>
+</fieldset>
 
 @code {
     [Parameter] public long? Id { get; set; }
@@ -98,14 +101,30 @@
     private long? _receiptId;
     private bool _busy;
 
-    protected override async Task OnInitializedAsync()
+    private bool _editing;
+    private string? _missing;
+
+    protected override Task OnInitializedAsync()
+    {
+        _editing = Id is null;
+        return LoadAsync();
+    }
+
+    private async Task CancelAsync()
+    {
+        if (Id is null) { Tabs.Go("/inventory/transfers"); return; }
+        await LoadAsync();
+        _editing = false;
+    }
+
+    private async Task LoadAsync()
     {
         _warehouses = (await Backend.Run<WarehouseService, List<WarehouseDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
         _items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, true, default))).Value ?? [];
         if (Id is long id)
         {
             var r = await Backend.Run<StockTransferService, StockTransferDto>(s => s.GetAsync(id, default));
-            if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+            if (!r.Success) { _missing = r.Error; return; }
             var t = r.Value!;
             (_docNo, _date, _fromWh, _toWh, _description, _receiptId, _receiptNo) =
                 (t.DocNo, t.Date, t.FromWarehouseId, t.ToWarehouseId, t.Description, t.ReceiptId, t.ReceiptNo);
@@ -135,6 +154,7 @@
             {
                 var r = await Backend.Run<StockTransferService>(s => s.UpdateAsync(id, request, default));
                 if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+                _editing = false;
                 Snackbar.Add("انتقال ذخیره شد.", Severity.Success);
             }
             else
