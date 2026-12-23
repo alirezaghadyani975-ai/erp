@@ -251,7 +251,7 @@ public class PayrollReportService(IPayrollDbContext db, IAccessControl access)
                 ["employer"] = Sum(i => i.Kind == PayItemKind.EmployerShare), ["prov"] = Sum(i => i.Kind == PayItemKind.Provision)
             });
         }).ToList();
-        return new ReportTable($"سوابق حقوق {e.PersonnelNo} {e.DisplayName} — سال {f.Year}", Subtitle(runs, f), columns, rows);
+        return new ReportTable($"سوابق حقوق {e.PersonnelNo} {e.DisplayName} — سال {f.Year}", Subtitle(runs, f), columns, rows, Chart: new ReportChart("خالص پرداختی", "month", "net"));
     }
 
     // ---------------- ۶) هزینه حقوق به تفکیک مرکز هزینه ----------------

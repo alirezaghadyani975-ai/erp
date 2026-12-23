@@ -10,6 +10,7 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
     <MudText Typo="Typo.h5">@Title</MudText>
     <MudSpacer />
+    <ColumnPicks />
     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.FactCheck" OnClick="@(() => Tabs.Go(ReportUrl))">گزارش چک‌ها</MudButton>
     <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
     <IfAllowed Url=@($"{BaseUrl}/new")>

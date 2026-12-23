@@ -8,6 +8,7 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Spacing="2" Wrap="Wrap.Wrap">
     <MudText Typo="Typo.h5">گزارش‌های تولید</MudText>
     <MudSpacer />
+    <ColumnPicks />
     <PersianDateField @bind-Value="_from" Label="از تاریخ" />
     <PersianDateField @bind-Value="_to" Label="تا تاریخ" />
     <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">نمایش</MudButton>

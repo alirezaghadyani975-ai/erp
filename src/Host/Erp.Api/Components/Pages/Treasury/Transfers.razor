@@ -8,6 +8,7 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
     <MudText Typo="Typo.h5">انتقال وجه داخل سازمان</MudText>
     <MudSpacer />
+    <ColumnPicks />
     <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
     <IfAllowed Url="/treasury/transfers/new">
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/treasury/transfers/new"))">انتقال جدید</MudButton>

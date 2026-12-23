@@ -301,6 +301,7 @@ public static class DependencyInjection
         services.AddScoped<StockDocService>();
         services.AddScoped<StockReportService>();
         services.AddScoped<InventoryReportService>();
+        services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, InventoryReminders>();
         services.AddScoped<StockTransferService>();
         services.AddScoped<StockCostingService>();
         return services;

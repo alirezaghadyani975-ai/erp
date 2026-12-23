@@ -8,6 +8,7 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
     <MudText Typo="Typo.h5">وام و مساعده کارکنان</MudText>
     <MudSpacer />
+    <ColumnPicks />
     <IfAllowed Permission="@PayrollPermissions.LoanCreate">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">وام یا مساعده جدید</MudButton>
     </IfAllowed>

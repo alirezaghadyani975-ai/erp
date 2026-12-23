@@ -6,6 +6,7 @@
 @inject NavigationManager Nav
 @inject Erp.Api.Infrastructure.AppSession Session
 @inject UserPrefs Prefs
+@inject ReminderCenter Reminders
 
 <TabTitle Text="صفحه نخست" />
 
@@ -50,6 +51,21 @@
 
 <div class="home-grid">
     <section>
+        @if (_data is { Trend.Count: > 1 } && (_layout.Shows(HomeLayout.TrendIncome) || _layout.Shows(HomeLayout.TrendCash)))
+        {
+            var labels = _data.Trend.Select(t => t.Title).ToList();
+            <div class="home-charts">
+                @if (_layout.Shows(HomeLayout.TrendIncome))
+                {
+                    <TrendChart Title="درآمد و هزینه ماه‌ها" Labels="labels"
+                                Series="@([new("درآمد", _data.Trend.Select(t => t.Revenue).ToList()), new("هزینه", _data.Trend.Select(t => t.Expense).ToList())])" />
+                }
+                @if (_layout.Shows(HomeLayout.TrendCash))
+                {
+                    <TrendChart Title="موجودی نقد و بانک در پایان ماه" Line="true" Labels="labels" Series="@([new("موجودی", _data.Trend.Select(t => t.Cash).ToList())])" />
+                }
+            </div>
+        }
         @if (!CanSeeDashboard)
         {
             <MudPaper Class="pa-4" Elevation="1">
@@ -109,14 +125,14 @@
                 </div>
             </div>
         }
-        @if (_layout.Shows(HomeLayout.Tasks) && (_alerts.Count > 0 || _data is { DraftCount: > 0 } or { TemporaryCount: > 0 }))
+        @if (_layout.Shows(HomeLayout.Tasks) && (Tasks.Count > 0 || _data is { DraftCount: > 0 } or { TemporaryCount: > 0 }))
         {
             <div>
                 <h2 class="home-title">کارهای مانده</h2>
                 <div class="home-list">
-                    @foreach (var a in _alerts)
+                    @foreach (var a in Tasks)
                     {
-                        <a class="warn" href="@a.Url"><MudIcon Icon="@Icons.Material.Outlined.WarningAmber" /><span>@a.Text</span></a>
+                        <a class="@(a.Overdue ? "warn" : null)" href="@a.Url"><MudIcon Icon="@(a.Overdue ? Icons.Material.Outlined.WarningAmber : Icons.Material.Outlined.Schedule)" /><span>@a.Text</span></a>
                     }
                     @if (_data?.TemporaryCount > 0)
                     {
@@ -153,7 +169,7 @@
     private List<(string Key, string Title)> Parts =>
     [
         .. (_data?.Kpis ?? []).Select(k => (HomeLayout.Kpi(k.Key), $"شاخص «{k.Title}»")),
-        .. CanSeeDashboard ? [(HomeLayout.Vouchers, "آخرین سندها")] : Array.Empty<(string, string)>(),
+        .. CanSeeDashboard ? [(HomeLayout.TrendIncome, "نمودار درآمد و هزینه"), (HomeLayout.TrendCash, "نمودار موجودی نقد"), (HomeLayout.Vouchers, "آخرین سندها")] : Array.Empty<(string, string)>(),
         (HomeLayout.Tasks, "کارهای مانده"),
     ];
 
@@ -170,7 +186,10 @@
         await LoadAsync();
     }
 
-    private List<InventoryAlertDto> _alerts = [];
+    /// <summary>سندهای پیش‌نویس و موقت با تعداد کل همین‌جا می‌آیند، پس یادآوری ماه‌های قبلشان تکرار نمی‌شود.</summary>
+    private List<Erp.SharedKernel.Reminders.Reminder> Tasks =>
+        Reminders.Items.Where(r => !CanSeeDashboard || r.Kind != Erp.Accounting.Application.Reports.AccountingReminders.Vouchers).ToList();
+
     private List<UserStateDto> _drafts = [];
     private SetupGuide? _guide;
 
@@ -190,9 +209,7 @@
 
     private async Task LoadAsync()
     {
-        // هشدارها مستقل از داشبورد مالی؛ بدون مجوز گزارش انبار فهرست خالی برمی‌گردد
-        var alerts = await Backend.Run<InventoryReportService, List<InventoryAlertDto>>(s => s.AlertsAsync(default));
-        if (alerts.Success) _alerts = alerts.Value!;
+        await Reminders.RefreshAsync(); // مستقل از داشبورد مالی؛ هر ماژول مجوز خودش را کنترل می‌کند
         await LoadDraftsAsync();
         if (!CanSeeDashboard) return;
         var r = await Backend.Run<DashboardService, DashboardDto>(s => s.GetAsync(default));

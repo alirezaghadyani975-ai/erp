@@ -8,6 +8,7 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
     <MudText Typo="Typo.h5">احکام حقوقی</MudText>
     <MudSpacer />
+    <ColumnPicks />
     <IfAllowed Permission="@PayrollPermissions.DecreeCreate">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NewAsync">حکم جدید</MudButton>
     </IfAllowed>

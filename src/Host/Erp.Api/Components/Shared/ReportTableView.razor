@@ -1,6 +1,7 @@
 @* نمایش، چاپ و اکسل یک گزارش جدولی (ReportTable) با سرستون گروهی، ردیف جمع و سطح دوم باز و بسته‌شونده.
-   چاپ همان حالتی را می‌گیرد که روی صفحه است؛ اکسل همیشه هر دو سطح را دارد. *@
+   چاپ همان حالتی را می‌گیرد که روی صفحه است؛ اکسل همیشه هر دو سطح و همه ستون‌ها را دارد. *@
 @inject IJSRuntime JS
+@inject UserPrefs Prefs
 
 @if (Report is { } r)
 {
@@ -8,6 +9,7 @@
     {
         <style>@@media print { @@page { size: A4 landscape; margin: 8mm; } }</style>
     }
+    var columns = r.Columns.Where((c, i) => i == 0 || !_hidden.Contains(Name(c))).ToList();
     <div class="report-sheet">
         <div class="report-sheet-head">
             <div>
@@ -20,6 +22,10 @@
                     <MudButton Variant="Variant.Text" StartIcon="@(_allOpen ? Icons.Material.Outlined.UnfoldLess : Icons.Material.Outlined.UnfoldMore)"
                                OnClick="ToggleAll">@(_allOpen ? "بستن همه" : $"باز کردن همه{(r.ChildTitle is null ? "" : $" ({r.ChildTitle})")}")</MudButton>
                 }
+                @if (r.Columns.Count > 2)
+                {
+                    <ColumnMenu Titles="r.Columns.Skip(1).Select(Name).ToList()" Hidden="_hidden" Toggled="ToggleColumnAsync" Reset="ResetColumnsAsync" />
+                }
                 <ExcelButton Build="BuildExcel" Disabled="r.Rows.Count == 0" />
                 <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" Disabled="r.Rows.Count == 0"
                            OnClick="@(() => JS.InvokeVoidAsync("print").AsTask())">چاپ</MudButton>
@@ -31,14 +37,19 @@
         }
         else
         {
-            var grouped = r.Columns.Any(c => c.Group is not null);
+            var grouped = columns.Any(c => c.Group is not null);
+            @if (r.Chart is { } chart && r.Rows.Count > 1)
+            {
+                var (labels, series) = ChartData(r, chart);
+                <TrendChart Title="@chart.Title" Money="r.Columns.First(c => c.Key == chart.Series[0]).Kind == ReportColumnKind.Amount" Labels="labels" Series="series" />
+            }
             <div class="report-scroll">
                 <table class="report-grid">
                     <thead>
                         @if (grouped)
                         {
                             <tr>
-                                @foreach (var block in Blocks(r.Columns))
+                                @foreach (var block in Blocks(columns))
                                 {
                                     if (block.Group is null)
                                     {
@@ -51,12 +62,12 @@
                                 }
                             </tr>
                             <tr>
-                                @foreach (var c in r.Columns.Where(c => c.Group is not null)) { <th class="@Css(c)">@c.Title</th> }
+                                @foreach (var c in columns.Where(c => c.Group is not null)) { <th class="@Css(c)">@c.Title</th> }
                             </tr>
                         }
                         else
                         {
-                            <tr>@foreach (var c in r.Columns) { <th class="@Css(c)">@c.Title</th> }</tr>
+                            <tr>@foreach (var c in columns) { <th class="@Css(c)">@c.Title</th> }</tr>
                         }
                     </thead>
                     <tbody>
@@ -65,9 +76,9 @@
                             var hasChildren = row.Children is { Count: > 0 };
                             var open = hasChildren && _open.Contains(row);
                             <tr class="@(hasChildren ? "report-parent" : null)" @onclick="() => Toggle(row)">
-                                @for (var i = 0; i < r.Columns.Count; i++)
+                                @for (var i = 0; i < columns.Count; i++)
                                 {
-                                    var c = r.Columns[i];
+                                    var c = columns[i];
                                     <td class="@Css(c)">
                                         @if (i == 0 && hasChildren)
                                         {
@@ -83,19 +94,19 @@
                                 foreach (var child in row.Children!)
                                 {
                                     <tr class="report-child">
-                                        @foreach (var c in r.Columns) { <td class="@Css(c)">@Text(c, child[c.Key])</td> }
+                                        @foreach (var c in columns) { <td class="@Css(c)">@Text(c, child[c.Key])</td> }
                                     </tr>
                                 }
                             }
                         }
                     </tbody>
-                    @if (r.Columns.Any(c => c.Sum && c.Kind is ReportColumnKind.Amount or ReportColumnKind.Number))
+                    @if (columns.Any(c => c.Sum && c.Kind is ReportColumnKind.Amount or ReportColumnKind.Number))
                     {
                         <tfoot>
                             <tr>
-                                @for (var i = 0; i < r.Columns.Count; i++)
+                                @for (var i = 0; i < columns.Count; i++)
                                 {
-                                    var c = r.Columns[i];
+                                    var c = columns[i];
                                     <td class="@Css(c)">
                                         @if (i == 0) { <span>جمع (@r.Rows.Count)</span> }
                                         else if (c.Sum && c.Kind is ReportColumnKind.Amount or ReportColumnKind.Number) { @Text(c, r.Total(c.Key)) }
@@ -113,16 +124,41 @@
 @code {
     [Parameter] public ReportTable? Report { get; set; }
 
+    /// <summary>نوع گزارش در صفحه‌ای که چند گزارش دارد؛ ستون‌های پنهان هر نوع جدا نگه داشته می‌شود.</summary>
+    [Parameter] public string? Kind { get; set; }
+    [CascadingParameter] public TabContext? Context { get; set; }
+
     private readonly HashSet<ReportRow> _open = new(ReferenceEqualityComparer.Instance);
     private ReportTable? _shown;
     private bool _allOpen;
 
-    protected override void OnParametersSet()
+    private HashSet<string> _hidden = [];
+    private string? _columnKey;
+
+    protected override async Task OnParametersSetAsync()
     {
         if (ReferenceEquals(Report, _shown)) return;
         _shown = Report;
         _open.Clear();
         _allOpen = false;
+        var key = ColumnPref.Key(Context?.Key, Kind);
+        if (key == _columnKey) return;
+        (_columnKey, _hidden) = (key, []);
+        _hidden = [.. ColumnPref.Read(await Prefs.GetAsync(key))];
+    }
+
+    private static string Name(ReportColumn c) => c.Group is null ? c.Title : $"{c.Group} - {c.Title}";
+
+    private Task ToggleColumnAsync((string Title, bool Show) c)
+    {
+        if (c.Show) _hidden.Remove(c.Title); else _hidden.Add(c.Title);
+        return Prefs.SetAsync(_columnKey!, ColumnPref.Write(_hidden));
+    }
+
+    private Task ResetColumnsAsync()
+    {
+        _hidden.Clear();
+        return Prefs.SetAsync(_columnKey!, ColumnPref.Write(_hidden));
     }
 
     private void Toggle(ReportRow row)
@@ -136,6 +172,21 @@
         _allOpen = !_allOpen;
         _open.Clear();
         if (_allOpen && Report is { } r) foreach (var row in r.Rows.Where(x => x.Children is { Count: > 0 })) _open.Add(row);
+    }
+
+    private static (List<string> Labels, List<TrendChart.Set> Series) ChartData(ReportTable r, ReportChart chart)
+    {
+        decimal[] Values(ReportRow row) => chart.Series.Select(k => row[k] as decimal? ?? 0).ToArray();
+        string Title(int s) => r.Columns.First(c => c.Key == chart.Series[s]).Title;
+        var labels = r.Rows.Select(x => x[chart.Label]?.ToString() ?? "").ToList();
+        var months = labels.Select(MonthSeries.Parse).ToList();
+        if (months.All(m => m is not null))
+        {
+            var filled = MonthSeries.Fill(r.Rows.Select((x, i) => (months[i]!.Value.Year, months[i]!.Value.Month, Values(x))));
+            return (filled.Labels, filled.Series.Select((v, s) => new TrendChart.Set(Title(s), v)).ToList());
+        }
+        var values = r.Rows.Select(Values).ToList();
+        return (labels, chart.Series.Select((_, s) => new TrendChart.Set(Title(s), values.Select(v => v[s]).ToList())).ToList());
     }
 
     private sealed record Block(string? Group, List<ReportColumn> Columns);
@@ -180,7 +231,7 @@
         var columns = new List<ExcelColumn<(int Level, ReportRow Row)>>();
         if (r.HasChildren) columns.Add(new("سطح", x => x.Level, ExcelKind.Number));
         columns.AddRange(r.Columns.Select(c => new ExcelColumn<(int Level, ReportRow Row)>(
-            c.Group is null ? c.Title : $"{c.Group} - {c.Title}", x => x.Row[c.Key],
+            Name(c), x => x.Row[c.Key],
             c.Kind switch
             {
                 ReportColumnKind.Amount => ExcelKind.Amount,

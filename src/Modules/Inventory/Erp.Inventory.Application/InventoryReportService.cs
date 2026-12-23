@@ -26,7 +26,7 @@ public class InventoryReportService(IInventoryDbContext db, IAccessControl acces
     ];
 
     /// <summary>انواع سندی که باید فاکتور یا برگشت بخورند.</summary>
-    private static readonly StockDocType[] Invoiceable =
+    internal static readonly StockDocType[] Invoiceable =
         [StockDocType.PurchaseReceipt, StockDocType.SalesIssue, StockDocType.SalesReturnReceipt, StockDocType.PurchaseReturnIssue];
 
     public async Task<ReportTable> RunAsync(string type, InventoryReportFilter f, CancellationToken ct)
@@ -40,29 +40,6 @@ public class InventoryReportService(IInventoryDbContext db, IAccessControl acces
             "ledger" => await LedgerAsync(f, ct),
             _ => throw new DomainException("نوع گزارش انبار نامعتبر است.")
         };
-    }
-
-    /// <summary>هشدارهای صفحه نخست: سندهای فاکتورنشده قدیمی‌تر از یک هفته و ماه‌های نیازمند محاسبه دوباره.</summary>
-    public async Task<List<InventoryAlertDto>> AlertsAsync(CancellationToken ct)
-    {
-        var alerts = new List<InventoryAlertDto>();
-        if (!access.Has(InventoryPermissions.Reports)) return alerts;
-        var weekAgo = DateOnly.FromDateTime(clock.GetLocalNow().DateTime).AddDays(-7);
-        var allowed = access.WarehouseIds();
-        var old = await db.StockDocs.Where(d => Invoiceable.Contains(d.DocType) && d.DocDate <= weekAgo && (allowed == null || allowed.Contains(d.WarehouseId)))
-            .Select(d => new { d.Id, LineIds = d.Lines.Select(l => l.Id).ToList() }).ToListAsync(ct);
-        if (old.Count > 0)
-        {
-            var links = await db.InvoiceLinksAsync(old.SelectMany(d => d.LineIds).ToList(), ct);
-            var count = old.Count(d => d.LineIds.Any(id => !links.ContainsKey(id)));
-            if (count > 0)
-                alerts.Add(new InventoryAlertDto($"{count} رسید یا حواله انبار بیش از یک هفته است فاکتور نشده است.",
-                    "/inventory/reports?type=uninvoiced"));
-        }
-        var stale = await db.CostRuns.CountAsync(r => r.Status == CostRunStatus.Stale, ct);
-        if (stale > 0)
-            alerts.Add(new InventoryAlertDto($"بهای تمام‌شده {stale} ماه بعد از تغییر سندها نیازمند محاسبه دوباره است.", "/inventory/costing"));
-        return alerts;
     }
 
     // ---------------- ابزار ----------------
@@ -255,5 +232,3 @@ public class InventoryReportService(IInventoryDbContext db, IAccessControl acces
             rows, false, "به تفکیک نوع کالا");
     }
 }
-
-public sealed record InventoryAlertDto(string Text, string Url);

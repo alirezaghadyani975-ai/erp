@@ -9,6 +9,7 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
     <MudText Typo="Typo.h5">پرونده‌های پرسنلی</MudText>
     <MudSpacer />
+    <ColumnPicks />
     <IfAllowed Permission="@PersonnelPermissions.EmployeeCreate">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NewAsync">پرونده جدید</MudButton>
     </IfAllowed>

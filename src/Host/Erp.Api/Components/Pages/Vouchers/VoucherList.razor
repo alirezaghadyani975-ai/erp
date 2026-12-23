@@ -9,6 +9,7 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-3" Spacing="2">
     <MudText Typo="Typo.h5">اسناد حسابداری</MudText>
     <MudSpacer />
+    <ColumnPicks />
     <MudSelect T="short?" Label="سال مالی" Value="_yearId" ValueChanged="YearChanged"
                Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width:150px">
         @foreach (var y in _years)

@@ -100,6 +100,7 @@ public static class DependencyInjection
         services.AddScoped<ChequeOperationService>();
         services.AddScoped<GuaranteeService>();
         services.AddScoped<TreasuryReportService>();
+        services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, TreasuryReminders>();
         services.AddScoped<BankReconciliationService>();
         services.AddScoped<InstrumentService>();
         return services;

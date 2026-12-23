@@ -20,6 +20,7 @@
     <script src="_framework/blazor.web.js"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="@Assets["js/grid.js"]"></script>
+    <script src="@Assets["js/columns.js"]"></script>
     <script>
         // تاریخ شمسی: با تایپ رقم‌ها «/» خودش می‌افتد (14050825 ← 1405/08/25)؛ ارقام فارسی و عربی هم پذیرفته می‌شوند.
         // در مرحله capture و پیش از Blazor اجرا می‌شود تا مقدار نهایی خوانده شود؛ در پاک کردن کاری نمی‌کند.
@@ -35,12 +36,13 @@
             if (v !== el.value) { el.value = v; el.setSelectionRange(v.length, v.length); }
         }, true);
 
-        // میانبرهای فرم: Ctrl+S ذخیره، F2 اصلاح، Esc انصراف، Alt+N جدید (با هر چیدمان صفحه‌کلید)
+        // میانبرهای فرم: Ctrl+S ذخیره، F1 راهنما، F2 اصلاح، Esc انصراف، Alt+N جدید (با هر چیدمان صفحه‌کلید)
         window.erpShortcuts = {
             attach(dotnet) {
                 document.addEventListener('keydown', e => {
                     let action = null;
                     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyS') action = 'save';
+                    else if (e.code === 'F1' && !e.ctrlKey && !e.altKey && !e.shiftKey) action = 'help';
                     else if (e.code === 'F2' && !e.ctrlKey && !e.altKey) action = 'edit';
                     else if (e.altKey && !e.ctrlKey && e.code === 'KeyN') action = 'new';
                     else if (e.code === 'Escape' && !document.querySelector('.mud-dialog-container, .mud-popover-open')) action = 'cancel';

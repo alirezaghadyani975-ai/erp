@@ -1,0 +1,96 @@
+@* زنگ یادآوری‌ها در نوار بالا: سررسید چک، اعتبار ضمانت‌نامه، سندهای مانده و ... (منبع‌ها: IReminderSource هر ماژول).
+   هر ۱۰ دقیقه و با باز شدن تازه می‌شود؛ عدد روی زنگ فقط یادآوری‌های دیده‌نشده است. *@
+@implements IDisposable
+@inject ReminderCenter Center
+
+<MudMenu @ref="_menu" AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft" MaxHeight="560" OpenChanged="OpenedAsync" PopoverClass="bell-popover">
+    <ActivatorContent Context="menu">
+        <MudBadge Content="_badge" Visible="_badge > 0" Color="Color.Error" Overlap="true" Max="99">
+            <MudIconButton Icon="@Icons.Material.Outlined.Notifications" Color="Color.Inherit" Size="Size.Small" OnClick="menu.ToggleAsync" aria-label="@Label" title="@Label" />
+        </MudBadge>
+    </ActivatorContent>
+    <ChildContent>
+        <div class="bell" data-no-draft @onkeydown="@(e => e.Key == "Escape" ? CloseAsync() : Task.CompletedTask)">
+            <div class="bell-head">
+                <h2>@(_settings ? "کدام یادآوری‌ها را ببینم؟" : "یادآوری‌ها")</h2>
+                <MudButton Size="Size.Small" OnClick="() => _settings = !_settings">@(_settings ? "برگشت" : "تنظیم")</MudButton>
+            </div>
+            @if (_settings)
+            {
+                @foreach (var k in Center.Kinds)
+                {
+                    <MudCheckBox T="bool" Value="Center.IsOn(k.Key)" ValueChanged="v => Center.SetOnAsync(k.Key, v)" Label="@k.Title" Dense="true" Color="Color.Primary" />
+                }
+                @if (Center.Kinds.Count == 0) { <p class="bell-empty">برای دسترسی شما یادآوری‌ای تعریف نشده است.</p> }
+            }
+            else if (Center.Items is { Count: > 0 } items)
+            {
+                <div class="bell-list">
+                    @foreach (var r in items)
+                    {
+                        <a href="@r.Url" class="@(r.Overdue ? "overdue" : null) @(_new.Contains(r.Text) ? "new" : null)" @onclick="CloseAsync">
+                            <MudIcon Icon="@(r.Overdue ? Icons.Material.Outlined.WarningAmber : Icons.Material.Outlined.Schedule)" />
+                            <span>@r.Text</span>
+                        </a>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="bell-empty">کار عقب‌مانده یا سررسید نزدیکی نیست.</p>
+            }
+        </div>
+    </ChildContent>
+</MudMenu>
+
+@code {
+    private static readonly TimeSpan Every = TimeSpan.FromMinutes(10);
+
+    private readonly CancellationTokenSource _stop = new();
+    private MudMenu? _menu;
+    private bool _settings;
+    private int _badge;
+    /// <summary>یادآوری‌هایی که با باز شدن این بار تازه بودند؛ تا بسته شدن منو پررنگ می‌مانند.</summary>
+    private HashSet<string> _new = [];
+
+    private string Label => _badge > 0 ? $"یادآوری‌ها ({_badge} تازه)" : "یادآوری‌ها";
+
+    protected override void OnInitialized() => Center.Changed += OnChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Center.RefreshAsync();
+        _ = RefreshLoopAsync();
+    }
+
+    private async Task RefreshLoopAsync()
+    {
+        using var timer = new PeriodicTimer(Every);
+        try { while (await timer.WaitForNextTickAsync(_stop.Token)) await InvokeAsync(Center.RefreshAsync); }
+        catch (OperationCanceledException) { }
+    }
+
+    private Task CloseAsync() => _menu?.CloseMenuAsync() ?? Task.CompletedTask;
+
+    private void OnChanged()
+    {
+        _badge = Center.NewCount;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OpenedAsync(bool open)
+    {
+        if (!open) { _settings = false; return; }
+        await Center.RefreshAsync();
+        _new = Center.Items.Where(Center.IsNew).Select(i => i.Text).ToHashSet();
+        await Center.MarkSeenAsync();
+    }
+
+    public void Dispose()
+    {
+        Center.Changed -= OnChanged;
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+}

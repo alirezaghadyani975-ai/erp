@@ -1,0 +1,25 @@
+@* منوی «ستون‌ها»: فهرست تیک‌دار عنوان ستون‌ها. ذخیره و پنهان کردن با ColumnPicks (فهرست‌ها) و ReportTableView (گزارش‌ها) است. *@
+
+<MudMenu @ref="_menu" Icon="@Icons.Material.Outlined.ViewColumn" AriaLabel="@Tip" title="@Tip" Color="@(Hidden.Count > 0 ? Color.Primary : Color.Default)"
+         Dense="true" MaxHeight="420" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" OpenChanged="Opened">
+    <div class="column-list" data-no-draft @onkeydown="@(e => e.Key == "Escape" && _menu is not null ? _menu.CloseMenuAsync() : Task.CompletedTask)">
+        @foreach (var t in Titles)
+        {
+            <MudCheckBox T="bool" Value="@(!Hidden.Contains(t))" ValueChanged="@(v => Toggled.InvokeAsync((t, v)))" Label="@t" Dense="true" Color="Color.Primary" />
+        }
+        @if (Titles.Count == 0) { <MudText Typo="Typo.body2" Class="pa-2">هنوز جدولی در صفحه نیست.</MudText> }
+        else if (Hidden.Count > 0) { <MudButton Size="Size.Small" OnClick="Reset">نمایش همه ستون‌ها</MudButton> }
+    </div>
+</MudMenu>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyCollection<string> Titles { get; set; } = [];
+    [Parameter, EditorRequired] public HashSet<string> Hidden { get; set; } = [];
+    [Parameter] public EventCallback<bool> Opened { get; set; }
+    [Parameter] public EventCallback<(string Title, bool Show)> Toggled { get; set; }
+    [Parameter] public EventCallback Reset { get; set; }
+
+    private MudMenu? _menu;
+
+    private string Tip => Hidden.Count > 0 ? $"ستون‌ها ({Hidden.Count} پنهان)" : "انتخاب ستون‌ها";
+}

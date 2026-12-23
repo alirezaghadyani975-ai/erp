@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@implements IDisposable
 @inject Erp.Api.Components.Shared.Forms.Shortcuts Shortcuts
 @inject IJSRuntime JS
 @inject Erp.Api.Infrastructure.AppSession Session
@@ -18,6 +19,9 @@
             <a href="/" class="app-brand"><span class="app-mark">E</span>Erp</a>
             <GlobalSearch />
             <MudSpacer />
+            <ReminderBell />
+            <MudIconButton Icon="@Icons.Material.Outlined.HelpOutline" Color="Color.Inherit" Size="Size.Small" OnClick="() => _help = !_help"
+                           title="راهنمای صفحه (F1)" aria-label="راهنمای صفحه" aria-expanded="@(_help ? "true" : "false")" />
             <MudIconButton Icon="@(_dark ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)" Color="Color.Inherit" Size="Size.Small"
                            OnClick="ToggleThemeAsync" title="@ThemeTitle" aria-label="@ThemeTitle" />
             @if (Session.Info is { } info)
@@ -46,9 +50,10 @@
             <SideNav User="Session.Info" />
         </MudDrawer>
 
-        <MudMainContent id="main" tabindex="-1">
+        <MudMainContent id="main" tabindex="-1" Class="@(_help ? "with-help" : null)">
             @Body
         </MudMainContent>
+        @if (_help) { <HelpPanel Closed="() => _help = false" /> }
     </MudLayout>
 </MudRTLProvider>
 
@@ -56,11 +61,24 @@
     /// <summary>حالت تیره که در کوکی مرورگر مانده است (App.razor می‌خواند).</summary>
     [CascadingParameter(Name = "InitialDark")] public bool InitialDark { get; set; }
 
-    private bool _drawerOpen = true, _dark, _idleStarted;
+    private bool _drawerOpen = true, _dark, _idleStarted, _help;
 
     private string ThemeTitle => _dark ? "حالت روشن" : "حالت تیره";
 
-    protected override void OnInitialized() => _dark = InitialDark;
+    protected override void OnInitialized()
+    {
+        _dark = InitialDark;
+        Shortcuts.Pressed += OnKeyAsync;
+    }
+
+    private Task OnKeyAsync(string action)
+    {
+        if (action != "help") return Task.CompletedTask;
+        _help = !_help;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Shortcuts.Pressed -= OnKeyAsync;
 
     private async Task ToggleThemeAsync()
     {

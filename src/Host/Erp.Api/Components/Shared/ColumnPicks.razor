@@ -1,0 +1,52 @@
+@* انتخاب ستون‌های یک فهرست برای همین کاربر. در سربرگ صفحه گذاشته می‌شود و روی اولین جدول همان تب کار می‌کند (js/columns.js)؛
+   ستون اول و ستون‌های بی‌عنوان پنهان نمی‌شوند. اکسل همیشه همه ستون‌ها را دارد. *@
+@inject IJSRuntime JS
+@inject UserPrefs Prefs
+
+<span @ref="_anchor" class="column-picks no-print">
+    <ColumnMenu Titles="_titles" Hidden="_hidden" Opened="OpenedAsync" Toggled="ToggleAsync" Reset="ResetAsync" />
+</span>
+
+@code {
+    [CascadingParameter] public TabContext? Context { get; set; }
+
+    private ElementReference _anchor;
+    private HashSet<string> _hidden = [];
+    private List<string> _titles = [];
+
+    private string Key => ColumnPref.Key(Context?.Key);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _hidden = [.. ColumnPref.Read(await Prefs.GetAsync(Key))];
+        if (_hidden.Count == 0) return;
+        await ApplyAsync();
+        StateHasChanged();
+    }
+
+    private async Task OpenedAsync(bool open)
+    {
+        if (open) _titles = [.. await JS.InvokeAsync<string[]>("erpColumns.titles", _anchor)];
+    }
+
+    private async Task ToggleAsync((string Title, bool Show) c)
+    {
+        if (!(c.Show ? _hidden.Remove(c.Title) : _hidden.Add(c.Title))) return;
+        await SaveAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        _hidden.Clear();
+        await SaveAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        await ApplyAsync();
+        await Prefs.SetAsync(Key, ColumnPref.Write(_hidden));
+    }
+
+    private ValueTask ApplyAsync() => JS.InvokeVoidAsync("erpColumns.apply", _anchor, _hidden.ToArray());
+}

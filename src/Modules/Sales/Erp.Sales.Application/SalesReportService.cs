@@ -84,7 +84,7 @@ public class SalesReportService(ISalesDbContext db, IAccessControl access)
                 return new ReportTable("فروش ماهانه", subtitle,
                     [new("title", "ماه / روز"), new("invoices", "تعداد فاکتور", ReportColumnKind.Number), .. AmountColumns(),
                      new("vat", "ارزش افزوده خالص", ReportColumnKind.Amount)],
-                    ReportBuilder.TwoLevel(facts, x => Month(x.Date), m => m, x => PersianDate.ToPersian(x.Date), d => d, measures), true, "به تفکیک روز");
+                    ReportBuilder.TwoLevel(facts, x => Month(x.Date), m => m, x => PersianDate.ToPersian(x.Date), d => d, measures), true, "به تفکیک روز", new ReportChart("فروش خالص", "title", "net"));
             }
             case "profit":
             {

@@ -74,7 +74,7 @@ public class PurchaseReportService(IPurchasesDbContext db, IAccessControl access
                     [new("title", "ماه / روز"), new("invoices", "تعداد فاکتور", ReportColumnKind.Number), .. AmountColumns(),
                      new("vat", "ارزش افزوده خالص", ReportColumnKind.Amount)],
                     ReportBuilder.TwoLevel(facts, x => Month(x.Date), m => m, x => PersianDate.ToPersian(x.Date), d => d, [Invoices(), .. Amounts(), Vat()]),
-                    true, "به تفکیک روز");
+                    true, "به تفکیک روز", new ReportChart("خرید خالص", "title", "net"));
             case "prices":
             {
                 static decimal? Price(IReadOnlyList<Fact> r, Func<IEnumerable<decimal>, decimal> agg)

@@ -125,6 +125,13 @@
 - **پیوست فرم‌ها** (اسکریپت ۳۸، `base.Attachments` با محتوای جدا، `RecordAttachmentService`): دکمه‌اش را `FormToolbar` از `AuditEntity`/`AuditId`
   (یا `AttachEntity`/`AttachId`) می‌سازد. مجوز و قفل هر فرم در `RecordAccess` (Host، برای تاریخچه هم)؛ فرم تازه را آنجا اضافه کن.
   با حذف فرم در همان تراکنش پاک می‌شود (`AuditInterceptor`)؛ سند خودکار پیوست نمی‌گیرد. مدارک شخص جداست.
+- **راهنمای F1** (`Shared/Help`، `HelpPanel` کنار صفحه): هر صفحه تازه یک `HelpTopic` بگیرد (متن در `HelpTopics.*.cs` کنار ماژولش؛ صفحه یک رکورد = `.../new`)
+  و با عوض شدن قاعده یک فرم، متنش هم عوض شود. متن فقط چیزی بگوید که کد واقعاً انجام می‌دهد.
+- **یادآوری‌ها** (`IReminderSource` در `Erp.SharedKernel.Reminders`، هر ماژول در DI؛ `ReminderCenter` و زنگ `ReminderBell`): زنده از داده ساخته می‌شوند و جدول ندارند؛
+  متن چیزی که هر روز عوض می‌شود نداشته باشد («دیده‌شده» با متن سنجیده می‌شود)؛ منبع خودش `access.Has` و محدوده داده را رعایت می‌کند و خطا نمی‌دهد.
+- **ستون‌ها**: در سربرگ فهرست تازه `<ColumnPicks />` (بعد از `MudSpacer`؛ `js/columns.js`، سرستون یک‌طبقه)؛ `ReportTableView` خودش دارد و در صفحه چندگزارشی `Kind="@_type"` بگیرد.
+  چاپ همان صفحه است، اکسل همیشه همه ستون‌ها.
+- **نمودار**: `TrendChart` (HTML/CSS، راست به چپ)؛ گزارش ماهانه با `ReportTable.Chart`؛ ماه بی‌گردش با `MonthSeries.Fill` صفر می‌آید. رنگ‌ها فقط `--chart-1/2`.
 - صفحه نخست شخصی: `HomeLayout` (ترجیح `/home/layout`) و `HomeSettings`؛ شاخص یا بخش تازه را در `Parts` بیاور.
 - پارامتر string کامپوننت را همیشه با `@` بده (`Value="@_date"`)؛ بدون `@` خود متن «_date» فرستاده می‌شود.
 - **بسته نصب** (`installer/`، راهنما `installer/README.md`): `build.ps1` (publish + Inno Setup 6) ← `ErpSetup-x.exe`؛ IIS، SQL نمونه ERP،

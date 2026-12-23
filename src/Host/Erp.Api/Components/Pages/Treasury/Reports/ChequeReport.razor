@@ -11,6 +11,7 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
     <MudText Typo="Typo.h5">@Title</MudText>
     <MudSpacer />
+    <ColumnPicks />
     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.SwapVert" OnClick="@(() => Tabs.Go(OpsUrl))">عملیات چک</MudButton>
     <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
     <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />

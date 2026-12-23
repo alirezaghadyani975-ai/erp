@@ -16,6 +16,14 @@
     چک‌های دریافتنی هنوز وصول‌نشده (در صندوق و در جریان وصول) در برابر چک‌های صادره پاس‌نشده، به تفکیک ماه سررسید؛ برای پیش‌بینی نقدینگی.
 </PageHelp>
 
+@if (_rows.Count > 1)
+{
+    var months = MonthSeries.Fill(_rows.Select(r => (r.Year, r.Month, new[] { r.Receivable, r.Payable })));
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <TrendChart Title="دریافتنی و پرداختنی به تفکیک ماه سررسید" Labels="months.Labels"
+                    Series="@([new("دریافتنی", months.Series[0]), new("پرداختنی", months.Series[1])])" />
+    </MudPaper>
+}
 <MudPaper Class="pa-3" Elevation="1">
     <MudTable T="DueMonthDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading">
         <HeaderContent>

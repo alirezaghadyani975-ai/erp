@@ -137,6 +137,7 @@ public static class DependencyInjection
         services.AddScoped<PayTemplateService>();
         services.AddScoped<PayFormulaService>();
         services.AddScoped<LoanService>();
+        services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, PayrollReminders>();
         services.AddScoped<SalaryPaymentService>();
         services.AddScoped<Reports.PayrollReportService>();
         services.AddScoped<Files.PayrollFilesService>();

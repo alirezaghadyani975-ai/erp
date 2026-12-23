@@ -1,0 +1,107 @@
+@* راهنمای فرم (F1 یا دکمه نوار بالا): کنار صفحه باز می‌ماند و با عوض شدن تب، راهنمای همان صفحه را نشان می‌دهد. متن‌ها در HelpTopics. *@
+@implements IDisposable
+@inject TabService Tabs
+@inject Erp.Api.Infrastructure.AppSession Session
+
+<aside class="help-panel" aria-label="راهنمای صفحه" data-no-draft>
+    <div class="help-head">
+        <h2>راهنما</h2>
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="Closed" aria-label="بستن راهنما" title="بستن (F1)" />
+    </div>
+    <MudTextField T="string" Value="@_term" ValueChanged="Search" Immediate="true" DebounceInterval="250" Placeholder="جستجو در راهنما" Clearable="true"
+                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Variant="Variant.Outlined" Margin="Margin.Dense" />
+
+    @if (_picked is null && !string.IsNullOrWhiteSpace(_term))
+    {
+        if (_found.Count == 0) { <p class="help-empty">چیزی پیدا نشد؛ با یک کلمه کوتاه‌تر امتحان کنید.</p> }
+        <div class="help-links">
+            @foreach (var t in _found) { <button type="button" @onclick="() => _picked = t">@t.Title</button> }
+        </div>
+    }
+    else if ((_picked ?? _current) is { } topic)
+    {
+        <h3>@topic.Title</h3>
+        @if (_picked is not null)
+        {
+            <div class="help-links inline">
+                <button type="button" @onclick="Back">برگشت</button>
+                @if (_picked != _current && !HelpTopics.RecordPages.Contains(_picked.Url)) { <a href="@_picked.Url">باز کردن صفحه</a> }
+            </div>
+        }
+        <p>@topic.What</p>
+        @if (topic.Steps is { } steps)
+        {
+            <h4>قدم‌ها</h4>
+            @if (steps.Length == 1) { <p>@steps[0]</p> }
+            else { <ol>@foreach (var s in steps) { <li>@s</li> }</ol> }
+        }
+        @if (topic.Notes is { } notes)
+        {
+            <h4>خوب است بدانید</h4>
+            <ul>@foreach (var n in notes) { <li>@n</li> }</ul>
+        }
+        @if (Links(topic) is { Count: > 0 } links)
+        {
+            <h4>صفحه‌های مرتبط</h4>
+            <div class="help-links">
+                @foreach (var l in links) { <a href="@l.Url">@l.Title</a> }
+            </div>
+        }
+        <h4>کلیدها</h4>
+        <dl class="help-keys">
+            @foreach (var (key, what) in topic.Lines ? [.. LineKeys, .. FormKeys, .. AppKeys] : topic.Url.EndsWith("/new") ? [.. FormKeys, .. AppKeys] : AppKeys)
+            {
+                <dt><kbd>@key</kbd></dt><dd>@what</dd>
+            }
+        </dl>
+    }
+    else
+    {
+        <p class="help-empty">برای این صفحه راهنمای جداگانه‌ای نیست؛ در کادر بالا جستجو کنید.</p>
+    }
+</aside>
+
+@code {
+    [Parameter] public EventCallback Closed { get; set; }
+
+    private static readonly (string, string)[] LineKeys =
+    [
+        ("Enter", "خانه بعد؛ در خانه آخر، ردیف تازه"), ("↑ ↓", "ردیف بالا و پایین"), ("Insert", "ردیف تازه"), ("Ctrl+D", "کپی مقدار ردیف بالا"),
+        ("Ctrl+Delete", "حذف ردیف"),
+    ];
+    private static readonly (string, string)[] FormKeys = [("Ctrl+S", "ذخیره"), ("F2", "اصلاح"), ("Esc", "انصراف"), ("Alt+N", "جدید")];
+    private static readonly (string, string)[] AppKeys = [("Ctrl+K", "جستجوی فرم، معین و شخص"), ("F1", "باز و بسته کردن راهنما")];
+
+    private HelpTopic? _current, _picked;
+    private string? _term;
+    private List<HelpTopic> _found = [];
+
+    protected override void OnInitialized()
+    {
+        Tabs.Changed += OnTabsChanged;
+        _current = HelpTopics.Find(Tabs.ActiveKey);
+    }
+
+    private void OnTabsChanged()
+    {
+        var topic = HelpTopics.Find(Tabs.ActiveKey);
+        if (topic == _current) return;
+        (_current, _picked, _term) = (topic, null, null);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void Search(string? term)
+    {
+        (_term, _picked) = (term, null);
+        _found = PersianText.NormalizeOrNull(term) is { } t ? HelpTopics.Search(t).Where(CanSee).Take(20).ToList() : [];
+    }
+
+    private void Back() => _picked = null;
+
+    private bool CanSee(HelpTopic t) => AppMenu.CanOpen(Session, t.Url);
+
+    private List<HelpTopic> Links(HelpTopic topic) =>
+        (topic.See ?? []).Select(u => HelpTopics.All.FirstOrDefault(t => t.Url == u)).OfType<HelpTopic>().Where(CanSee).ToList();
+
+    public void Dispose() => Tabs.Changed -= OnTabsChanged;
+}

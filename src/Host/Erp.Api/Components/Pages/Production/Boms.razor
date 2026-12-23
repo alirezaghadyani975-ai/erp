@@ -8,6 +8,7 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
     <MudText Typo="Typo.h5">فرمول‌های ساخت</MudText>
     <MudSpacer />
+    <ColumnPicks />
     <MudCheckBox T="bool" Value="_inactive" ValueChanged="OnInactive" Label="غیرفعال‌ها هم" Dense="true" />
     <IfAllowed Permission="@ProductionPermissions.BomCreate">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/production/boms/new"))">فرمول جدید</MudButton>

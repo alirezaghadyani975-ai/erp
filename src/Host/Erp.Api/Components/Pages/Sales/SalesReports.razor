@@ -27,7 +27,7 @@
 </div>
 
 @if (_busy) { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="no-print" /> }
-<ReportTableView Report="_report" />
+<ReportTableView Report="_report" Kind="@_type" />
 
 @code {
     [SupplyParameterFromQuery(Name = "type")] public string? Type { get; set; }

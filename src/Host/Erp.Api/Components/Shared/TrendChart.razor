@@ -1,0 +1,119 @@
+@* نمودار روند: ستونی (یک یا دو سری) یا خطی، با HTML و CSS و بدون اسکریپت. زمان مثل بقیه برنامه از راست به چپ است؛
+   مقدار دقیق هر نقطه با ماوس، لمس یا Tab دیده می‌شود. رنگ سری‌ها: ‎--chart-1 و ‎--chart-2 در design.css. *@
+@using System.Globalization
+
+@if (Labels.Count > 0 && Series.Count > 0)
+{
+    var (unit, unitTitle) = Unit();
+    var (min, max, step) = Scale();
+    double At(decimal v) => (double)((v - min) / (max - min)) * 100;
+    <figure class="chart">
+        <figcaption>
+            <span class="chart-title">@Title</span>
+            @if (unitTitle is not null) { <span class="chart-unit">@unitTitle</span> }
+            @if (Series.Count > 1)
+            {
+                <span class="chart-legend">
+                    @for (var s = 0; s < Series.Count; s++) { <span><i class="chart-c@(s + 1)"></i>@Series[s].Title</span> }
+                </span>
+            }
+        </figcaption>
+        <div class="chart-plot">
+            @for (var t = min; t <= max; t += step)
+            {
+                <div class="chart-tick @(t == 0 ? "zero" : null)" style="bottom:@P(At(t))"><span>@Num(t / unit)</span></div>
+            }
+            <div class="chart-area">
+                @if (Line)
+                {
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                        <path class="chart-wash" d="@Path(At, true)" />
+                        <path class="chart-line" d="@Path(At, false)" />
+                    </svg>
+                }
+                @for (var i = 0; i < Labels.Count; i++)
+                {
+                    var x = i;
+                    <div class="chart-band @(x >= Labels.Count / 2 ? "end" : null)" tabindex="0" role="img" aria-label="@($"{Labels[x]}: {string.Join("، ", Series.Select(s => $"{s.Title} {Format.Amount(s.Values[x])}"))}")">
+                        @for (var s = 0; s < Series.Count; s++)
+                        {
+                            var v = Series[s].Values[x];
+                            if (Line) { <i class="chart-dot" style="bottom:@P(At(v))"></i> }
+                            else
+                            {
+                                <i class="chart-bar chart-c@(s + 1) @(v < 0 ? "neg" : null)" style="bottom:@P(At(Math.Min(v, 0)));height:@P(Math.Abs(At(v) - At(0)))"></i>
+                            }
+                        }
+                        <div class="chart-tip">
+                            <b>@Labels[x]</b>
+                            @for (var s = 0; s < Series.Count; s++)
+                            {
+                                <span><i class="chart-c@(s + 1)"></i>@Series[s].Title</span><span class="num">@Format.Amount(Series[s].Values[x])</span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="chart-x" aria-hidden="true">
+            @for (var i = 0; i < Labels.Count; i++)
+            {
+                <span>@if (i % Every == 0) { <span>@Short(i)</span> }</span>
+            }
+        </div>
+    </figure>
+}
+
+@code {
+    public sealed record Set(string Title, IReadOnlyList<decimal> Values);
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>برچسب نقطه‌ها به ترتیب زمان (قدیمی‌ترین اول)؛ مثلاً «آذر 1405».</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<string> Labels { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<Set> Series { get; set; } = [];
+    /// <summary>خطی (برای مانده)؛ وگرنه ستونی (برای گردش).</summary>
+    [Parameter] public bool Line { get; set; }
+    /// <summary>سری‌ها مبلغ ریالی‌اند (واحد محور: میلیون یا میلیارد ریال).</summary>
+    [Parameter] public bool Money { get; set; } = true;
+
+    private int Every => Math.Max(1, (int)Math.Ceiling(Labels.Count / 7.0));
+
+    private (decimal Unit, string? Title) Unit()
+    {
+        var top = Series.SelectMany(s => s.Values).Select(Math.Abs).DefaultIfEmpty().Max();
+        var (unit, name) = top >= 1_000_000_000 ? (1_000_000_000m, "میلیارد") : top >= 1_000_000 ? (1_000_000m, "میلیون") : (1m, null);
+        return (unit, Money ? $"{name} ریال".Trim() : name);
+    }
+
+    /// <summary>محور با ۳ تا ۶ خط گرد که صفر را هم دارد.</summary>
+    private (decimal Min, decimal Max, decimal Step) Scale()
+    {
+        var all = Series.SelectMany(s => s.Values).Append(0).ToList();
+        var (lo, hi) = (all.Min(), all.Max());
+        if (lo == hi) hi = 1;
+        var raw = (double)(hi - lo) / 4;
+        var power = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        var step = (decimal)(new[] { 1, 2, 2.5, 5, 10 }.First(m => m * power >= raw * 0.999) * power);
+        return (Math.Floor(lo / step) * step, Math.Ceiling(hi / step) * step, step);
+    }
+
+    /// <summary>در «آذر 1405» سال فقط زیر اولین برچسب و با عوض شدن سال می‌آید.</summary>
+    private MarkupString Short(int i)
+    {
+        string? Year(int n) => Labels[n].Split(' ') is [_, var y] ? y : null;
+        var name = System.Net.WebUtility.HtmlEncode(Year(i) is null ? Labels[i] : Labels[i].Split(' ')[0]);
+        return new(Year(i) is { } year && (i == 0 || Year(i - Every) != year) ? $"{name}<br>{System.Net.WebUtility.HtmlEncode(year)}" : name);
+    }
+
+    private string Path(Func<decimal, double> at, bool area)
+    {
+        var values = Series[0].Values;
+        double X(int i) => 100 - (i + 0.5) / values.Count * 100;
+        var line = string.Join(" L", values.Select((v, i) => $"{N(X(i))} {N(100 - at(v))}"));
+        return area ? $"M{N(X(0))} {N(100 - at(0))} L{line} L{N(X(values.Count - 1))} {N(100 - at(0))} Z" : $"M{line}";
+    }
+
+    private static string N(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+    private static string P(double v) => N(v) + "%";
+    private static string Num(decimal v) => v.ToString("#,0.##", CultureInfo.InvariantCulture);
+}

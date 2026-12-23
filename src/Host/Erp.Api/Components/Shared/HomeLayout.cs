@@ -6,7 +6,7 @@ public sealed class HomeLayout
     public const string PrefKey = "/home/layout";
 
     /// <summary>شاخص‌ها با کلید خودشان («kpi:cash») پنهان می‌شوند.</summary>
-    public const string Vouchers = "vouchers", Tasks = "tasks";
+    public const string Vouchers = "vouchers", Tasks = "tasks", TrendIncome = "trend:income", TrendCash = "trend:cash";
     public static string Kpi(string key) => $"kpi:{key}";
 
     private static readonly string[] DefaultQuick =

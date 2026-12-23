@@ -13,10 +13,13 @@ public sealed record ReportRow(IReadOnlyDictionary<string, object?> Cells, List<
     public object? this[string key] => Cells.GetValueOrDefault(key);
 }
 
+/// <summary>نمودار پیشنهادی بالای جدول (ردیف‌های سطح اول به ترتیب خودشان): ستون برچسب و یک یا دو ستون مبلغ یا عدد هم‌جنس.</summary>
+public sealed record ReportChart(string Title, string Label, params string[] Series);
+
 /// <summary>گزارش جدولی عمومی (نمایش، چاپ و اکسل با یک قالب `ReportTableView`).</summary>
 /// <param name="ChildTitle">عنوان سطح دوم (مثلاً «به تفکیک محصول») برای راهنمای نمایش.</param>
 public sealed record ReportTable(string Title, List<string> Subtitle, List<ReportColumn> Columns, List<ReportRow> Rows, bool Landscape = false,
-    string? ChildTitle = null)
+    string? ChildTitle = null, ReportChart? Chart = null)
 {
     public decimal Total(string key) => Rows.Sum(r => r[key] is decimal d ? d : 0);
 
