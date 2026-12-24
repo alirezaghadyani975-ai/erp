@@ -3,6 +3,8 @@ using Erp.BaseData.Application.Persons;
 using Erp.BaseData.Contracts;
 using Erp.Costing.Application;
 using Erp.Costing.Application.Centers;
+using Erp.Forms.Application;
+using Erp.Forms.Domain;
 using Erp.Personnel.Application;
 using Erp.Personnel.Contracts;
 using Erp.Personnel.Domain;
@@ -118,6 +120,79 @@ public class OrgChartTests(SqlFixture db)
         Assert.DoesNotContain((await Chart("1405/07/01")).Units, u => u.Id == a);
         await db.Run<OrgService>(x => x.DeleteUnitStateAsync(a, after.StateId, default));
         await db.Run<OrgService>(x => x.DeleteUnitAsync(a, default));
+    }
+
+    [Fact]
+    public async Task Process_walks_up_the_chart_with_substitutes()
+    {
+        if (!db.Enabled) return;
+        var s = await SeedAsync();
+        var ranks = await db.Run<FormReferenceService, List<ReferenceDto>>(x => x.SearchAsync(FieldType.Lookup, "org_rank", null, default));
+        var top = ranks.Single(r => r.Title == "معاون");
+        var division = await db.Run<OrgService, int>(x => x.CreateUnitAsync(Unit("CP9", "معاونت فرایند", s.Root), default));
+        var office = await db.Run<OrgService, int>(x => x.CreateUnitAsync(Unit("CP901", "اداره فرایند", division), default));
+        var deputy = await db.Run<OrgService, int>(async x => await x.CreatePositionAsync(new SavePositionRequest(await x.NextPositionCodeAsync(default), "معاون فرایند", "1404/01/01", division, null, (int)top.Id, null, true, 1), default));
+        var head = await Position("رئیس اداره فرایند", office, head: true);
+        var expert = await Position("کارشناس فرایند", office, count: 3);
+        var (staff, boss, big, stand) = (await Employee(s, "کارشناس"), await Employee(s, "رئیس اداره"), await Employee(s, "معاون"), await Employee(s, "جانشین"));
+        foreach (var (post, who) in new[] { (expert, staff), (head, boss), (deputy, big), (expert, stand) }) await Assign(post, who);
+        foreach (var (user, who) in new[] { (501, staff), (502, boss), (503, big), (504, stand) }) await db.Run<EmployeeUserService>(x => x.LinkAsync(user, who, default));
+
+        var form = FormTemplates.Build("payment");
+        string Key(string title) => form.Fields.Single(f => f.Title == title).Key;
+        var id = await db.Run<FormDesignService, int>(x => x.CreateAsync("وجه چارتی تست", null, null, null, default));
+        await db.Run<FormDesignService>(x => x.SaveDraftAsync(id, new SaveFormDraftRequest("وجه چارتی تست", null, null, form), default));
+        await db.Run<FormDesignService, int>(x => x.PublishAsync(id, default));
+        var code = (await db.Run<FormDesignService, FormDesignDto>(x => x.GetAsync(id, default))).Code;
+        var process = await db.Run<ProcessDesignService, int>(x => x.CreateAsync("تأیید وجه چارتی", $"form:{code}", "amount", null, default));
+        await db.Run<ProcessDesignService, int>(x => x.PublishAsync(process, default)); // الگو بی‌هیچ تغییری منتشر می‌شود
+
+        // کارشناس می‌فرستد؛ پیش مدیر مستقیمش می‌رود
+        async Task<long> Send(decimal amount)
+        {
+            using var _ = TestAccess.As(new Restricted(501, Erp.SharedKernel.Security.FormPermission.Of(code, "view"), Erp.SharedKernel.Security.FormPermission.Of(code, "create")));
+            var fresh = await db.Run<FormRecordService, NewFormDto>(x => x.NewAsync(code, default));
+            fresh.Values[Key("درخواست‌کننده")].RefId = staff;
+            (fresh.Values[Key("پرداخت به")].RefId, fresh.Values[Key("مبلغ (ریال)")].Number, fresh.Values[Key("بابت")].Text) = ((await db.Run<PersonService, List<PersonListItemDto>>(x => x.SearchAsync(null, null, null, false, default)))[0].Id, amount, "تست");
+            var record = await db.Run<FormRecordService, long>(x => x.CreateAsync(code, new SaveFormRecordRequest("1405/06/01", fresh.Values), default));
+            return await db.Run<ProcessTaskService, long>(x => x.StartAsync("FormRecord", record, default));
+        }
+        async Task<InboxItemDto?> Task_(int user, long run)
+        {
+            using var _ = TestAccess.As(new Restricted(user));
+            return (await db.Run<ProcessTaskService, InboxDto>(x => x.ListAsync(InboxView.Open, null, null, default))).Items.SingleOrDefault(i => i.InstanceId == run);
+        }
+        async Task Approve(int user, long run)
+        {
+            var task = (await Task_(user, run))!;
+            using var _ = TestAccess.As(new Restricted(user));
+            await db.Run<ProcessTaskService, string>(x => x.DecideAsync(task.TaskId, "O1", null, null, default));
+        }
+
+        var first = await Send(900_000_000);
+        Assert.NotNull(await Task_(502, first));
+        Assert.Null(await Task_(503, first));
+        await Approve(502, first);
+        Assert.NotNull(await Task_(503, first)); // بیش از سقف: یک پله بالاتر
+        await Approve(503, first);
+        Assert.Null(await Task_(503, first));
+
+        // رئیس اداره نیست: کار بازش در کارتابل جانشین هم می‌آید و کار تازه یک‌راست به جانشین می‌رسد
+        var waiting = await Send(1000);
+        await db.Run<SubstituteService, int>(x => x.SaveAsync(null, new SaveSubstituteRequest(boss, stand, "1405/01/01"), default));
+        Assert.NotNull(await Task_(504, waiting));
+        var direct = await Send(1000);
+        Assert.Null(await Task_(502, direct));
+        await Approve(504, direct);
+        var done = await db.Run<ProcessMonitorService, (List<MonitorRowDto> Rows, bool More)>(x => x.ListAsync(process, InstanceStatus.Completed, false, null, default));
+        Assert.Equal([direct, first], done.Rows.Select(r => r.Id));
+
+        // پله به پله تا رده معاون، و رئیس واحدی که در فرم آمده
+        async Task<string> People(AssigneeRule rule) => string.Join("|", (await db.Run<AssigneeResolver, List<AssigneeSlot>>(x => x.ResolveAsync(rule, new FormScope(form, new FormValues { Fields = { [Key("واحد")] = new() { RefId = office } } }), staff, null, _ => null, new DateOnly(2026, 8, 1), default))).Select(x => x.Role));
+        Assert.Equal("رئیس اداره فرایند|معاون فرایند", await People(new AssigneeRule { Kind = AssigneeKind.ManagerChain, UntilRank = new AssigneeRef(top.Id, top.Title) }));
+        Assert.Equal("رئیس اداره فرایند", await People(new AssigneeRule { Kind = AssigneeKind.ManagerChain, Levels = 1 }));
+        Assert.Equal("رئیس اداره فرایند", await People(new AssigneeRule { Kind = AssigneeKind.UnitHead, Field = Key("واحد") }));
+        Assert.Contains(await db.Run<ProcessDesignService, AssigneeOptionsDto>(x => x.OptionsAsync(default)) is { } o ? o.Positions : [], x => x.Title == "معاون فرایند (معاونت فرایند)");
     }
 
     [Fact]
