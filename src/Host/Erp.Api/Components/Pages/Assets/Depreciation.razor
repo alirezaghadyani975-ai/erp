@@ -1,0 +1,114 @@
+@page "/assets/depreciation"
+@inject Backend Backend
+@inject TabService Tabs
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<TabTitle Text="استهلاک ماهانه" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1 no-print" Spacing="2">
+    <MudText Typo="Typo.h5">استهلاک ماهانه</MudText>
+    <MudSpacer />
+    <MudSelect T="short?" Value="_yearId" ValueChanged="async y => { _yearId = y; _report = null; await LoadAsync(); }" Label="سال مالی"
+               Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="width:160px">
+        @foreach (var y in _years) { <MudSelectItem T="short?" Value="y.Id">@y.Title</MudSelectItem> }
+    </MudSelect>
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
+</MudStack>
+<PageHelp>
+    استهلاک هر ماه با سندش (بدهکار هزینه استهلاک هر مرکز، بستانکار استهلاک انباشته) ثبت می‌شود. «محاسبه تا این ماه» ماه‌های قبلیِ محاسبه‌نشده را هم به ترتیب حساب می‌کند.
+    ماهی که دوره‌اش بسته است رد می‌شود و استهلاکش در اولین ماه باز می‌آید؛ دارایی دیر ثبت‌شده هم همین‌طور. فقط آخرین محاسبه قابل حذف یا محاسبه دوباره است.
+</PageHelp>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+
+<MudPaper Class="pa-3 mb-3 no-print" Elevation="1">
+    @if (_running) { <MudProgressLinear Indeterminate="true" Class="mb-2" /> }
+    <MudTable T="DepreciationPeriodDto" Items="_periods" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading">
+        <HeaderContent>
+            <MudTh>دوره</MudTh><MudTh>از</MudTh><MudTh>تا</MudTh><MudTh Class="num">تعداد دارایی</MudTh><MudTh Class="num">استهلاک</MudTh><MudTh>سند</MudTh><MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Title @if (!context.IsOpen) { <span class="select-hint mr-1">(بسته)</span> }</MudTd>
+            <MudTd><span class="code">@context.StartDate</span></MudTd>
+            <MudTd><span class="code">@context.EndDate</span></MudTd>
+            <MudTd Class="num">@(context.RunId is null ? "" : context.AssetCount)</MudTd>
+            <MudTd Class="num">@(context.Amount is { } a ? Format.Amount(a) : "")</MudTd>
+            <MudTd>@if (context.Voucher is { } v) { <VoucherChip Id="v.VoucherId" TempNo="v.TempNo" Status="v.Status" /> }</MudTd>
+            <MudTd>
+                <MudStack Row="true" Spacing="1" Justify="Justify.FlexEnd">
+                    @if (context.RunId is int run) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => DetailAsync(run)">ریز دارایی‌ها</MudButton> }
+                    <IfAllowed Permission="@AssetPermissions.DepreciationRun">
+                        @if (context.CanDelete) { <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Disabled="_running" OnClick="() => DeleteAsync(context)">حذف محاسبه</MudButton> }
+                        @if (context.CanRun)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Calculate" Disabled="_running" OnClick="() => RunAsync(context)">
+                                @(context.RunId is null ? "محاسبه تا این ماه" : "محاسبه دوباره")
+                            </MudButton>
+                        }
+                    </IfAllowed>
+                </MudStack>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">برای این سال دوره مالی تعریف نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_periods.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<ReportTableView Report="_report" Kind="depreciation" />
+
+@code {
+    private List<FiscalYearDto> _years = [];
+    private List<DepreciationPeriodDto> _periods = [];
+    private short? _yearId;
+    private bool _loading = true, _running;
+    private string? _error;
+    private ReportTable? _report;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _years = (await Backend.Run<FiscalYearService, List<FiscalYearDto>>(s => s.GetAllAsync(default))).Value ?? [];
+        var today = Format.Today();
+        _yearId = _years.FirstOrDefault(y => string.CompareOrdinal(y.StartDate, today) <= 0 && string.CompareOrdinal(y.EndDate, today) >= 0)?.Id ?? _years.LastOrDefault()?.Id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_yearId is not short year) { _loading = false; return; }
+        _loading = true;
+        var r = await Backend.Run<DepreciationService, List<DepreciationPeriodDto>>(s => s.PeriodsAsync(year, default));
+        if (r.Success) _periods = r.Value!; else _error = r.Error;
+        _loading = false;
+    }
+
+    private async Task RunAsync(DepreciationPeriodDto period)
+    {
+        (_error, _running, _report) = (null, true, null);
+        var r = await Backend.Run<DepreciationService, List<DepreciationResultDto>>(s => s.RunUpToAsync(period.PeriodId, default));
+        _running = false;
+        await LoadAsync();
+        if (!r.Success) { _error = r.Error; return; }
+        var late = r.Value!.Sum(x => x.CatchUp);
+        Snackbar.Add($"{r.Value!.Count} ماه محاسبه شد؛ جمع استهلاک {Format.Amount(r.Value!.Sum(x => x.Amount))} ریال" + (late > 0 ? $" ({late} دارایی با ماه‌های عقب‌افتاده)." : "."), Severity.Success);
+    }
+
+    private async Task DeleteAsync(DepreciationPeriodDto period)
+    {
+        if (!await Dialogs.DeleteAsync($"محاسبه استهلاک {period.Title}", "سند حسابداری‌اش هم حذف می‌شود.")) return;
+        (_error, _report) = (null, null);
+        var id = period.RunId!.Value;
+        var r = await Backend.Run<DepreciationService>(s => s.DeleteLastAsync(id, default));
+        if (!r.Success) _error = r.Error;
+        await LoadAsync();
+    }
+
+    private async Task DetailAsync(int run)
+    {
+        var r = await Backend.Run<DepreciationService, ReportTable>(s => s.DetailAsync(run, default));
+        if (r.Success) _report = r.Value; else _error = r.Error;
+    }
+}

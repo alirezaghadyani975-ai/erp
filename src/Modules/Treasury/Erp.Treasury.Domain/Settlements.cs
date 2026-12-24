@@ -25,7 +25,7 @@ public class InvoiceSettlement : Entity<long>, IAttachedTo
 
     public SettlementSource SourceKind { get; private set; }
     public long SourceId { get; private set; }
-    /// <summary>1 فروش، 2 خرید، 3 شناسایی هزینه (InvoiceKind در قرارداد).</summary>
+    /// <summary>1 فروش، 2 خرید، 3 شناسایی هزینه، 4 خرید دارایی، 5 فروش دارایی (InvoiceKind در قرارداد).</summary>
     public byte InvoiceKind { get; private set; }
     public long InvoiceId { get; private set; }
     public decimal Amount { get; private set; }

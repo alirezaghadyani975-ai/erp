@@ -95,6 +95,11 @@ public sealed class FormSearchService(IServiceProvider services, IAccessControl 
             foreach (var f in await purchases.PurchaseInvoices.AsNoTracking().Where(f => f.DocNo == n || f.InvoiceNo == term).OrderByDescending(f => f.DocDate).Take(PerForm)
                          .Select(f => new { f.Id, f.DocNo, f.DocDate, f.InvoiceNo, Party = purchases.Parties.Where(p => p.Id == f.SupplierId).Select(p => p.DisplayName).FirstOrDefault() }).ToListAsync(ct))
                 Add($"فاکتور خرید {No(f.DocNo)}{(f.InvoiceNo is null ? "" : $" (فروشنده {f.InvoiceNo})")}", f.DocDate, f.Party, "/purchases", "PurchaseInvoice", f.Id);
+        var assets = S<Erp.Assets.Application.IAssetsDbContext>();
+        if (access.Has(Erp.Assets.Application.AssetPermissions.View))
+            foreach (var a in await assets.Assets.AsNoTracking().Where(a => a.Code == term || a.SerialNo == term).Take(PerForm)
+                         .Select(a => new { a.Id, a.Code, a.Title, Date = assets.Docs.Where(d => d.AssetId == a.Id && d.Kind == Erp.Assets.Domain.AssetDocKind.Acquire).Select(d => d.DocDate).FirstOrDefault() }).ToListAsync(ct))
+                Add($"دارایی {a.Code}", a.Date, a.Title, "/assets", "Asset", a.Id);
         var expenses = S<IExpensesDbContext>();
         if (access.Has(ExpensePermissions.View))
             foreach (var f in await expenses.ExpenseInvoices.AsNoTracking().Where(f => f.DocNo == n || f.InvoiceNo == term).OrderByDescending(f => f.DocDate).Take(PerForm)

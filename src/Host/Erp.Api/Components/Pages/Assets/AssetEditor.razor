@@ -1,0 +1,456 @@
+@page "/assets/new"
+@page "/assets/{Id:int}"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="@Heading" />
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
+<FormToolbar Title="@Heading" Permission="ast.asset" AuditEntity="Asset" AuditId="Id" IsNew="Id is null" Editing="_editing" Busy="_busy" Version="_version"
+             OnNew="@(() => Tabs.Go("/assets/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+    <Chips>
+        @if (_dto?.Acquisition.Voucher is { } v) { <VoucherChip Id="v.VoucherId" TempNo="v.TempNo" Status="v.Status" /> }
+        @if (_dto?.Status == AssetStatus.Out) { <MudChip T="string" Size="Size.Small" Color="Color.Error">خارج‌شده</MudChip> }
+    </Chips>
+    <Extra>
+        @if (_dto is { Status: AssetStatus.InUse } && !_editing)
+        {
+            <IfAllowed Permission="@AssetPermissions.Events">
+                <MudMenu Label="ثبت رویداد" Variant="Variant.Outlined" EndIcon="@Icons.Material.Filled.ArrowDropDown" Dense="true">
+                    <MudMenuItem OnClick="() => NewEvent(AssetDocKind.Move)">جابه‌جایی مرکز، محل یا تحویل‌گیرنده</MudMenuItem>
+                    <MudMenuItem OnClick="() => NewEvent(AssetDocKind.Improve)">مخارج بعدی (افزایش بها)</MudMenuItem>
+                    <MudMenuItem OnClick="() => NewEvent(AssetDocKind.Sale)">فروش</MudMenuItem>
+                    <MudMenuItem OnClick="() => NewEvent(AssetDocKind.Scrap)">کنارگذاری بدون فروش</MudMenuItem>
+                </MudMenu>
+            </IfAllowed>
+        }
+        @if (Id is int copy && !_editing)
+        {
+            <IfAllowed Permission="@AssetPermissions.Create">
+                <MudTooltip Text="دارایی تازه با همین مشخصات (مثلاً چند دستگاه مثل هم)">
+                    <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" OnClick="@(() => Tabs.Go($"/assets/new?from={copy}"))" aria-label="کپی دارایی" />
+                </MudTooltip>
+            </IfAllowed>
+        }
+    </Extra>
+</FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
+           Fields="@([nameof(_version), nameof(_m), nameof(_supplierName), nameof(_custodianName)])" />
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+@if (_dto is { } a)
+{
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <TotalsBar Items="@([("بهای تمام‌شده", a.Cost), ("استهلاک انباشته", a.Accumulated)])" Total="a.Book" TotalLabel="@(a.Status == AssetStatus.Out ? "ارزش دفتری هنگام خروج" : "ارزش دفتری")" />
+    </MudPaper>
+    @if (a.Acquisition.Funding == AssetFunding.Supplier && !_editing)
+    {
+        <InvoicePayments Kind="InvoiceKind.AssetPurchase" Id="a.Acquisition.Id" PersonId="a.Acquisition.PersonId" PersonName="@a.Acquisition.Person" Version="_version" />
+    }
+    @if (a.Events.FirstOrDefault(e => e.Kind == AssetDocKind.Sale) is { } sold && !_editing)
+    {
+        <InvoicePayments Kind="InvoiceKind.AssetSale" Id="sold.Id" PersonId="sold.PersonId" PersonName="@sold.Person" Version="_version" />
+    }
+    @if (_editing && a.FinancialsLocked)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">برای این دارایی استهلاک یا رویداد ثبت شده است؛ فقط پلاک، عنوان، سریال و توضیحات قابل اصلاح است.</MudAlert>
+    }
+}
+
+<div class="@(_editing ? null : "view-mode")">
+<MudPaper Class="pa-4 mb-3" Elevation="1">
+    <MudText Typo="Typo.subtitle1" Class="mb-2"><b>مشخصات</b></MudText>
+    <MudGrid Spacing="2">
+        <MudItem xs="6" md="2"><MudTextField @bind-Value="_m.Code" Label="شماره پلاک" Placeholder="خودکار" MaxLength="20" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" md="5"><MudTextField @bind-Value="_m.Title" Label="عنوان دارایی" Required="true" RequiredError="این فیلد الزامی است." MaxLength="200" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="6" md="3">
+            <MudSelect T="int?" Value="_m.GroupId" ValueChanged="GroupChanged" Label="گروه دارایی" Required="true" RequiredError="گروه را انتخاب کنید." Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var g in _groups.Where(g => g.IsActive || g.Id == _m.GroupId)) { <MudSelectItem T="int?" Value="g.Id">@g.Title</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" md="2"><MudTextField @bind-Value="_m.SerialNo" Label="شماره سریال" MaxLength="50" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12"><MudTextField @bind-Value="_m.Notes" Label="توضیحات" MaxLength="500" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudPaper Class="pa-4 mb-3" Elevation="1">
+    <MudText Typo="Typo.subtitle1" Class="mb-2"><b>تحصیل</b></MudText>
+    <MudGrid Spacing="2">
+        <MudItem xs="6" md="2"><PersianDateField Value="@_m.AcquiredOn" ValueChanged="AcquiredChanged" Label="تاریخ تحصیل" Required="true" Disabled="Locked" /></MudItem>
+        <MudItem xs="6" md="3">
+            <MudSelect T="AssetFunding" Value="_m.Funding" ValueChanged="FundingChanged" Label="روش تأمین" Disabled="Locked" HelperText="@FundingHelp(_m.Funding)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var f in Enum.GetValues<AssetFunding>()) { <MudSelectItem T="AssetFunding" Value="f">@Titles.Of(f)</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            @if (_m.Funding != AssetFunding.InProgress)
+            {
+                <PersonPicker @bind-PersonId="_m.SupplierId" PersonName="@_supplierName" Label="@(_m.Funding == AssetFunding.Supplier ? "فروشنده" : "فروشنده (اختیاری)")" Required="_m.Funding == AssetFunding.Supplier" Disabled="Locked" NewRole="supplier" />
+            }
+        </MudItem>
+        <MudItem xs="6" md="3"><MudTextField @bind-Value="_m.InvoiceNo" Label="شماره فاکتور" MaxLength="50" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="6" md="3"><MudNumericField T="decimal" @bind-Value="_m.Cost" Label="بهای تحصیل (بدون ارزش افزوده)" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        @if (_m.Funding == AssetFunding.Supplier)
+        {
+            <MudItem xs="12" md="6"><VatBox @bind-Value="_m.Vat" Date="@_m.AcquiredOn" BaseAmount="_m.Cost" Disabled="Locked" /></MudItem>
+        }
+        @if (_m.Funding == AssetFunding.Opening)
+        {
+            <MudItem xs="6" md="3"><PersianDateField @bind-Value="_m.OpeningDate" Label="تاریخ اول دوره" Required="true" Disabled="Locked" HelperText="روز اول ماهی که استهلاک از برنامه حساب می‌شود" /></MudItem>
+            <MudItem xs="6" md="3"><MudNumericField T="decimal" @bind-Value="_m.OpeningAccumulated" Label="استهلاک انباشته تا آن روز" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Disabled="Locked || _m.Method == DepreciationMethod.None" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        }
+    </MudGrid>
+</MudPaper>
+
+<MudPaper Class="pa-4 mb-3" Elevation="1">
+    <MudText Typo="Typo.subtitle1" Class="mb-2"><b>استهلاک و محل</b></MudText>
+    <MudGrid Spacing="2">
+        <MudItem xs="6" md="3">
+            <MudSelect T="DepreciationMethod" @bind-Value="_m.Method" Label="روش استهلاک" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var x in Enum.GetValues<DepreciationMethod>().Where(x => x == DepreciationMethod.None || Group?.AccumulatedAccountId is not null)) { <MudSelectItem T="DepreciationMethod" Value="x">@Titles.Of(x)</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        @if (_m.Method == DepreciationMethod.StraightLine)
+        {
+            <MudItem xs="6" md="2"><MudNumericField T="int?" @bind-Value="_m.LifeMonths" Label="عمر مفید (ماه)" HideSpinButtons="true" Min="1" Max="1200" Class="num" Disabled="Locked" HelperText="@(_m.LifeMonths is > 0 and var l ? Years(l) : null)" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        }
+        @if (_m.Method == DepreciationMethod.Declining)
+        {
+            <MudItem xs="6" md="2"><MudNumericField T="decimal?" @bind-Value="_m.AnnualRate" Label="نرخ سالانه (٪)" Format="0.####" HideSpinButtons="true" Min="0" Max="100" Class="num" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        }
+        @if (_m.Method != DepreciationMethod.None)
+        {
+            <MudItem xs="6" md="3"><PersianDateField @bind-Value="_m.ServiceDate" Label="تاریخ بهره‌برداری" Required="true" Disabled="Locked" HelperText="استهلاک از ماه بعد (یا همان ماه اگر روز اولش باشد)" /></MudItem>
+            <MudItem xs="6" md="3"><MudNumericField T="decimal" @bind-Value="_m.Salvage" Label="ارزش اسقاط" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        }
+        <MudItem xs="12" md="4">
+            <MudAutocomplete T="CostCenterListItemDto" Value="_centers.FirstOrDefault(c => c.Id == _m.CenterId)" ValueChanged="c => _m.CenterId = c?.Id" SearchFunc="(t, _) => SearchCenters(t, _m.CenterId)" ToStringFunc="@(c => c?.Title)" Label="مرکز هزینه"
+                             Required="_m.Method != DepreciationMethod.None" RequiredError="مرکز هزینه را انتخاب کنید." Clearable="true" Dense="true" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="6" md="4"><LookupSelect Category="@LookupCodes.AssetLocation" @bind-Value="_m.LocationId" Label="محل استقرار" Disabled="Locked" HelperText="فهرستش در «جدول‌های پایه»" /></MudItem>
+        <MudItem xs="6" md="4"><PersonPicker @bind-PersonId="_m.CustodianId" PersonName="@_custodianName" Label="تحویل‌گیرنده" Disabled="Locked" /></MudItem>
+    </MudGrid>
+</MudPaper>
+</div>
+
+@if (_dto is { } asset && !_editing)
+{
+    @if (asset.Events.Count > 0)
+    {
+        <MudPaper Class="pa-3 mb-3" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>رویدادها</b></MudText>
+            <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+                <thead><tr><th>شماره</th><th>تاریخ</th><th>رویداد</th><th>جزئیات</th><th class="num">مبلغ</th><th>سند</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var e in asset.Events)
+                    {
+                        <tr>
+                            <td class="code">@Format.No(e.DocNo)</td><td class="code">@e.Date</td><td>@AssetTitles.Of(e.Kind)</td><td>@Details(e)</td>
+                            <td class="num">@(e.Amount > 0 ? Format.Amount(e.Amount) : "")</td>
+                            <td>@if (e.Voucher is { } ev) { <VoucherChip Id="ev.VoucherId" TempNo="ev.TempNo" Status="ev.Status" /> }</td>
+                            <td>
+                                <IfAllowed Permission="@AssetPermissions.Events">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Class="row-delete" Size="Size.Small" OnClick="() => DeleteEventAsync(e)" aria-label="@($"حذف {AssetTitles.Of(e.Kind)}")" />
+                                </IfAllowed>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+    }
+    @if (asset.Depreciation.Count > 0 || asset.OpeningAccumulated > 0)
+    {
+        <MudPaper Class="pa-3" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>استهلاک</b></MudText>
+            <MudTable T="AssetDepreciationDto" Items="@(asset.Depreciation.AsEnumerable().Reverse())" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0">
+                <HeaderContent><MudTh>ماه</MudTh><MudTh>مرکز هزینه</MudTh><MudTh Class="num">تعداد ماه</MudTh><MudTh Class="num">استهلاک</MudTh></HeaderContent>
+                <RowTemplate><MudTd>@context.Period</MudTd><MudTd>@context.Center</MudTd><MudTd Class="num">@context.Months</MudTd><MudTd Class="num">@Format.Amount(context.Amount)</MudTd></RowTemplate>
+                <NoRecordsContent><MudText Class="pa-2" Color="Color.Secondary">هنوز ماهی محاسبه نشده است.</MudText></NoRecordsContent>
+                <PagerContent><ListPager Count="asset.Depreciation.Count" /></PagerContent>
+            </MudTable>
+            @if (asset.OpeningAccumulated > 0) { <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">استهلاک انباشته اول دوره (<span class="code">@asset.OpeningDate</span>): <span class="code">@Format.Amount(asset.OpeningAccumulated)</span></MudText> }
+        </MudPaper>
+    }
+}
+
+<MudDialog @bind-Visible="_eventOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@AssetTitles.Of(_e.Kind) «@_m.Title»</MudText></TitleContent>
+    <DialogContent>
+        @if (_eventError is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_eventError</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="6"><PersianDateField @bind-Value="_e.Date" Label="تاریخ" Required="true" /></MudItem>
+            @switch (_e.Kind)
+            {
+                case AssetDocKind.Move:
+                    <MudItem xs="12">
+                        <MudAutocomplete T="CostCenterListItemDto" Value="_centers.FirstOrDefault(c => c.Id == _e.CenterId)" ValueChanged="c => _e.CenterId = c?.Id" SearchFunc="(t, _) => SearchCenters(t, _e.CenterId)" ToStringFunc="@(c => c?.Title)" Label="مرکز هزینه"
+                                         Clearable="true" Dense="true" HelperText="استهلاک ماهی که جابه‌جایی در آن است با مرکز تازه ثبت می‌شود" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="6"><LookupSelect Category="@LookupCodes.AssetLocation" @bind-Value="_e.LocationId" Label="محل استقرار" /></MudItem>
+                    <MudItem xs="6"><PersonPicker @bind-PersonId="_e.CustodianId" PersonName="@_custodianName" Label="تحویل‌گیرنده" /></MudItem>
+                    break;
+                case AssetDocKind.Improve:
+                    <MudItem xs="6">
+                        <MudSelect T="AssetFunding" @bind-Value="_e.Funding" Label="روش تأمین" HelperText="@FundingHelp(_e.Funding)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                            @foreach (var f in Enum.GetValues<AssetFunding>().Where(f => f != AssetFunding.Opening)) { <MudSelectItem T="AssetFunding" Value="f">@Titles.Of(f)</MudSelectItem> }
+                        </MudSelect>
+                    </MudItem>
+                    @if (_e.Funding == AssetFunding.Supplier)
+                    {
+                        <MudItem xs="8"><PersonPicker @bind-PersonId="_e.PersonId" Label="فروشنده" Required="true" NewRole="supplier" /></MudItem>
+                        <MudItem xs="4"><MudTextField @bind-Value="_e.InvoiceNo" Label="شماره فاکتور" MaxLength="50" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    }
+                    <MudItem xs="6"><MudNumericField T="decimal" @bind-Value="_e.Amount" Label="مبلغ (بدون ارزش افزوده)" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="6"><MudNumericField T="int?" @bind-Value="_e.AddedMonths" Label="افزایش عمر مفید (ماه)" HideSpinButtons="true" Min="0" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    @if (_e.Funding == AssetFunding.Supplier) { <MudItem xs="12"><VatBox @bind-Value="_e.Vat" Date="@_e.Date" BaseAmount="_e.Amount" /></MudItem> }
+                    break;
+                case AssetDocKind.Sale:
+                    <MudItem xs="6"><MudTextField @bind-Value="_e.InvoiceNo" Label="شماره فاکتور" MaxLength="50" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="12"><PersonPicker @bind-PersonId="_e.PersonId" Label="خریدار" Required="true" NewRole="customer" /></MudItem>
+                    <MudItem xs="6"><MudNumericField T="decimal" @bind-Value="_e.Amount" Label="مبلغ فروش (بدون ارزش افزوده)" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                    <MudItem xs="6"><VatBox @bind-Value="_e.Vat" Date="@_e.Date" BaseAmount="_e.Amount" /></MudItem>
+                    break;
+            }
+            <MudItem xs="12"><MudTextField @bind-Value="_e.Description" Label="شرح" MaxLength="500" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            @if (_e.Kind is AssetDocKind.Sale or AssetDocKind.Scrap)
+            {
+                <MudItem xs="12"><MudText Typo="Typo.body2" Color="Color.Secondary">استهلاک باید تا ماه پیش از خروج محاسبه شده باشد. ارزش دفتری الان <span class="code">@Format.Amount(_dto?.Book ?? 0)</span> ریال است@(_e.Kind == AssetDocKind.Scrap ? " و زیان همین مبلغ ثبت می‌شود." : "؛ تفاوتش با مبلغ فروش سود یا زیان می‌شود.")</MudText></MudItem>
+            }
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _eventOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy" OnClick="SaveEventAsync">ثبت</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    public sealed class Model
+    {
+        public string? Code { get; set; }
+        public string? Title { get; set; }
+        public int? GroupId { get; set; }
+        public string? SerialNo { get; set; }
+        public string? Notes { get; set; }
+        public string? AcquiredOn { get; set; } = Format.Today();
+        public AssetFunding Funding { get; set; } = AssetFunding.Supplier;
+        public int? SupplierId { get; set; }
+        public string? InvoiceNo { get; set; }
+        public decimal Cost { get; set; }
+        public decimal Vat { get; set; }
+        public string? OpeningDate { get; set; }
+        public decimal OpeningAccumulated { get; set; }
+        public DepreciationMethod Method { get; set; } = DepreciationMethod.StraightLine;
+        public int? LifeMonths { get; set; }
+        public decimal? AnnualRate { get; set; }
+        public decimal Salvage { get; set; }
+        public string? ServiceDate { get; set; } = Format.Today();
+        public int? CenterId { get; set; }
+        public int? LocationId { get; set; }
+        public int? CustodianId { get; set; }
+    }
+
+    private sealed class EventModel
+    {
+        public AssetDocKind Kind { get; set; }
+        public string? Date { get; set; } = Format.Today();
+        public AssetFunding Funding { get; set; } = AssetFunding.Supplier;
+        public decimal Amount { get; set; }
+        public decimal Vat { get; set; }
+        public int? PersonId { get; set; }
+        public string? InvoiceNo { get; set; }
+        public int? AddedMonths { get; set; }
+        public int? CenterId { get; set; }
+        public int? LocationId { get; set; }
+        public int? CustodianId { get; set; }
+        public string? Description { get; set; }
+    }
+
+    [Parameter] public int? Id { get; set; }
+    /// <summary>دارایی تازه با مشخصات این دارایی (بدون پلاک و سریال).</summary>
+    [SupplyParameterFromQuery(Name = "from")] public int? From { get; set; }
+
+    private string Heading => Id is null ? "دارایی جدید" : $"دارایی {_m.Code}";
+    /// <summary>مشخصات مالی قابل تغییر نیست.</summary>
+    private bool Locked => !_editing || _dto?.FinancialsLocked == true;
+    private AssetGroupDto? Group => _groups.FirstOrDefault(g => g.Id == _m.GroupId);
+
+    private Model _m = new();
+    private EventModel _e = new();
+    private AssetDto? _dto;
+    private List<AssetGroupDto> _groups = [];
+    private List<CostCenterListItemDto> _centers = [];
+    private string? _supplierName, _custodianName, _error, _eventError;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+    private bool _loading = true, _busy, _editing, _eventOpen;
+    private (int?, int?)? _loadedFor;
+
+    private static string Years(int months) => months % 12 == 0 ? $"{months / 12} سال" : $"{months / 12} سال و {months % 12} ماه";
+
+    private static string? FundingHelp(AssetFunding f) => f switch
+    {
+        AssetFunding.Opening => "سند ندارد؛ در سند افتتاحیه است",
+        AssetFunding.Supplier => "سند: بدهکار دارایی، بستانکار فروشنده؛ پرداخت در خزانه‌داری",
+        AssetFunding.InProgress => "سند: بستانکار دارایی در جریان تکمیل",
+        _ => "سند ندارد؛ سندش را خودتان ثبت کرده‌اید"
+    };
+
+    private static string Details(AssetDocDto e) => string.Join("، ", new[]
+    {
+        e.Kind == AssetDocKind.Move ? string.Join("، ", new[] { e.Center, e.Location, e.Custodian }.Where(x => x is not null)) : null, e.Person, e.InvoiceNo is null ? null : $"فاکتور {e.InvoiceNo}",
+        e.AddedMonths is int m ? $"{m} ماه به عمر اضافه شد" : null, e.OutCost is null ? null : e.Gain == 0 ? "بدون سود و زیان" : $"{(e.Gain > 0 ? "سود" : "زیان")} {Format.Amount(Math.Abs(e.Gain))}", e.Description
+    }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor is { } done && done.Item1 == Id && (Id is not null || From is null || done.Item2 == From)) return; // فقط تب عوض شده است
+        _loadedFor = (Id, From);
+        _loading = true;
+        _groups = (await Backend.Run<AssetGroupService, List<AssetGroupDto>>(s => s.GetAllAsync(true, default))).Value ?? [];
+        _centers = (await Backend.Run<CostCenterService, List<CostCenterListItemDto>>(s => s.GetAllAsync(true, default))).Value ?? [];
+        (_m, _dto, _version, _supplierName, _custodianName) = (new Model(), null, null, null, null);
+        if (Id is int id) await LoadAsync(id);
+        else if (From is int source)
+        {
+            await LoadAsync(source);
+            (_m.Code, _m.SerialNo, _dto, _version) = (null, null, null, null);
+        }
+        _editing = Id is null;
+        _loading = false;
+    }
+
+    private async Task LoadAsync(int id)
+    {
+        _version = await Backend.VersionAsync("Asset", id);
+        var r = await Backend.Run<AssetService, AssetDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var x = _dto = r.Value!;
+        var q = x.Acquisition;
+        _m = new Model
+        {
+            Code = x.Code, Title = x.Title, GroupId = x.GroupId, SerialNo = x.SerialNo, Notes = x.Notes, AcquiredOn = q.Date, Funding = q.Funding!.Value, SupplierId = q.PersonId, InvoiceNo = q.InvoiceNo,
+            Cost = q.Amount, Vat = q.VatAmount, OpeningDate = x.OpeningDate, OpeningAccumulated = x.OpeningAccumulated, Method = x.Method, LifeMonths = x.LifeMonths, AnnualRate = x.AnnualRate, Salvage = x.SalvageValue,
+            ServiceDate = x.ServiceDate, CenterId = x.CenterId, LocationId = x.LocationId, CustodianId = x.CustodianId
+        };
+        (_supplierName, _custodianName) = (q.Person, x.Custodian);
+    }
+
+    /// <summary>روش و عمر پیشنهادی گروه.</summary>
+    private void GroupChanged(int? id)
+    {
+        _m.GroupId = id;
+        if (Group is { } g) (_m.Method, _m.LifeMonths, _m.AnnualRate) = (g.Method, g.LifeMonths, g.AnnualRate);
+    }
+
+    /// <summary>بهره‌برداری تا وقتی دست نخورده، همراه تاریخ تحصیل می‌آید.</summary>
+    private void AcquiredChanged(string? date)
+    {
+        if (_m.ServiceDate is null || _m.ServiceDate == _m.AcquiredOn) _m.ServiceDate = date;
+        _m.AcquiredOn = date;
+    }
+
+    private void FundingChanged(AssetFunding f)
+    {
+        _m.Funding = f;
+        if (f != AssetFunding.Supplier) _m.Vat = 0;
+        if (f == AssetFunding.InProgress) _m.SupplierId = null;
+        if (f == AssetFunding.Opening) _m.OpeningDate ??= Format.Today()[..5] + "01/01";
+    }
+
+    private Task<IEnumerable<CostCenterListItemDto>> SearchCenters(string? term, int? current)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        if (t == _centers.FirstOrDefault(c => c.Id == current)?.Title) t = null; // خود مقدار فعلی، نه جستجو
+        return Task.FromResult(_centers.Where(c => c.IsActive && (t is null || c.Title.Contains(t) || c.Code?.StartsWith(t) == true)));
+    }
+
+    private async Task CancelAsync()
+    {
+        _error = null;
+        if (Id is not int id) { (_m, _supplierName, _custodianName) = (new Model(), null, null); return; }
+        await LoadAsync(id);
+        _editing = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_m.Title)) { _error = "عنوان دارایی را بنویسید."; return; }
+        if (_m.GroupId is not int group) { _error = "گروه دارایی را انتخاب کنید."; return; }
+        if (_m.AcquiredOn is null) { _error = "تاریخ تحصیل الزامی است."; return; }
+        var opening = _m.Funding == AssetFunding.Opening;
+        var depreciable = _m.Method != DepreciationMethod.None;
+        var request = new SaveAssetRequest(_m.Code, _m.Title, group, _m.Method, _m.LifeMonths, _m.AnnualRate, depreciable ? _m.Salvage : 0, _m.AcquiredOn, depreciable ? _m.ServiceDate : null, _m.Funding, _m.Cost,
+            _m.Funding == AssetFunding.Supplier ? _m.Vat : 0, _m.SupplierId, _m.InvoiceNo, opening ? _m.OpeningDate : null, opening && depreciable ? _m.OpeningAccumulated : 0, _m.CenterId, _m.LocationId, _m.CustodianId, _m.SerialNo, _m.Notes);
+        _busy = true;
+        if (Id is int id)
+        {
+            var r = await Backend.Run<AssetService>(s => s.UpdateAsync(id, request, default), _version);
+            _busy = false;
+            if (!r.Success) { _error = r.Error; return; }
+            await LoadAsync(id);
+            _editing = false;
+        }
+        else
+        {
+            var r = await Backend.Run<AssetService, int>(s => s.CreateAsync(request, default));
+            _busy = false;
+            if (!r.Success) { _error = r.Error; return; }
+            Tabs.Go($"/assets/{r.Value}");
+        }
+        Snackbar.Add("دارایی ذخیره شد.", Severity.Success);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Id is not int id || !await Dialogs.DeleteAsync($"دارایی «{_m.Title}»", _dto?.Acquisition.Voucher is null ? null : "سند تحصیلش هم حذف می‌شود.")) return;
+        var r = await Backend.Run<AssetService>(s => s.DeleteAsync(id, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("دارایی حذف شد.", Severity.Success);
+        Tabs.CloseCurrentAndGo("/assets");
+    }
+
+    private void NewEvent(AssetDocKind kind)
+    {
+        _e = new EventModel { Kind = kind, CenterId = _m.CenterId, LocationId = _m.LocationId, CustodianId = _m.CustodianId };
+        (_eventError, _eventOpen) = (null, true);
+    }
+
+    private async Task SaveEventAsync()
+    {
+        _eventError = null;
+        if (_e.Date is null) { _eventError = "تاریخ الزامی است."; return; }
+        var id = Id!.Value;
+        var move = _e.Kind == AssetDocKind.Move;
+        var request = new SaveAssetDocRequest(_e.Kind, _e.Date, _e.Amount, _e.Vat, _e.Kind == AssetDocKind.Improve ? _e.Funding : null, _e.PersonId, _e.InvoiceNo, _e.AddedMonths,
+            move ? _e.CenterId : null, move ? _e.LocationId : null, move ? _e.CustodianId : null, _e.Description);
+        _busy = true;
+        var r = await Backend.Run<AssetService, long>(s => s.AddDocAsync(id, request, default), _version);
+        _busy = false;
+        if (!r.Success) { _eventError = r.Error; return; }
+        _eventOpen = false;
+        Snackbar.Add($"{AssetTitles.Of(_e.Kind)} ثبت شد.", Severity.Success);
+        await LoadAsync(id);
+    }
+
+    private async Task DeleteEventAsync(AssetDocDto e)
+    {
+        if (!await Dialogs.DeleteAsync($"{AssetTitles.Of(e.Kind)} {e.Date}", e.Voucher is null ? null : "سند حسابداری‌اش هم حذف می‌شود.")) return;
+        var r = await Backend.Run<AssetService>(s => s.DeleteDocAsync(e.Id, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("رویداد حذف شد.", Severity.Success);
+        await LoadAsync(Id!.Value);
+    }
+}

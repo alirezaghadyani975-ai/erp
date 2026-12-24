@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Erp.Assets.Domain\Erp.Assets.Domain.csproj" />
+    <ProjectReference Include="..\..\Accounting\Erp.Accounting.Contracts\Erp.Accounting.Contracts.csproj" />
+    <ProjectReference Include="..\..\Treasury\Erp.Treasury.Contracts\Erp.Treasury.Contracts.csproj" />
+    <ProjectReference Include="..\..\Costing\Erp.Costing.Contracts\Erp.Costing.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -305,6 +305,7 @@ public static class AuditLabels
         ["PurchaseInvoice"] = "فاکتور خرید", ["PurchaseInvoiceLine"] = "ردیف فاکتور خرید", ["PurchaseReturn"] = "برگشت از خرید", ["PurchaseReturnLine"] = "ردیف برگشت از خرید",
         ["Item"] = "کالا/خدمت", ["ItemGroup"] = "گروه کالا", ["ItemCategory"] = "نوع کالا", ["Warehouse"] = "انبار", ["StockDoc"] = "سند انبار", ["StockDocLine"] = "ردیف سند انبار",
         ["StockCount"] = "انبارگردانی", ["StockCountLine"] = "ردیف انبارگردانی", ["CostRun"] = "محاسبه بهای تمام‌شده", ["CostBalance"] = "مانده بهای کالا", ["CostAdjustment"] = "تعدیل بهای رسید",
+        ["Asset"] = "دارایی ثابت", ["AssetGroup"] = "گروه دارایی", ["AssetDoc"] = "رویداد دارایی", ["DepreciationRun"] = "محاسبه استهلاک", ["DepreciationLine"] = "استهلاک دارایی",
         ["Bom"] = "فرمول ساخت", ["BomMaterial"] = "ماده فرمول ساخت", ["BomOperation"] = "عملیات فرمول ساخت", ["BomScrap"] = "ضایعات فرمول ساخت", ["BomSubstitute"] = "ماده جایگزین",
         ["ProductionReport"] = "گزارش تولید", ["ProductionMaterial"] = "مواد گزارش تولید", ["ProductionOperation"] = "عملیات گزارش تولید", ["ProductionOperator"] = "اپراتور گزارش تولید",
         ["ProductionScrap"] = "ضایعات گزارش تولید", ["ProductionStockDoc"] = "سند انبار گزارش تولید",
@@ -370,6 +371,10 @@ public static class AuditLabels
         ["UnitPrice"] = "فی", ["Discount"] = "تخفیف", ["GrossAmount"] = "جمع ناخالص", ["DiscountAmount"] = "جمع تخفیف", ["EnteredPrice"] = "فی واردشده", ["UnitCost"] = "بهای واحد",
         ["ValidUntil"] = "اعتبار تا", ["Terms"] = "شرایط", ["QuoteId"] = "پیش‌فاکتور", ["InvoiceId"] = "فاکتور", ["InvoiceKind"] = "نوع فاکتور", ["SourceKind"] = "دریافت/پرداخت", ["Price"] = "قیمت",
         ["PriceListId"] = "لیست قیمت", ["CreditLimit"] = "سقف اعتبار", ["CreditPolicy"] = "رد شدن از سقف", ["TermDays"] = "مهلت پرداخت (روز)", ["NegativePolicy"] = "منفی شدن مانده",
+        ["AssetId"] = "دارایی", ["Method"] = "روش استهلاک", ["LifeMonths"] = "عمر مفید (ماه)", ["AnnualRate"] = "نرخ سالانه", ["SalvageValue"] = "ارزش اسقاط", ["ServiceDate"] = "تاریخ بهره‌برداری",
+        ["OpeningDate"] = "تاریخ اول دوره", ["OpeningAccumulated"] = "استهلاک انباشته اول دوره", ["LocationId"] = "محل استقرار", ["CustodianId"] = "تحویل‌گیرنده", ["Funding"] = "روش تأمین",
+        ["AddedMonths"] = "افزایش عمر (ماه)", ["OutCost"] = "بهای خارج‌شده", ["OutAccumulated"] = "استهلاک خارج‌شده", ["AssetAccountId"] = "معین دارایی", ["AccumulatedAccountId"] = "معین استهلاک انباشته",
+        ["IsIntangible"] = "نامشهود", ["Months"] = "تعداد ماه",
         ["Count1"] = "شمارش اول", ["Count2"] = "شمارش دوم", ["Count3"] = "شمارش سوم", ["BookQuantity"] = "موجودی سیستم", ["SurplusPrice"] = "فی اضافی", ["Note"] = "توضیح",
         ["ClosedBy"] = "بسته‌شده توسط", ["ClosedAt"] = "زمان بستن", ["GroupId"] = "گروه", ["SalesPrice"] = "قیمت فروش", ["MinStock"] = "نقطه سفارش", ["Barcode"] = "بارکد", ["TaxItemId"] = "شناسه مودیان",
         ["VatExempt"] = "معاف از ارزش افزوده", ["KeeperId"] = "انباردار",
@@ -387,7 +392,7 @@ public static class AuditLabels
         ["Draft"] = "پیش‌نویس", ["Temporary"] = "موقت", ["Permanent"] = "دائم", ["Void"] = "باطل",
         ["Opening"] = "افتتاحیه", ["Normal"] = "عادی", ["Closing"] = "اختتامیه", ["ClosingTemporary"] = "بستن حساب‌های موقت",
         ["Open"] = "باز", ["Locked"] = "قفل", ["Closed"] = "بسته",
-        ["Counting"] = "در حال شمارش", ["Blank"] = "سفید", ["Used"] = "استفاده‌شده", ["Available"] = "نزد ما", ["Delivered"] = "نزد ذی‌نفع",
+        ["Counting"] = "در حال شمارش", ["StraightLine"] = "خط مستقیم", ["Declining"] = "نزولی", ["InUse"] = "در اختیار", ["Out"] = "خارج‌شده", ["Acquire"] = "تحصیل", ["Improve"] = "مخارج بعدی", ["Move"] = "جابه‌جایی", ["Sale"] = "فروش", ["Scrap"] = "کنارگذاری", ["Blank"] = "سفید", ["Used"] = "استفاده‌شده", ["Available"] = "نزد ما", ["Delivered"] = "نزد ذی‌نفع",
         ["ChequeBook"] = "دسته‌چک", ["PromissoryNoteBook"] = "دفتر سفته",
         ["Expense"] = "هزینه", ["Kind:Payment"] = "پرداخت", ["LineKind:Payment"] = "پرداخت به طرف حساب", ["Kind:Receipt"] = "دریافت",
         ["Trade"] = "تجاری", ["Deposit"] = "واگذاری به بانک", ["Collect"] = "وصول", ["Bounce"] = "برگشت",
@@ -407,7 +412,7 @@ public static class AuditLabels
         "Person", "Account", "DetailType", "DetailAccount", "FiscalYear", "PostingTemplate", "CostCenter", "CostFactor",
         "CostCenterType", "CashBox", "BankAccount", "ImprestFund", "TransactionType", "InstrumentBook", "BankGuarantee",
         "Bank", "LookupItem", "PersonRoleType", "VatRate", "CompanyProfile",
-        "SalesInvoice", "SalesReturn", "Quote", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "Warehouse", "StockDoc", "StockCount",
+        "SalesInvoice", "SalesReturn", "Quote", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "Warehouse", "StockDoc", "StockCount", "Asset", "AssetGroup",
     ];
 
     public static string Field(string name) => Fields.GetValueOrDefault(name, name);

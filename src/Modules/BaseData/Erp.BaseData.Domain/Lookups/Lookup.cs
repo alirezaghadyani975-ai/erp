@@ -13,6 +13,8 @@ public static class LookupCodes
     public const string PersonGroup = "person_group";
     public const string ContactRole = "contact_role";
     public const string CostBase = "cost_base";
+    /// <summary>محل استقرار دارایی ثابت (درختی).</summary>
+    public const string AssetLocation = "asset_location";
 }
 
 /// <summary>

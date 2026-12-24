@@ -68,6 +68,8 @@ public static class SettlementTitles
     {
         InvoiceKind.Sales => "فاکتور فروش",
         InvoiceKind.Purchase => "فاکتور خرید",
+        InvoiceKind.AssetPurchase => "خرید دارایی",
+        InvoiceKind.AssetSale => "فروش دارایی",
         _ => "شناسایی هزینه"
     };
 
@@ -75,6 +77,7 @@ public static class SettlementTitles
     {
         InvoiceKind.Sales => $"/sales/{id}",
         InvoiceKind.Purchase => $"/purchases/{id}",
+        InvoiceKind.AssetPurchase or InvoiceKind.AssetSale => $"/assets/docs/{id}",
         _ => $"/expenses/{id}"
     };
 }
@@ -117,10 +120,20 @@ public class SettlementService(ITreasuryDbContext db, IUnitOfWork uow, ICurrentU
                 s.TypeTitle, s.Total - s.Voided, s.Total - s.Voided - s.Settled)).ToList());
     }
 
+    /// <summary>نوع دریافت یا پرداختی که معینش با معین این فاکتور یکی است (برای باز کردن فرم از روی فاکتور).</summary>
+    public async Task<short?> TypeForAsync(InvoiceKind kind, long invoiceId, CancellationToken ct)
+    {
+        var receipt = kind is InvoiceKind.Sales or InvoiceKind.AssetSale;
+        DemandView(receipt ? SettlementSource.Receipt : SettlementSource.Payment);
+        var transactions = receipt ? TransactionKind.Receipt : TransactionKind.Payment;
+        return await db.TransactionTypes.Where(t => t.IsActive && t.Kind == transactions && db.Invoices.Any(i => i.Kind == (byte)kind && i.Id == invoiceId && i.AccountId == t.AccountId))
+            .OrderBy(t => t.Id).Select(t => (short?)t.Id).FirstOrDefaultAsync(ct);
+    }
+
     /// <summary>دریافت‌ها/پرداخت‌هایی که این فاکتور را تسویه کرده‌اند.</summary>
     public async Task<List<InvoicePaymentDto>> OfInvoiceAsync(InvoiceKind kind, long invoiceId, CancellationToken ct)
     {
-        DemandView(kind == InvoiceKind.Sales ? SettlementSource.Receipt : SettlementSource.Payment);
+        DemandView(kind is InvoiceKind.Sales or InvoiceKind.AssetSale ? SettlementSource.Receipt : SettlementSource.Payment);
         return (await (from s in db.InvoiceSettlements.AsNoTracking()
                        join x in db.SettlementSources on new { Kind = (byte)s.SourceKind, Id = s.SourceId } equals new { x.Kind, x.Id }
                        where s.InvoiceKind == (byte)kind && s.InvoiceId == invoiceId
@@ -307,7 +320,7 @@ public class SettlementService(ITreasuryDbContext db, IUnitOfWork uow, ICurrentU
     }
 
     private static List<byte> KindsOf(SettlementSource kind) =>
-        kind == SettlementSource.Receipt ? [(byte)InvoiceKind.Sales] : [(byte)InvoiceKind.Purchase, (byte)InvoiceKind.Expense];
+        kind == SettlementSource.Receipt ? [(byte)InvoiceKind.Sales, (byte)InvoiceKind.AssetSale] : [(byte)InvoiceKind.Purchase, (byte)InvoiceKind.Expense, (byte)InvoiceKind.AssetPurchase];
 
     private static decimal Left(InvoiceRef i) => i.Total - i.Returned - i.Settled;
 

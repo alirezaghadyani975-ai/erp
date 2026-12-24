@@ -7,6 +7,9 @@ public static class SourceLinks
     {
         Erp.Expenses.Domain.ExpenseInvoice.DocType => "شناسایی هزینه",
         Erp.Sales.Domain.SalesInvoice.DocType => "فاکتور فروش",
+        Erp.Assets.Domain.AssetDoc.AcquireDocType => "خرید یا مخارج دارایی",
+        Erp.Assets.Domain.AssetDoc.OutDocType => "فروش یا کنارگذاری دارایی",
+        Erp.Assets.Domain.DepreciationRun.DocType => "استهلاک ماه",
         Erp.Sales.Domain.SalesReturn.DocType => "برگشت از فروش",
         Erp.Purchases.Domain.PurchaseInvoice.DocType => "فاکتور خرید",
         Erp.Purchases.Domain.PurchaseReturn.DocType => "برگشت از خرید",
@@ -30,6 +33,8 @@ public static class SourceLinks
     {
         (Erp.Expenses.Domain.ExpenseInvoice.DocType, long i) => $"/expenses/{i}",
         (Erp.Sales.Domain.SalesInvoice.DocType, long i) => $"/sales/{i}",
+        (Erp.Assets.Domain.AssetDoc.AcquireDocType or Erp.Assets.Domain.AssetDoc.OutDocType, long i) => $"/assets/docs/{i}",
+        (Erp.Assets.Domain.DepreciationRun.DocType, long) => "/assets/depreciation",
         (Erp.Sales.Domain.SalesReturn.DocType, long i) => $"/sales/returns/{i}",
         (Erp.Purchases.Domain.PurchaseInvoice.DocType, long i) => $"/purchases/{i}",
         (Erp.Purchases.Domain.PurchaseReturn.DocType, long i) => $"/purchases/returns/{i}",

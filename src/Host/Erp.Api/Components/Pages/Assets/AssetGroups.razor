@@ -1,0 +1,161 @@
+@page "/assets/groups"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<TabTitle Text="گروه‌های دارایی" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">گروه‌های دارایی</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">گروه جدید</MudButton>
+</MudStack>
+<PageHelp>
+    هر گروه معین دارایی، معین استهلاک انباشته و عامل هزینه استهلاک را تعیین می‌کند. روش و عمر گروه فقط پیشنهاد برای دارایی تازه است و هر دارایی مقدار خودش را دارد.
+    عمر مفید یا نرخ هر گروه را از جدول استهلاکات ماده ۱۴۹ قانون مالیات‌های مستقیم وارد کنید.
+</PageHelp>
+@if (_groups.Any(g => g.IsActive && g is { Method: DepreciationMethod.StraightLine, LifeMonths: null } or { Method: DepreciationMethod.Declining, AnnualRate: null }))
+{
+    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">عمر مفید بعضی گروه‌ها وارد نشده است؛ تا وارد نکنید باید در هر دارایی جدا نوشته شود.</MudAlert>
+}
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable SortLabel="مرتب‌سازی" T="AssetGroupDto" Items="_groups" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="AssetGroupDto" SortBy="@(x => x.Title)">گروه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetGroupDto" SortBy="@(x => x.AssetAccount)">معین دارایی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetGroupDto" SortBy="@(x => x.AccumulatedAccount)">معین استهلاک انباشته</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetGroupDto" SortBy="@(x => x.CostFactor)">عامل هزینه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetGroupDto" SortBy="@(x => x.Method)">روش</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="AssetGroupDto" SortBy="@(x => x.AssetCount)">دارایی</MudTableSortLabel></MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Title @if (!context.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }</MudTd>
+            <MudTd>@context.AssetAccount</MudTd>
+            <MudTd>@context.AccumulatedAccount</MudTd>
+            <MudTd>@context.CostFactor</MudTd>
+            <MudTd>@Titles.Of(context.Method)@(context.LifeMonths is int m ? $"، {m} ماه" : context.AnnualRate is { } r ? $"، {r:0.##}٪" : context.Method == DepreciationMethod.None ? "" : "، وارد نشده")</MudTd>
+            <MudTd Class="num">@context.AssetCount</MudTd>
+            <MudTd>
+                <span @onclick:stopPropagation="true">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Class="row-delete" Size="Size.Small" aria-label="@($"حذف {context.Title}")" Disabled="context.AssetCount > 0" OnClick="() => DeleteAsync(context)" />
+                </span>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">گروهی تعریف نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_groups.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_id is null ? "گروه دارایی جدید" : "ویرایش گروه دارایی")</MudText></TitleContent>
+    <DialogContent>
+        @if (_used) { <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">این گروه دارایی دارد؛ معین‌ها و عامل استهلاکش عوض نمی‌شود.</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="8"><MudTextField @bind-Value="_title" Immediate="true" Label="عنوان" MaxLength="100" AutoFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="4">
+                <MudSelect T="DepreciationMethod" @bind-Value="_method" Label="روش استهلاک" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var x in Enum.GetValues<DepreciationMethod>()) { <MudSelectItem T="DepreciationMethod" Value="x">@Titles.Of(x)</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12"><AccountPicker @bind-Value="_asset" Label="معین دارایی" /></MudItem>
+            @if (_method != DepreciationMethod.None)
+            {
+                <MudItem xs="12"><AccountPicker @bind-Value="_accumulated" Label="معین استهلاک انباشته" /></MudItem>
+                <MudItem xs="12" sm="8">
+                    <MudSelect T="int?" @bind-Value="_factorId" Label="عامل هزینه استهلاک" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        @foreach (var f in _factors.Where(f => f.IsActive || f.Id == _factorId)) { <MudSelectItem T="int?" Value="f.Id">@f.Title</MudSelectItem> }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    @if (_method == DepreciationMethod.StraightLine)
+                    {
+                        <MudNumericField T="int?" @bind-Value="_life" Label="عمر مفید (ماه)" HideSpinButtons="true" Min="1" Max="1200" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    }
+                    else
+                    {
+                        <MudNumericField T="decimal?" @bind-Value="_rate" Label="نرخ سالانه (٪)" Format="0.####" HideSpinButtons="true" Min="0" Max="100" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    }
+                </MudItem>
+            }
+            <MudItem xs="6"><MudSwitch T="bool" @bind-Value="_intangible" Color="Color.Primary" Label="دارایی نامشهود" /></MudItem>
+            <MudItem xs="6"><MudSwitch T="bool" @bind-Value="_active" Color="Color.Success" Label="فعال" /></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(string.IsNullOrWhiteSpace(_title) || _asset is null)">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<AssetGroupDto> _groups = [];
+    private List<CostFactorDto> _factors = [];
+    private bool _loading = true, _open, _used, _intangible, _active = true;
+    private int? _id, _factorId, _life;
+    private decimal? _rate;
+    private string? _title;
+    private DepreciationMethod _method;
+    private AccountDto? _asset, _accumulated;
+    private RecordVersion? _version;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _factors = (await Backend.Run<CostFactorService, List<CostFactorDto>>(s => s.SearchAsync(null, CostNature.Depreciation, true, default))).Value ?? [];
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<AssetGroupService, List<AssetGroupDto>>(s => s.GetAllAsync(true, default));
+        if (r.Success) _groups = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    /// <summary>معین از روی «کد - عنوان» برای مقدار اولیه انتخاب‌گر.</summary>
+    private static AccountDto? Account(int? id, string? text)
+    {
+        if (id is not int i || text is null) return null;
+        var parts = text.Split(" - ", 2);
+        return new AccountDto(i, parts[0], parts.ElementAtOrDefault(1) ?? "", AccountLevel.Subsidiary, null, null, null, false, true, []);
+    }
+
+    private void New()
+    {
+        (_id, _title, _method, _asset, _accumulated, _factorId, _life, _rate, _intangible, _active, _used, _version) = (null, null, DepreciationMethod.StraightLine, null, null, null, null, null, false, true, false, null);
+        _open = true;
+    }
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
+    private async Task OpenAsync(int id)
+    {
+        _version = await Backend.VersionAsync("AssetGroup", id);
+        await LoadAsync();
+        if (_groups.FirstOrDefault(x => x.Id == id) is not { } g) { Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning); return; }
+        (_id, _title, _method, _factorId, _life, _rate, _intangible, _active, _used) = (g.Id, g.Title, g.Method, g.CostFactorId, g.LifeMonths, g.AnnualRate, g.IsIntangible, g.IsActive, g.AssetCount > 0);
+        (_asset, _accumulated) = (Account(g.AssetAccountId, g.AssetAccount), Account(g.AccumulatedAccountId, g.AccumulatedAccount));
+        _open = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        var request = new SaveAssetGroupRequest(_title!, _asset!.Id, _accumulated?.Id, _factorId, _intangible, _method, _life, _rate, _active);
+        var id = _id;
+        var r = await Backend.Run<AssetGroupService, int>(s => s.SaveAsync(id, request, default), _version);
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _open = false;
+        Snackbar.Add("گروه ذخیره شد.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(AssetGroupDto g)
+    {
+        if (!await Dialogs.DeleteAsync($"گروه «{g.Title}»")) return;
+        var r = await Backend.Run<AssetGroupService>(s => s.DeleteAsync(g.Id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await LoadAsync();
+    }
+}

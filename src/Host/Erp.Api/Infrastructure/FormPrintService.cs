@@ -51,7 +51,7 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
 {
     public static readonly IReadOnlySet<string> Entities = new HashSet<string>
     {
-        "Quote", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice",
+        "Quote", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice", "Asset",
     };
 
     private T S<T>() where T : notnull => services.GetRequiredService<T>();
@@ -171,6 +171,22 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                         return (string?[])[$"{i + 1}", l.ItemCode, l.ItemTitle, l.UnitTitle, Q(l.Book), final is { } x ? Q(x) : "شمرده نشد", d < 0 ? Q(-d.Value) : null, d > 0 ? Q(d.Value) : null, l.Note];
                     }).ToList(),
                     Description = f.Description, Signs = ["انباردار", "نماینده مالی", "تأیید مدیریت"],
+                };
+            }
+            case "Asset":
+            {
+                var f = await S<Erp.Assets.Application.AssetService>().GetAsync((int)id, ct);
+                var q = f.Acquisition;
+                return new PrintDoc
+                {
+                    Title = "شناسنامه دارایی ثابت", No = f.Code, Date = q.Date,
+                    Info = [("عنوان", f.Title), ("گروه", f.Group), ("سریال", f.SerialNo), ("مرکز هزینه", f.Events.LastOrDefault(e => e.Center is not null)?.Center ?? q.Center), ("محل", f.Events.LastOrDefault(e => e.Kind == Erp.Assets.Domain.AssetDocKind.Move)?.Location ?? q.Location),
+                        ("تحویل‌گیرنده", f.Custodian), ("تاریخ بهره‌برداری", f.ServiceDate), ("روش استهلاک", Titles.Of(f.Method) + (f.LifeMonths is int m ? $"، {m} ماه" : f.AnnualRate is { } r ? $"، {r:0.##}٪" : ""))],
+                    Columns = [new("تاریخ", "c code", 14), new("رویداد", null, 16), new("طرف حساب", null, 20), new("شرح"), new("مبلغ (ریال)", "num", 18)],
+                    Rows = new[] { q }.Concat(f.Events).Select(e => (string?[])[e.Date, Erp.Assets.Application.AssetTitles.Of(e.Kind), e.Person,
+                        string.Join("، ", new[] { e.Center, e.Location, e.Custodian, e.InvoiceNo is null ? null : $"فاکتور {e.InvoiceNo}", e.Description }.Where(x => !string.IsNullOrWhiteSpace(x))), Z(e.Amount)]).ToList(),
+                    Totals = [("بهای تمام‌شده", f.Cost), ("استهلاک انباشته", f.Accumulated), (f.Status == Erp.Assets.Domain.AssetStatus.Out ? "ارزش دفتری هنگام خروج" : "ارزش دفتری", f.Book)],
+                    Description = f.Notes, Signs = ["تحویل‌گیرنده", "امین اموال", "تأیید مالی"],
                 };
             }
             case "Receipt":

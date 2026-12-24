@@ -1,3 +1,4 @@
+using Erp.Assets.Application;
 using ClosedXML.Excel;
 using Erp.Accounting.Application.ChartOfAccounts;
 using Erp.Accounting.Application.Details;
@@ -17,6 +18,9 @@ public static class ImportTemplates
 
     public static readonly string[] PersonHeaders =
         ["نوع", "نام", "نام خانوادگی", "نام شرکت", "کد ملی یا شناسه ملی", "کد اقتصادی", "موبایل", "تلفن", "ایمیل", "نقش‌ها", "توضیحات"];
+
+    public static readonly string[] AssetHeaders =
+        ["پلاک", "عنوان", "گروه", "تاریخ تحصیل", "تاریخ بهره‌برداری", "بهای تحصیل", "تاریخ اول دوره", "استهلاک انباشته", "ارزش اسقاط", "عمر مفید (ماه)", "نرخ نزولی (٪)", "مرکز هزینه", "شماره سریال", "توضیحات"];
 
     public static readonly string[] ItemHeaders =
         ["کد", "عنوان", "گروه", "نوع کالا", "واحد", "شناسه مودیان", "معاف از ارزش افزوده", "بارکد", "قیمت فروش", "نقطه سفارش", "توضیحات"];
@@ -111,6 +115,22 @@ public static class ImportTemplates
             "معاف از ارزش افزوده: «بله» یا «خیر» (خالی = خیر). قیمت فروش و نقطه سفارش اختیاری‌اند.",
             "موجودی اول دوره را بعد از این، در فرم «موجودی اول دوره» از اکسل بچسبانید.");
         return Save(book, "نمونه ورود کالا");
+    }
+
+    public static ExcelFile Assets(IEnumerable<AssetGroupDto> groups, IEnumerable<CostCenterListItemDto> centers)
+    {
+        using var book = NewBook();
+        var year = Format.Today()[..4];
+        var sheet = Sheet(book, "دارایی", AssetHeaders, [1, 4, 5, 7, 13]);
+        Row(sheet, 2, "", "میز کنفرانس", groups.FirstOrDefault(g => g.Title.Contains("اثاثه"))?.Title ?? groups.FirstOrDefault()?.Title, "1402/05/10", "1402/05/10", 120000000, $"{year}/01/01", 40000000, 0, 60, "",
+            centers.FirstOrDefault()?.Title, "", "");
+        Lists(book, ("گروه", groups.Select(g => g.Title)), ("مرکز هزینه", centers.Select(c => c.Title)));
+        Notes(book,
+            "عنوان، گروه، تاریخ تحصیل (مثل 1402/05/10) و بهای تحصیل برای همه لازم است؛ مرکز هزینه برای هر دارایی استهلاک‌پذیر.",
+            "تاریخ اول دوره: روز اول ماهی که استهلاک از برنامه حساب می‌شود (خالی = اول امسال). استهلاک انباشته، جمع استهلاک تا پیش از همان روز است.",
+            "عمر مفید = خط مستقیم، نرخ نزولی = روش نزولی؛ هر دو خالی باشد، روش و عمر گروه به کار می‌رود. عمر، کل عمر از تاریخ بهره‌برداری است نه باقی‌مانده.",
+            "پلاک خالی باشد خودکار داده می‌شود. برای هیچ سطری سند صادر نمی‌شود.");
+        return Save(book, "نمونه ورود دارایی");
     }
 
     public static ExcelFile Employees(IEnumerable<WorkshopDto> workshops, IEnumerable<JobDto> jobs, IEnumerable<CostCenterListItemDto> centers)

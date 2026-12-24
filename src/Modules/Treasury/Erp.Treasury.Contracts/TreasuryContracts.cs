@@ -5,7 +5,11 @@ public enum InvoiceKind : byte
 {
     Sales = 1,
     Purchase = 2,
-    Expense = 3
+    Expense = 3,
+    /// <summary>خرید نسیه یا مخارج بعدی دارایی ثابت (ast.AssetDocs).</summary>
+    AssetPurchase = 4,
+    /// <summary>فروش دارایی ثابت (ast.AssetDocs)؛ با دریافت تسویه می‌شود.</summary>
+    AssetSale = 5
 }
 
 /// <summary>

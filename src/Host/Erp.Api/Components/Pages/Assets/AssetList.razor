@@ -1,0 +1,105 @@
+@page "/assets"
+@inject Backend Backend
+@inject TabService Tabs
+@inject ISnackbar Snackbar
+
+<TabTitle Text="دارایی‌های ثابت" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">دارایی‌های ثابت</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
+    <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />
+    <IfAllowed Url="/assets/import">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.UploadFile" OnClick="@(() => Tabs.Go("/assets/import"))">ورود از اکسل</MudButton>
+    </IfAllowed>
+    <IfAllowed Url="/assets/new">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/assets/new"))">دارایی جدید</MudButton>
+    </IfAllowed>
+</MudStack>
+<PageHelp>
+    هر دارایی یک پلاک دارد. بها، استهلاک انباشته (تا آخرین ماه محاسبه‌شده)، محل و تحویل‌گیرنده‌اش این‌جاست؛ خرید و فروشش سند خودکار دارد و استهلاکش ماهانه حساب می‌شود.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudTextField T="string" @bind-Value="_term" Immediate="true" DebounceInterval="300" OnDebounceIntervalElapsed="_ => LoadAsync()"
+                      Placeholder="پلاک، عنوان، سریال، محل یا تحویل‌گیرنده" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:300px" />
+        <MudSelect T="int?" Value="_groupId" ValueChanged="async v => { _groupId = v; await LoadAsync(); }" Label="گروه" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:220px">
+            @foreach (var g in _groups) { <MudSelectItem T="int?" Value="g.Id">@g.Title</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="int?" Value="_centerId" ValueChanged="async v => { _centerId = v; await LoadAsync(); }" Label="مرکز هزینه" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:220px">
+            @foreach (var c in _centers) { <MudSelectItem T="int?" Value="c.Id">@c.Title</MudSelectItem> }
+        </MudSelect>
+        <MudCheckBox T="bool" Value="_includeOut" ValueChanged="async v => { _includeOut = v; await LoadAsync(); }" Label="خارج‌شده‌ها هم" Dense="true" />
+    </MudStack>
+    <MudTable SortLabel="مرتب‌سازی" T="AssetListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => Tabs.Go($"/assets/{a.Item!.Id}"))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Code)">پلاک</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Group)">گروه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Center)">مرکز هزینه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Location)">محل</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Custodian)">تحویل‌گیرنده</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.AcquiredOn)">تحصیل</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Cost)">بهای تمام‌شده</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Accumulated)">استهلاک انباشته</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Book)">ارزش دفتری</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@context.Code</span></MudTd>
+            <MudTd>@context.Title @if (context.Status == AssetStatus.Out) { <MudChip T="string" Size="Size.Small">خارج‌شده</MudChip> }</MudTd>
+            <MudTd>@context.Group</MudTd>
+            <MudTd>@context.Center</MudTd>
+            <MudTd>@context.Location</MudTd>
+            <MudTd>@context.Custodian</MudTd>
+            <MudTd><span class="code">@context.AcquiredOn</span></MudTd>
+            <MudTd Class="num">@Format.Amount(context.Cost)</MudTd>
+            <MudTd Class="num">@Format.Amount(context.Accumulated)</MudTd>
+            <MudTd Class="num"><b>@Format.Amount(context.Book)</b></MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">دارایی‌ای پیدا نشد. دارایی‌های موجود را با «ورود از اکسل» یا «دارایی جدید» با روش «اول دوره» ثبت کنید.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+    @if (_rows.Any(r => r.Status == AssetStatus.InUse))
+    {
+        <TotalsBar Items="@([("بهای تمام‌شده", InUse.Sum(r => r.Cost)), ("استهلاک انباشته", InUse.Sum(r => r.Accumulated))])" Total="InUse.Sum(r => r.Book)" TotalLabel="ارزش دفتری" />
+    }
+</MudPaper>
+
+@code {
+    private List<AssetListItemDto> _rows = [];
+    private List<AssetGroupDto> _groups = [];
+    private List<CostCenterListItemDto> _centers = [];
+    private bool _loading = true, _includeOut;
+    private string? _term;
+    private int? _groupId, _centerId;
+
+    private IEnumerable<AssetListItemDto> InUse => _rows.Where(r => r.Status == AssetStatus.InUse);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _groups = (await Backend.Run<AssetGroupService, List<AssetGroupDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+        _centers = (await Backend.Run<CostCenterService, List<CostCenterListItemDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var (term, group, center, all) = (_term, _groupId, _centerId, _includeOut);
+        var r = await Backend.Run<AssetService, List<AssetListItemDto>>(s => s.ListAsync(term, group, center, all, default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build("دارایی‌های ثابت", [],
+    [
+        new ExcelColumn<AssetListItemDto>("پلاک", r => r.Code, ExcelKind.Code), new("عنوان", r => r.Title), new("گروه", r => r.Group), new("سریال", r => r.SerialNo, ExcelKind.Code), new("مرکز هزینه", r => r.Center), new("محل", r => r.Location),
+        new("تحویل‌گیرنده", r => r.Custodian), new("تاریخ تحصیل", r => r.AcquiredOn, ExcelKind.Code), new("بهای تمام‌شده", r => r.Cost, ExcelKind.Amount), new("استهلاک انباشته", r => r.Accumulated, ExcelKind.Amount), new("ارزش دفتری", r => r.Book, ExcelKind.Amount),
+        new("وضعیت", r => Titles.Of(r.Status)),
+    ], _rows);
+}

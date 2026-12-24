@@ -22,7 +22,7 @@
             @if (s.Remaining > 0 && AppMenu.CanOpen(Session, $"{Base}/new"))
             {
                 <MudButton Variant="Variant.Outlined" StartIcon="@(Sales ? Icons.Material.Outlined.CallReceived : Icons.Material.Outlined.CallMade)"
-                           OnClick="@(() => Tabs.Go($"{Base}/new?person={PersonId}&name={Uri.EscapeDataString(PersonName ?? "")}&invoice={Id}"))">@(Sales ? "دریافت وجه" : "پرداخت وجه")</MudButton>
+                           OnClick="NewAsync">@(Sales ? "دریافت وجه" : "پرداخت وجه")</MudButton>
             }
         </MudStack>
     </MudPaper>
@@ -40,7 +40,15 @@
     private List<InvoicePaymentDto> _payments = [];
     private (long, object?) _loaded = (-1, null);
 
-    private bool Sales => Kind == InvoiceKind.Sales;
+    private async Task NewAsync()
+    {
+        var (kind, id) = (Kind, Id);
+        var type = (await Backend.Run<SettlementService, short?>(s => s.TypeForAsync(kind, id, default))).Value;
+        Tabs.Go($"{Base}/new?person={PersonId}&name={Uri.EscapeDataString(PersonName ?? "")}&invoice={(byte)kind}:{id}&type={type}");
+    }
+
+    /// <summary>با دریافت تسویه می‌شود (فروش کالا یا دارایی)، نه پرداخت.</summary>
+    private bool Sales => Kind is InvoiceKind.Sales or InvoiceKind.AssetSale;
     private string Base => Sales ? "/treasury/receipts" : "/treasury/payments";
 
     protected override async Task OnParametersSetAsync()

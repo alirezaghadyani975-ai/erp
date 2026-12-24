@@ -18,6 +18,7 @@ using SL = Erp.Sales.Application.SalesPermissions;
 using H = Erp.Personnel.Application.PersonnelPermissions;
 using PY = Erp.Payroll.Application.PayrollPermissions;
 using PR = Erp.Production.Application.ProductionPermissions;
+using AS = Erp.Assets.Application.AssetPermissions;
 
 namespace Erp.Api.Components.Shared;
 
@@ -156,6 +157,13 @@ public static class AppMenu
             [
                 new("شناسایی هزینه", Icons.Material.Outlined.Receipt, "/expenses", P(ExpensePermissions.View), NavLinkMatch.All),
             ]),
+            new("دارایی ثابت", Icons.Material.Outlined.Domain, Expanded: false, Children:
+            [
+                new("دارایی‌ها", Icons.Material.Outlined.Domain, "/assets", P(AS.View), NavLinkMatch.All),
+                new("استهلاک ماهانه", Icons.Material.Outlined.TrendingDown, "/assets/depreciation", P(AS.DepreciationView)),
+                new("گزارش‌های دارایی", Icons.Material.Outlined.Assessment, "/assets/reports", P(AS.Reports)),
+                new("گروه‌های دارایی", Icons.Material.Outlined.Category, "/assets/groups", P(AS.Groups)),
+            ]),
             new("خزانه‌داری", Icons.Material.Outlined.Savings, Expanded: false, Children:
             [
                 new("دریافت", Icons.Material.Outlined.CallReceived, "/treasury/receipts", P(T.ReceiptView)),
@@ -261,6 +269,12 @@ public static class AppMenu
         ("/production/reports", P(PR.ReportView)),
         ("/production/analysis", P(PR.AnalysisView)),
         ("/expenses/new", P(ExpensePermissions.Create)),
+        ("/assets/new", P(AS.Create)),
+        ("/assets/import", P(AS.Create)),
+        ("/assets/groups", P(AS.Groups)),
+        ("/assets/depreciation", P(AS.DepreciationView)),
+        ("/assets/reports", P(AS.Reports)),
+        ("/assets", P(AS.View)),
         ("/expenses", P(ExpensePermissions.View)),
         ("/treasury/receipts/new", P(T.ReceiptCreate)),
         ("/treasury/receipts", P(T.ReceiptView)),

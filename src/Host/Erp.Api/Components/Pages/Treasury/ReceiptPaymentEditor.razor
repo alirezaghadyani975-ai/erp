@@ -248,7 +248,9 @@
     /// <summary>فرم تازه از روی فاکتور: طرف حساب و فاکتوری که تسویه می‌شود.</summary>
     [Parameter] public int? NewPerson { get; set; }
     [Parameter] public string? NewPersonName { get; set; }
-    [Parameter] public long? NewInvoice { get; set; }
+    /// <summary>«نوع:شناسه» فاکتور (کلید SettlementBox) و نوع دریافت/پرداختی که با معین آن فاکتور یکی است.</summary>
+    [Parameter] public string? NewInvoice { get; set; }
+    [Parameter] public short? NewType { get; set; }
     [Parameter] public long? Id { get; set; }
 
     private sealed class LineModel
@@ -304,7 +306,7 @@
     /// <summary>سهم هر فاکتور از این فرم (SettlementBox).</summary>
     private Dictionary<string, decimal> _shares = [];
     private bool _sharesReady;
-    private (long?, long?)? _loadedFor;
+    private (long?, string?)? _loadedFor;
     private int _docNo;
     private TreasuryVoucherDto? _voucher;
     private string? _lockReason;
@@ -342,7 +344,7 @@
         (_personId, _personName, _description, _opening) = (null, null, null, false);
         _lines = [];
         _lines.Add(NewLine(Instrument.Cash));
-        _typeId = _types.FirstOrDefault(t => t.IsActive)?.Id;
+        _typeId = _types.FirstOrDefault(t => t.IsActive && t.Id == NewType)?.Id ?? _types.FirstOrDefault(t => t.IsActive)?.Id;
         (_shares, _sharesReady) = ([], false);
         if (NewPerson is int person) (_personId, _personName) = (person, NewPersonName);
     }

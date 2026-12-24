@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\Modules\BaseData\Erp.BaseData.Infrastructure\Erp.BaseData.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Costing\Erp.Costing.Infrastructure\Erp.Costing.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Expenses\Erp.Expenses.Infrastructure\Erp.Expenses.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Assets\Erp.Assets.Infrastructure\Erp.Assets.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Inventory\Erp.Inventory.Infrastructure\Erp.Inventory.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Personnel\Erp.Personnel.Infrastructure\Erp.Personnel.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Payroll\Erp.Payroll.Infrastructure\Erp.Payroll.Infrastructure.csproj" />

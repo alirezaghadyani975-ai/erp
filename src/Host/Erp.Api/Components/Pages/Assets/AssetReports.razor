@@ -1,0 +1,70 @@
+@page "/assets/reports"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject UserPrefs Prefs
+
+<TabTitle Text="گزارش‌های دارایی" />
+
+<div class="no-print">
+    <MudText Typo="Typo.h5" Class="mb-2">گزارش‌های دارایی</MudText>
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <MudGrid Spacing="2" Class="align-center">
+            <MudItem xs="12" sm="6" md="3">
+                <MudSelect T="string" Value="_type" ValueChanged="async t => { _type = t!; await RunAsync(); }" Label="گزارش" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var t in AssetReportService.Types) { <MudSelectItem T="string" Value="t.Key">@t.Title</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            @if (_type is not ("register" or "ledger")) { <MudItem xs="6" sm="3" md="2"><PersianDateField @bind-Value="_from" Label="از تاریخ" /></MudItem> }
+            <MudItem xs="6" sm="3" md="2"><PersianDateField @bind-Value="_to" Label="تا تاریخ" /></MudItem>
+            @if (_type != "ledger")
+            {
+                <MudItem xs="6" md="2">
+                    <MudSelect T="int?" @bind-Value="_groupId" Label="گروه (خالی = همه)" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        @foreach (var g in _groups) { <MudSelectItem T="int?" Value="g.Id">@g.Title</MudSelectItem> }
+                    </MudSelect>
+                </MudItem>
+            }
+            <MudItem xs="6" sm="3" md="2"><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RunAsync" Disabled="_busy">نمایش</MudButton></MudItem>
+        </MudGrid>
+        <DateRangePicks From="@_from" To="@_to" Picked="async r => { (_from, _to) = r; await RunAsync(); }" />
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">@AssetReportService.Types.First(t => t.Key == _type).Help</MudText>
+    </MudPaper>
+</div>
+
+@if (_busy) { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="no-print" /> }
+<ReportTableView Report="_report" Kind="@_type" />
+
+@code {
+    [SupplyParameterFromQuery(Name = "type")] public string? Type { get; set; }
+
+    private string _type = "register";
+    private string? _from, _to;
+    private int? _groupId;
+    private bool _busy;
+    private ReportTable? _report;
+    private List<AssetGroupDto> _groups = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = Format.Today();
+        (_from, _to) = (today[..5] + "01/01", today);
+        if (await Prefs.LoadReportAsync(this, "/assets/reports", nameof(_type), nameof(_groupId)) is { } range) (_from, _to) = range;
+        if (AssetReportService.Types.Any(t => t.Key == Type)) _type = Type!; // گزارشی که از منو خواسته شده
+        _groups = (await Backend.Run<AssetGroupService, List<AssetGroupDto>>(s => s.GetAllAsync(true, default))).Value ?? [];
+        await RunAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        _busy = true;
+        var (type, filter) = (_type, new AssetReportFilter(_from, _to, _type == "ledger" ? null : _groupId));
+        var r = await Backend.Run<AssetReportService, ReportTable>(s => s.RunAsync(type, filter, default));
+        if (r.Success)
+        {
+            _report = r.Value;
+            await Prefs.SaveReportAsync(this, "/assets/reports", _from, _to, nameof(_type), nameof(_groupId));
+        }
+        else Snackbar.Add(r.Error!, Severity.Error);
+        _busy = false;
+    }
+}

@@ -69,8 +69,8 @@
     [Parameter] public EventCallback Changed { get; set; }
     /// <summary>فهرست خوانده شد و Shares همان است که کاربر می‌بیند؛ تا پیش از آن صفحه نباید تسویه را ذخیره کند (وگرنه تسویه قبلی پاک می‌شود).</summary>
     [Parameter] public EventCallback Ready { get; set; }
-    /// <summary>فاکتوری که کاربر از آن آمده («دریافت وجه»)؛ یک بار سهمش پر می‌شود.</summary>
-    [Parameter] public long? Suggested { get; set; }
+    /// <summary>فاکتوری که کاربر از آن آمده («دریافت وجه»؛ «نوع:شناسه»)؛ یک بار سهمش پر می‌شود.</summary>
+    [Parameter] public string? Suggested { get; set; }
     /// <summary>مانده آن فاکتور، برای پر کردن مبلغ فرمی که هنوز مبلغ ندارد.</summary>
     [Parameter] public EventCallback<decimal> SuggestedAmount { get; set; }
 
@@ -116,7 +116,7 @@
         foreach (var key in Shares.Keys.Except(_rows.Select(Key)).ToList()) Shares.Remove(key);
         // تسویه ذخیره‌شده همین فرم
         if (Shares.Count == 0) foreach (var x in _rows.Where(x => x.Mine > 0)) Shares[Key(x)] = x.Mine;
-        if (!_suggested && Suggested is long id && _rows.FirstOrDefault(x => x.Id == id) is { } first && Shares.Count == 0)
+        if (!_suggested && Suggested is { } wantedKey && _rows.FirstOrDefault(x => Key(x) == wantedKey) is { } first && Shares.Count == 0)
         {
             (_suggested, _following) = (true, first);
             Shares[Key(first)] = Amount > 0 ? Math.Min(Amount, first.Remaining) : first.Remaining;
