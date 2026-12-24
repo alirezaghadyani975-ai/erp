@@ -13,6 +13,7 @@ public class AssetsDbContext : DbContext, IAssetsDbContext
         connection.Enlist((tx, ct) => Database.UseTransactionAsync(tx, ct), tx => Database.UseTransaction(tx));
 
     public IQueryable<AssetGroup> Groups => Set<AssetGroup>();
+    public IQueryable<SmallAssetLimit> Limits => Set<SmallAssetLimit>();
     public IQueryable<Asset> Assets => Set<Asset>();
     public IQueryable<AssetDoc> Docs => Set<AssetDoc>();
     public IQueryable<DepreciationRun> Runs => Set<DepreciationRun>();
@@ -57,7 +58,17 @@ public class AssetsDbContext : DbContext, IAssetsDbContext
             b.ToTable("AssetGroups", "ast");
             b.Property(g => g.Title).HasMaxLength(100);
             b.Property(g => g.AnnualRate).HasPrecision(9, 4);
+            b.Property(g => g.RateNote).HasMaxLength(300);
             b.Ignore(g => g.DomainEvents);
+        });
+        m.Entity<SmallAssetLimit>(b =>
+        {
+            b.ToTable("SmallAssetLimits", "ast");
+            b.HasKey(l => l.PersianYear);
+            b.Property(l => l.PersianYear).ValueGeneratedNever();
+            b.Property(l => l.TradeLimit).HasPrecision(24, 4);
+            b.Property(l => l.Percent).HasPrecision(5, 2);
+            b.Ignore(l => l.Limit);
         });
         m.Entity<Asset>(b =>
         {

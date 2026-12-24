@@ -69,7 +69,7 @@ public static class AppForms
         new("دارایی‌های ثابت", "دارایی ثابت", "/assets", Icons.Material.Outlined.Domain, "اموال پلاک فهرست دارایی"),
         new("استهلاک ماهانه", "دارایی ثابت", "/assets/depreciation", Icons.Material.Outlined.TrendingDown, "محاسبه استهلاک سند استهلاک"),
         new("گزارش‌های دارایی", "دارایی ثابت", "/assets/reports", Icons.Material.Outlined.Assessment, "گردش دارایی استهلاک انباشته ارزش دفتری"),
-        new("گروه‌های دارایی", "دارایی ثابت", "/assets/groups", Icons.Material.Outlined.Category, "عمر مفید نرخ استهلاک ماده ۱۴۹"),
+        new("انواع دارایی", "دارایی ثابت", "/assets/types", Icons.Material.Outlined.Category, "عمر مفید نرخ استهلاک ماده ۱۴۹"),
         new("ورود دارایی از اکسل", "دارایی ثابت", "/assets/import", Icons.Material.Outlined.UploadFile, "دارایی اول دوره اکسل"),
         new("شناسایی هزینه جدید", "هزینه‌ها", "/expenses/new", Icons.Material.Outlined.RequestQuote, "فاکتور خدماتی هزینه"),
         new("شناسایی هزینه", "هزینه‌ها", "/expenses", Icons.Material.Outlined.Receipt, "فاکتور خدماتی هزینه"),

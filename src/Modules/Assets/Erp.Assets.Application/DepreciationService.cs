@@ -70,7 +70,7 @@ internal static class AssetBook
 }
 
 /// <summary>
-/// محاسبه استهلاک ماهانه و صدور سند ماه (بدهکار هزینه با عامل گروه و مرکز دارایی، بستانکار استهلاک انباشته گروه).
+/// محاسبه استهلاک ماهانه و صدور سند ماه (بدهکار هزینه با عامل نوع و مرکز دارایی، بستانکار استهلاک انباشته نوع).
 /// ماه‌ها پشت سر هم محاسبه می‌شوند؛ ماهی که دوره‌اش بسته است رد می‌شود و استهلاکش (مثل دارایی دیر ثبت‌شده) در اولین ماه باز می‌آید.
 /// فقط آخرین محاسبه حذف یا دوباره محاسبه می‌شود.
 /// </summary>
@@ -127,7 +127,7 @@ public class DepreciationService(IAssetsDbContext db, IVoucherPosting posting, I
         var month = PersianMonth.Of(period.EndDate);
         var groups = await db.Groups.AsNoTracking().ToDictionaryAsync(g => g.Id, ct);
         var run = new DepreciationRun(period.Id, period.StartDate, period.EndDate, user.UserId, clock.GetUtcNow().UtcDateTime);
-        var expenses = new Dictionary<(int Factor, int Center), decimal>();
+        var expenses = new Dictionary<(int Factor, int Center, int? Account), decimal>();
         var accumulated = new Dictionary<int, decimal>();
         foreach (var s in await AssetBook.LoadAsync(db, null, ct))
         {
@@ -136,15 +136,16 @@ public class DepreciationService(IAssetsDbContext db, IVoucherPosting posting, I
             var center = s.CenterAt(period.EndDate) ?? throw new DomainException($"دارایی {s.Asset.Code} «{s.Asset.Title}» مرکز هزینه ندارد.");
             var group = groups[s.Asset.GroupId];
             run.Add(s.Asset.Id, months, amount, center);
-            expenses[(group.CostFactorId!.Value, center)] = expenses.GetValueOrDefault((group.CostFactorId.Value, center)) + amount;
+            var key = (group.CostFactorId!.Value, center, group.ExpenseAccountId);
+            expenses[key] = expenses.GetValueOrDefault(key) + amount;
             accumulated[group.AccumulatedAccountId!.Value] = accumulated.GetValueOrDefault(group.AccumulatedAccountId.Value) + amount;
         }
         db.Add(run);
         await db.SaveChangesAsync(ct);
         if (run.Lines.Count > 0)
         {
-            var lines = expenses.Select(e => new PostingLine("expense", e.Value,
-                    [new PostingDetail(PostingDetailKind.CostFactor, e.Key.Factor), new PostingDetail(PostingDetailKind.CostCenter, e.Key.Center)], $"استهلاک {period.Title}"))
+            var lines = expenses.Select(e => new PostingLine(e.Key.Account is null ? "expense" : "expense_account", e.Value,
+                    [new PostingDetail(PostingDetailKind.CostFactor, e.Key.Factor), new PostingDetail(PostingDetailKind.CostCenter, e.Key.Center)], $"استهلاک {period.Title}", AccountId: e.Key.Account))
                 .Concat(accumulated.Select(a => new PostingLine("accumulated", a.Value, [], $"استهلاک {period.Title}", AccountId: a.Key))).ToList();
             await posting.PostAsync(new PostingRequest(AssetDoc.Module, DepreciationRun.DocType, run.Id, period.EndDate, $"استهلاک دارایی‌های ثابت {period.Title}", lines), ct);
         }
@@ -171,7 +172,7 @@ public class DepreciationService(IAssetsDbContext db, IVoucherPosting posting, I
         await tx.CommitAsync(ct);
     }
 
-    /// <summary>ریز استهلاک یک ماه: گروه و دارایی.</summary>
+    /// <summary>ریز استهلاک یک ماه: نوع و دارایی.</summary>
     public async Task<ReportTable> DetailAsync(int runId, CancellationToken ct)
     {
         access.Demand(AssetPermissions.DepreciationView);
@@ -187,7 +188,7 @@ public class DepreciationService(IAssetsDbContext db, IVoucherPosting posting, I
             new("count", x => (decimal)x.Count), new("late", x => x.Count(l => l.Months > 1) is > 0 and var n ? (decimal)n : null), new("amount", x => x.Sum(l => l.Amount)),
         ]);
         return new ReportTable($"استهلاک {period}", [$"{PersianDate.ToPersian(run.StartDate)} تا {PersianDate.ToPersian(run.EndDate)}"],
-            [new("title", "گروه / دارایی"), new("center", "مرکز هزینه"), new("count", "تعداد دارایی", ReportColumnKind.Number), new("late", "با ماه عقب‌افتاده", ReportColumnKind.Number), new("amount", "استهلاک", ReportColumnKind.Amount)],
+            [new("title", "نوع / دارایی"), new("center", "مرکز هزینه"), new("count", "تعداد دارایی", ReportColumnKind.Number), new("late", "با ماه عقب‌افتاده", ReportColumnKind.Number), new("amount", "استهلاک", ReportColumnKind.Amount)],
             rows, ChildTitle: "به تفکیک دارایی");
     }
 

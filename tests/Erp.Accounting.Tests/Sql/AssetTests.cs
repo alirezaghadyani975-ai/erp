@@ -7,6 +7,7 @@ using Erp.BaseData.Contracts;
 using Erp.Costing.Application;
 using Erp.Costing.Application.Centers;
 using Erp.Costing.Contracts;
+using Erp.SharedKernel.Abstractions;
 using Erp.SharedKernel.Calendar;
 using Erp.SharedKernel.Domain;
 using Erp.SharedKernel.Reports;
@@ -14,6 +15,7 @@ using Erp.Treasury.Application;
 using Erp.Treasury.Contracts;
 using Erp.Treasury.Domain;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Accounting.Tests.Sql;
 
@@ -56,12 +58,61 @@ public class AssetTests(SqlFixture db)
     }
 
     [Fact]
+    public void Small_asset_is_fully_depreciated_in_its_first_month()
+    {
+        var c = Calculator(DepreciationMethod.Immediate, null, null, "1398/03/20", 5000);
+        Assert.Equal((5000m, 1), c.Compute(Month(1398, 1), Month(1398, 3), 0, 0)); // همان ماه، حتی وسط ماه
+        Assert.Equal((0m, 0), c.Compute(Month(1398, 4), Month(1398, 12), 5000, 0));
+    }
+
+    [Fact]
+    public async Task Type_suggests_expense_account_and_small_limit_is_asked()
+    {
+        if (!db.Enabled) return;
+        var tools = (await db.Run<AssetGroupService, List<AssetGroupDto>>(s => s.GetAllAsync(false, default))).Single(g => g.Title == "ابزار و تجهیزات");
+        Assert.Equal((72, true), (tools.LifeMonths, tools.RateNote!.Contains("۱۴۹")));
+        await using var c = new SqlConnection(SqlFixture.ConnectionString);
+        await c.OpenAsync();
+        await using var cmd = new SqlCommand("SELECT Id FROM fin.Accounts WHERE [Level] = 3 AND Code = '6403'", c);
+        var expense = (int)(await cmd.ExecuteScalarAsync())!;
+        var type = await db.Run<AssetGroupService, int>(s => s.SaveAsync(null, new SaveAssetGroupRequest("تجهیزات آزمون", tools.AssetAccountId, tools.AccumulatedAccountId, tools.CostFactorId, false,
+            DepreciationMethod.Declining, 60, 25, ExpenseAccountId: expense, RateNote: "آزمون"), default));
+        var saved = (await db.Run<AssetGroupService, List<AssetGroupDto>>(s => s.GetAllAsync(false, default))).Single(g => g.Id == type);
+        Assert.Equal((60, 25m, "آزمون"), (saved.LifeMonths, saved.AnnualRate, saved.RateNote)); // هر دو پیشنهاد می‌ماند
+        Assert.StartsWith("6403", saved.ExpenseAccount);
+
+        await db.Run<AssetGroupService>(s => s.SaveLimitAsync(1390, 1_000_000, 10, default));
+        Assert.Equal(100_000m, (await db.Run<AssetGroupService, List<SmallAssetLimitDto>>(s => s.LimitsAsync(default))).Single(l => l.Year == 1390).Limit);
+        var center = (await db.Run<CostCenterService, List<CostCenterListItemDto>>(s => s.GetAllAsync(false, default))).FirstOrDefault()?.Id;
+        if (center is null)
+        {
+            var types = await db.Run<Erp.Costing.Application.Setup.CostSetupService, List<CostCenterTypeDto>>(s => s.GetCenterTypesAsync(true, default));
+            center = await db.Run<CostCenterService, int>(s => s.CreateAsync(new SaveCostCenterRequest { Title = "مرکز حد نصاب", CenterTypeId = types.First(t => t.IsSystem).Id }, default));
+        }
+        async Task<int> Create(decimal cost, params string[] accept)
+        {
+            await using var scope = db.Services.CreateAsyncScope();
+            var confirmations = scope.ServiceProvider.GetRequiredService<Confirmations>();
+            confirmations.Interactive = true;
+            foreach (var key in accept) confirmations.Accept(key);
+            return await scope.ServiceProvider.GetRequiredService<AssetService>().CreateAsync(new SaveAssetRequest(null, "دریل دستی", type, DepreciationMethod.Immediate, null, null, 0, "1390/05/10", "1390/05/10",
+                AssetFunding.Manual, cost, CenterId: center), default);
+        }
+        var small = await Create(90_000);
+        var asked = await Assert.ThrowsAsync<ConfirmationRequiredException>(() => Create(100_000));
+        var big = await Create(100_000, asked.Key);
+        foreach (var id in new[] { small, big }) await db.Run<AssetService>(s => s.DeleteAsync(id, default));
+        await db.Run<AssetGroupService>(s => s.DeleteAsync(type, default));
+        await db.Run<AssetGroupService>(s => s.DeleteLimitAsync(1390, default));
+    }
+
+    [Fact]
     public async Task Asset_life_from_purchase_to_sale()
     {
         if (!db.Enabled) return;
         var year = await db.Run<FiscalYearService, short>(s => s.CreateAsync(1398, 1, default));
         var groups = await db.Run<AssetGroupService, List<AssetGroupDto>>(s => s.GetAllAsync(false, default));
-        Assert.Equal(9, groups.Count);
+        Assert.Equal(13, groups.Count);
         var (machines, furniture) = (groups.Single(g => g.Title.StartsWith("ماشین‌آلات")).Id, groups.Single(g => g.Title == "اثاثه و منصوبات").Id);
         var centerTypes = await db.Run<Erp.Costing.Application.Setup.CostSetupService, List<CostCenterTypeDto>>(s => s.GetCenterTypesAsync(true, default));
         var centers = new List<int>();
@@ -99,10 +150,22 @@ public class AssetTests(SqlFixture db)
         var depreciation = await Voucher(april.Voucher!.VoucherId);
         Assert.Equal((-100_000m, -19_355m), (depreciation["1103"], depreciation["1106"]));
 
+        // نوع با معین هزینه انتخابی: دارایی زیر حد نصاب تیر، همه بها در همان ماه و روی همان معین
+        await using var sql = new SqlConnection(SqlFixture.ConnectionString);
+        await sql.OpenAsync();
+        await using var find = new SqlCommand("SELECT Id FROM fin.Accounts WHERE [Level] = 3 AND Code = '6403'", sql);
+        var tools = groups.Single(g => g.Title == "ابزار و لوازم کار");
+        await db.Run<AssetGroupService, int>(async s => await s.SaveAsync(tools.Id, new SaveAssetGroupRequest(tools.Title, tools.AssetAccountId, tools.AccumulatedAccountId, tools.CostFactorId, false, tools.Method,
+            ExpenseAccountId: (int)(await find.ExecuteScalarAsync())!), default));
+        var drill = await Create(new SaveAssetRequest(null, "دریل", tools.Id, DepreciationMethod.Immediate, null, null, 0, "1398/04/20", "1398/04/20", AssetFunding.Manual, 7000, CenterId: centers[0]));
+
         // دارایی دیر ثبت‌شده: ماه‌های عقب‌افتاده در محاسبه بعدی می‌آید
         var chair = await Create(new SaveAssetRequest("C-1", "صندلی", furniture, DepreciationMethod.StraightLine, 10, null, 0, "1398/01/20", "1398/01/20", AssetFunding.Manual, 1000, CenterId: centers[0]));
         var july = Assert.Single(await Run(4));
-        Assert.Equal((3, 1, 119_655m), (july.AssetCount, july.CatchUp, july.Amount));
+        Assert.Equal((4, 1, 126_655m), (july.AssetCount, july.CatchUp, july.Amount));
+        Assert.Equal((0m, 1), ((await Get(drill)).Book, (await Get(drill)).Depreciation.Count));
+        var julyVoucher = (await db.Run<DepreciationService, List<DepreciationPeriodDto>>(s => s.PeriodsAsync(year, default)))[3].Voucher!.VoucherId;
+        Assert.Equal(7000m, (await Voucher(julyVoucher))["6403"]);
 
         // مشخصات مالی قفل، عنوان آزاد
         await Assert.ThrowsAsync<DomainException>(() => db.Run<AssetService>(s => s.UpdateAsync(lathe, machine with { Cost = 1_300_000 }, default)));

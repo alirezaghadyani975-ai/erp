@@ -2,7 +2,7 @@
 @inject Backend Backend
 
 <ExcelImportView TRequest="SaveAssetRequest" Title="ورود دارایی از اکسل" Noun="دارایی" DoneUrl="/assets" DoneText="دارایی ثبت شد."
-                 RequiredHeaders="@(["عنوان", "گروه", "تاریخ تحصیل", "بهای تحصیل"])" Columns="Columns" Parse="Parse" Prepare="PrepareAsync"
+                 RequiredHeaders="@(["عنوان", "نوع دارایی", "تاریخ تحصیل", "بهای تحصیل"])" Columns="Columns" Parse="Parse" Prepare="PrepareAsync"
                  Save="@((rows, commit) => Backend.Run<AssetService, List<string?>>(s => s.ImportAsync(rows, commit, default)))"
                  Template="@(() => ImportTemplates.Assets(_groups, _centers))">
     دارایی‌های موجود را یک‌جا وارد کنید. هیچ سندی صادر نمی‌شود: بها و استهلاک انباشته باید در سند افتتاحیه باشد؛ بعد از ورود، گزارش «کنترل با دفتر» را ببینید.
@@ -12,7 +12,7 @@
 @code {
     private static readonly ExcelImportView<SaveAssetRequest>.Column[] Columns =
     [
-        new("پلاک", x => x.Text("پلاک"), true), new("عنوان", x => x.Text("عنوان")), new("گروه", x => x.Text("گروه")), new("تاریخ تحصیل", x => x.Text("تاریخ تحصیل"), true),
+        new("پلاک", x => x.Text("پلاک"), true), new("عنوان", x => x.Text("عنوان")), new("نوع دارایی", x => x.Text("نوع دارایی")), new("تاریخ تحصیل", x => x.Text("تاریخ تحصیل"), true),
         new("بهای تحصیل", x => x.Text("بهای تحصیل"), true), new("استهلاک انباشته", x => x.Text("استهلاک انباشته"), true), new("عمر مفید (ماه)", x => x.Text("عمر مفید (ماه)"), true), new("مرکز هزینه", x => x.Text("مرکز هزینه")),
     ];
 
@@ -35,15 +35,17 @@
         string? Date(string header) => x.Text(header) is not { } text ? null
             : PersianDate.TryParse(text, out var d) ? PersianDate.ToPersian(d) : throw new FormatException($"{header} «{text}» نامعتبر است؛ مثل 1400/05/12.");
 
-        var group = Find(_groups, g => g.Title, "گروه");
+        var group = Find(_groups, g => g.Title, "نوع دارایی");
         var life = x.Number("عمر مفید (ماه)");
         var rate = x.Number("نرخ نزولی (٪)");
-        var method = group.Method == DepreciationMethod.None ? DepreciationMethod.None : rate > 0 ? DepreciationMethod.Declining : life > 0 ? DepreciationMethod.StraightLine : group.Method;
+        var chosen = x.Text("روش استهلاک");
+        var method = chosen is not null ? Enum.GetValues<DepreciationMethod>().Cast<DepreciationMethod?>().FirstOrDefault(m => ExcelImport.Key(Titles.Of(m)) == ExcelImport.Key(chosen)) ?? throw new FormatException($"روش استهلاک «{chosen}» نامعتبر است؛ یکی از برگه «فهرست‌ها».")
+            : group.Method == DepreciationMethod.None ? DepreciationMethod.None : rate > 0 ? DepreciationMethod.Declining : life > 0 ? DepreciationMethod.StraightLine : group.Method;
         var acquired = Date("تاریخ تحصیل") ?? throw new FormatException("«تاریخ تحصیل» خالی است.");
         var opening = Date("تاریخ اول دوره") ?? Format.Today()[..5] + "01/01";
         // دارایی خریداری‌شده بعد از اول دوره، سندش را کاربر ثبت کرده است
         var before = string.CompareOrdinal(acquired, opening) < 0;
-        return new SaveAssetRequest(x.Text("پلاک"), x.Text("عنوان") ?? throw new FormatException("«عنوان» خالی است."), group.Id, method, (int?)life ?? group.LifeMonths, rate ?? group.AnnualRate, x.Number("ارزش اسقاط") ?? 0,
+        return new SaveAssetRequest(x.Text("پلاک"), x.Text("عنوان") ?? throw new FormatException("«عنوان» خالی است."), group.Id, method, (int?)life ?? group.LifeMonths, rate ?? group.AnnualRate, method == DepreciationMethod.Immediate ? 0 : x.Number("ارزش اسقاط") ?? 0,
             acquired, method == DepreciationMethod.None ? null : Date("تاریخ بهره‌برداری") ?? acquired, before ? AssetFunding.Opening : AssetFunding.Manual, x.Number("بهای تحصیل") ?? throw new FormatException("«بهای تحصیل» خالی است."),
             OpeningDate: before ? opening : null, OpeningAccumulated: x.Number("استهلاک انباشته") ?? 0, CenterId: x.Text("مرکز هزینه") is null ? null : Find(_centers, c => c.Title, "مرکز هزینه").Id,
             SerialNo: x.Text("شماره سریال"), Notes: x.Text("توضیحات"));

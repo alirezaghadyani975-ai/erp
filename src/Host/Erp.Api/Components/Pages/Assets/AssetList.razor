@@ -27,7 +27,7 @@
         <MudTextField T="string" @bind-Value="_term" Immediate="true" DebounceInterval="300" OnDebounceIntervalElapsed="_ => LoadAsync()"
                       Placeholder="پلاک، عنوان، سریال، محل یا تحویل‌گیرنده" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
                       Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:300px" />
-        <MudSelect T="int?" Value="_groupId" ValueChanged="async v => { _groupId = v; await LoadAsync(); }" Label="گروه" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:220px">
+        <MudSelect T="int?" Value="_groupId" ValueChanged="async v => { _groupId = v; await LoadAsync(); }" Label="نوع دارایی" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:220px">
             @foreach (var g in _groups) { <MudSelectItem T="int?" Value="g.Id">@g.Title</MudSelectItem> }
         </MudSelect>
         <MudSelect T="int?" Value="_centerId" ValueChanged="async v => { _centerId = v; await LoadAsync(); }" Label="مرکز هزینه" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:220px">
@@ -40,7 +40,7 @@
         <HeaderContent>
             <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Code)">پلاک</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
-            <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Group)">گروه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Group)">نوع</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Center)">مرکز هزینه</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Location)">محل</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Custodian)">تحویل‌گیرنده</MudTableSortLabel></MudTh>
@@ -98,7 +98,7 @@
 
     private ExcelFile BuildExcel() => ExcelExport.Build("دارایی‌های ثابت", [],
     [
-        new ExcelColumn<AssetListItemDto>("پلاک", r => r.Code, ExcelKind.Code), new("عنوان", r => r.Title), new("گروه", r => r.Group), new("سریال", r => r.SerialNo, ExcelKind.Code), new("مرکز هزینه", r => r.Center), new("محل", r => r.Location),
+        new ExcelColumn<AssetListItemDto>("پلاک", r => r.Code, ExcelKind.Code), new("عنوان", r => r.Title), new("نوع دارایی", r => r.Group), new("سریال", r => r.SerialNo, ExcelKind.Code), new("مرکز هزینه", r => r.Center), new("محل", r => r.Location),
         new("تحویل‌گیرنده", r => r.Custodian), new("تاریخ تحصیل", r => r.AcquiredOn, ExcelKind.Code), new("بهای تمام‌شده", r => r.Cost, ExcelKind.Amount), new("استهلاک انباشته", r => r.Accumulated, ExcelKind.Amount), new("ارزش دفتری", r => r.Book, ExcelKind.Amount),
         new("وضعیت", r => Titles.Of(r.Status)),
     ], _rows);

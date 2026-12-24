@@ -16,10 +16,10 @@ public class AssetReportService(IAssetsDbContext db, IAccessControl access, Time
     public static readonly IReadOnlyList<(string Key, string Title, string Help)> Types =
     [
         ("register", "صورت دارایی‌ها", "بها، استهلاک انباشته و ارزش دفتری هر دارایی در پایان «تا تاریخ»؛ دارایی خارج‌شده نمی‌آید."),
-        ("movement", "جدول گردش دارایی‌ها", "بها و استهلاک انباشته ابتدای دوره، افزایش، کاهش و پایان دوره هر گروه (یادداشت همراه صورت‌های مالی)."),
+        ("movement", "جدول گردش دارایی‌ها", "بها و استهلاک انباشته ابتدای دوره، افزایش، کاهش و پایان دوره هر نوع (یادداشت همراه صورت‌های مالی)."),
         ("centers", "استهلاک مراکز هزینه", "استهلاک محاسبه‌شده بازه برای هر مرکز هزینه و دارایی‌هایش."),
         ("events", "خرید، مخارج و خروج", "دارایی‌های تحصیل‌شده، مخارج بعدی، فروش و کنارگذاری بازه با سود و زیان."),
-        ("ledger", "کنترل با دفتر", "جمع بها و استهلاک انباشته دارایی‌ها در برابر مانده معین‌های گروه تا «تا تاریخ». اختلاف یعنی سند دستی روی این معین‌ها خورده یا دارایی ثبت نشده است."),
+        ("ledger", "کنترل با دفتر", "جمع بها و استهلاک انباشته دارایی‌ها در برابر مانده معین‌های انواع دارایی تا «تا تاریخ». اختلاف یعنی سند دستی روی این معین‌ها خورده یا دارایی ثبت نشده است."),
     ];
 
     public async Task<ReportTable> RunAsync(string type, AssetReportFilter f, CancellationToken ct)
@@ -32,7 +32,7 @@ public class AssetReportService(IAssetsDbContext db, IAccessControl access, Time
         string Group(int id) => groups[id].Title;
         static string Title(AssetState x) => $"{x.Asset.Code} - {x.Asset.Title}";
         List<string> range = [$"از {PersianDate.ToPersian(from)} تا {PersianDate.ToPersian(to)}"], at = [$"تا {PersianDate.ToPersian(to)}"];
-        if (f.GroupId is int only) { range.Add($"گروه {Group(only)}"); at.Add($"گروه {Group(only)}"); }
+        if (f.GroupId is int only) { range.Add($"نوع {Group(only)}"); at.Add($"نوع {Group(only)}"); }
 
         switch (type)
         {
@@ -59,7 +59,7 @@ public class AssetReportService(IAssetsDbContext db, IAccessControl access, Time
                 ], id => id);
                 return new ReportTable("جدول گردش دارایی‌های ثابت", range,
                 [
-                    new("title", "گروه / دارایی"), new("cost0", "ابتدای دوره", ReportColumnKind.Amount, "بهای تمام‌شده"), new("add", "افزایش", ReportColumnKind.Amount, "بهای تمام‌شده"),
+                    new("title", "نوع / دارایی"), new("cost0", "ابتدای دوره", ReportColumnKind.Amount, "بهای تمام‌شده"), new("add", "افزایش", ReportColumnKind.Amount, "بهای تمام‌شده"),
                     new("out", "کاهش", ReportColumnKind.Amount, "بهای تمام‌شده"), new("cost1", "پایان دوره", ReportColumnKind.Amount, "بهای تمام‌شده"),
                     new("acc0", "ابتدای دوره", ReportColumnKind.Amount, "استهلاک انباشته"), new("depr", "استهلاک دوره", ReportColumnKind.Amount, "استهلاک انباشته"),
                     new("accout", "کاهش", ReportColumnKind.Amount, "استهلاک انباشته"), new("acc1", "پایان دوره", ReportColumnKind.Amount, "استهلاک انباشته"),
@@ -90,13 +90,13 @@ public class AssetReportService(IAssetsDbContext db, IAccessControl access, Time
                     })).ToList();
                 return new ReportTable("خرید، مخارج و خروج دارایی", range,
                 [
-                    new("date", "تاریخ", ReportColumnKind.Code), new("kind", "رویداد"), new("title", "دارایی"), new("group", "گروه"), new("person", "فروشنده / خریدار"),
+                    new("date", "تاریخ", ReportColumnKind.Code), new("kind", "رویداد"), new("title", "دارایی"), new("group", "نوع دارایی"), new("person", "فروشنده / خریدار"),
                     new("cost", "بهای تحصیل یا مخارج", ReportColumnKind.Amount), new("price", "مبلغ فروش", ReportColumnKind.Amount), new("book", "ارزش دفتری خروج", ReportColumnKind.Amount), new("gain", "سود (زیان)", ReportColumnKind.Amount),
                 ], rows, true);
             }
             case "ledger":
             {
-                // کنترل با دفتر روی همه گروه‌هاست؛ چند گروه ممکن است یک معین داشته باشند
+                // کنترل با دفتر روی همه نوع‌هاست؛ چند نوع ممکن است یک معین داشته باشند
                 var all = f.GroupId is null ? states : await AssetBook.LoadAsync(db, null, ct);
                 var inUse = all.Where(x => x.OutDoc is not { } o || o.DocDate > to).ToList();
                 var sums = new Dictionary<int, decimal>();
@@ -127,7 +127,7 @@ public class AssetReportService(IAssetsDbContext db, IAccessControl access, Time
                 ], id => id);
                 return new ReportTable("صورت دارایی‌های ثابت", at,
                 [
-                    new("title", "گروه / دارایی"), new("count", "تعداد", ReportColumnKind.Number), new("center", "مرکز هزینه"), new("date", "تاریخ تحصیل", ReportColumnKind.Code),
+                    new("title", "نوع / دارایی"), new("count", "تعداد", ReportColumnKind.Number), new("center", "مرکز هزینه"), new("date", "تاریخ تحصیل", ReportColumnKind.Code),
                     new("cost", "بهای تمام‌شده", ReportColumnKind.Amount), new("acc", "استهلاک انباشته", ReportColumnKind.Amount), new("book", "ارزش دفتری", ReportColumnKind.Amount),
                 ], rows, ChildTitle: "به تفکیک دارایی");
             }

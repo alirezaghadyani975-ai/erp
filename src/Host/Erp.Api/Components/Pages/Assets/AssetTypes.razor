@@ -1,0 +1,250 @@
+@page "/assets/types"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<TabTitle Text="انواع دارایی" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">انواع دارایی</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">نوع جدید</MudButton>
+</MudStack>
+<PageHelp>
+    هر نوع، معین دارایی، معین استهلاک انباشته و هزینه استهلاک را تعیین می‌کند. روش و عمر یا نرخ این‌جا پیشنهاد است؛ در کارت هر دارایی می‌آید و قابل تغییر است.
+    عمرهای آماده از جدول استهلاکات ماده ۱۴۹ قانون مالیات‌های مستقیم است؛ برای صنعت خودتان بازبینی کنید.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable SortLabel="مرتب‌سازی" T="AssetGroupDto" Items="_groups" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="AssetGroupDto" SortBy="@(x => x.Title)">نوع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetGroupDto" SortBy="@(x => x.AssetAccount)">معین دارایی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetGroupDto" SortBy="@(x => x.AccumulatedAccount)">معین استهلاک انباشته</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetGroupDto" SortBy="@(x => x.CostFactor)">هزینه استهلاک</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssetGroupDto" SortBy="@(x => x.Method)">روش پیشنهادی</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="AssetGroupDto" SortBy="@(x => x.AssetCount)">دارایی</MudTableSortLabel></MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Title @if (!context.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }</MudTd>
+            <MudTd>@context.AssetAccount</MudTd>
+            <MudTd>@context.AccumulatedAccount</MudTd>
+            <MudTd>@context.CostFactor @if (context.ExpenseAccount is { } ea) { <div class="select-hint">@ea</div> }</MudTd>
+            <MudTd>@Suggestion(context) @if (context.RateNote is { } note) { <div class="select-hint">@note</div> }</MudTd>
+            <MudTd Class="num">@context.AssetCount</MudTd>
+            <MudTd>
+                <span @onclick:stopPropagation="true">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Class="row-delete" Size="Size.Small" aria-label="@($"حذف {context.Title}")" Disabled="context.AssetCount > 0" OnClick="() => DeleteAsync(context)" />
+                </span>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">نوع دارایی‌ای تعریف نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_groups.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<MudPaper Class="pa-3 mt-3" Elevation="1">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+        <MudText Typo="Typo.subtitle1"><b>حد نصاب سالانه</b></MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="() => NewLimit(null)">حد نصاب سال</MudButton>
+    </MudStack>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">دارایی‌ای که بهایش کمتر از این حد باشد، در کارت با روش «زیر حد نصاب» پیشنهاد می‌شود و همه بهایش در همان ماه مستهلک می‌شود. نصاب معاملات کوچک هر سال را خودتان وارد کنید.</MudText>
+    @if (_limits.Count == 0)
+    {
+        <MudText Class="pa-2" Color="Color.Secondary">حد نصابی وارد نشده است؛ تا آن وقت این روش پیشنهاد نمی‌شود ولی قابل انتخاب است.</MudText>
+    }
+    else
+    {
+        <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+            <thead><tr><th>سال</th><th class="num">نصاب معاملات کوچک</th><th class="num">درصد</th><th class="num">حد نصاب دارایی</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var l in _limits)
+                {
+                    <tr>
+                        <td class="code">@l.Year</td><td class="num">@Format.Amount(l.TradeLimit)</td><td class="num">@l.Percent.ToString("0.##")٪</td><td class="num"><b>@Format.Amount(l.Limit)</b></td>
+                        <td>
+                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="() => NewLimit(l)" aria-label="@($"اصلاح سال {l.Year}")" />
+                            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Class="row-delete" Size="Size.Small" OnClick="() => DeleteLimitAsync(l)" aria-label="@($"حذف سال {l.Year}")" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+</MudPaper>
+
+<MudDialog @bind-Visible="_limitOpen" Options="new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">حد نصاب سال</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid Spacing="2">
+            <MudItem xs="6"><MudNumericField T="int" @bind-Value="_limitYear" Label="سال" HideSpinButtons="true" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6"><MudNumericField T="decimal" @bind-Value="_percent" Label="درصد از نصاب" Format="0.##" HideSpinButtons="true" Min="0" Max="100" Class="num" HelperText="ماده ۱۲ ضوابط: ۱۰٪" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12"><MudNumericField T="decimal" @bind-Value="_tradeLimit" Label="نصاب معاملات کوچک (ریال)" Format="#,0" HideSpinButtons="true" Min="0" Class="num" HelperText="@($"حد نصاب دارایی: {Format.Amount(_tradeLimit * _percent / 100)} ریال")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _limitOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveLimitAsync">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_id is null ? "نوع دارایی جدید" : "ویرایش نوع دارایی")</MudText></TitleContent>
+    <DialogContent>
+        @if (_used) { <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">از این نوع دارایی ثبت شده است؛ معین دارایی و معین استهلاک انباشته عوض نمی‌شود.</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="12"><MudTextField @bind-Value="_title" Immediate="true" Label="عنوان نوع دارایی" MaxLength="100" AutoFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12"><AccountPicker @bind-Value="_asset" Label="معین دارایی" /></MudItem>
+            <MudItem xs="12">
+                <MudSelect T="DepreciationMethod" @bind-Value="_method" Label="روش استهلاک پیشنهادی" HelperText="@MethodHelp(_method)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var x in Enum.GetValues<DepreciationMethod>()) { <MudSelectItem T="DepreciationMethod" Value="x">@Titles.Of(x)</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            @if (_method != DepreciationMethod.None)
+            {
+                <MudItem xs="6"><MudNumericField T="int?" @bind-Value="_life" Label="عمر مفید پیشنهادی (ماه)" HideSpinButtons="true" Min="1" Max="1200" Class="num" HelperText="@(_life is > 0 and var l ? Years(l) : "برای روش خط مستقیم")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="6"><MudNumericField T="decimal?" @bind-Value="_rate" Label="نرخ سالانه پیشنهادی (٪)" Format="0.####" HideSpinButtons="true" Min="0" Max="100" Class="num" HelperText="برای روش نزولی" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12"><MudTextField @bind-Value="_note" Label="مبنای پیشنهاد" MaxLength="300" HelperText="در کارت دارایی کنار عمر نشان داده می‌شود" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12"><AccountPicker @bind-Value="_accumulated" Label="معین استهلاک انباشته" /></MudItem>
+                <MudItem xs="12">
+                    <MudSelect T="int?" @bind-Value="_factorId" Label="هزینه استهلاک (عامل هزینه)" HelperText="تفصیلی هزینه؛ عامل تازه را در «عوامل هزینه» با گروه «استهلاک» بسازید" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        @foreach (var f in _factors.Where(f => f.IsActive || f.Id == _factorId)) { <MudSelectItem T="int?" Value="f.Id">@f.Title</MudSelectItem> }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <AccountPicker @bind-Value="_expense" Label="معین هزینه استهلاک (خالی = خودکار)" />
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">خودکار = معین استهلاک مراکز تولیدی، خدماتی، فروش یا اداری، از روی مرکز هزینه هر دارایی.</MudText>
+                </MudItem>
+            }
+            <MudItem xs="6"><MudSwitch T="bool" @bind-Value="_intangible" Color="Color.Primary" Label="دارایی نامشهود" /></MudItem>
+            <MudItem xs="6"><MudSwitch T="bool" @bind-Value="_active" Color="Color.Success" Label="فعال" /></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(string.IsNullOrWhiteSpace(_title) || _asset is null)">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<AssetGroupDto> _groups = [];
+    private List<CostFactorDto> _factors = [];
+    private bool _loading = true, _open, _used, _intangible, _active = true;
+    private int? _id, _factorId, _life;
+    private decimal? _rate;
+    private string? _title;
+    private DepreciationMethod _method;
+    private AccountDto? _asset, _accumulated, _expense;
+    private string? _note;
+    private List<SmallAssetLimitDto> _limits = [];
+    private bool _limitOpen;
+    private int _limitYear;
+    private decimal _tradeLimit, _percent = 10;
+    private RecordVersion? _version;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _factors = (await Backend.Run<CostFactorService, List<CostFactorDto>>(s => s.SearchAsync(null, CostNature.Depreciation, true, default))).Value ?? [];
+        await LoadAsync();
+        await LoadLimitsAsync();
+    }
+
+    private async Task LoadLimitsAsync() => _limits = (await Backend.Run<AssetGroupService, List<SmallAssetLimitDto>>(s => s.LimitsAsync(default))).Value ?? [];
+
+    private void NewLimit(SmallAssetLimitDto? l)
+    {
+        (_limitYear, _tradeLimit, _percent) = l is null ? (int.Parse(Format.Today()[..4]), 0m, 10m) : ((int)l.Year, l.TradeLimit, l.Percent);
+        _limitOpen = true;
+    }
+
+    private async Task SaveLimitAsync()
+    {
+        var (year, trade, percent) = ((short)_limitYear, _tradeLimit, _percent);
+        var r = await Backend.Run<AssetGroupService>(s => s.SaveLimitAsync(year, trade, percent, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _limitOpen = false;
+        Snackbar.Add($"حد نصاب سال {year} ذخیره شد.", Severity.Success);
+        await LoadLimitsAsync();
+    }
+
+    private async Task DeleteLimitAsync(SmallAssetLimitDto l)
+    {
+        if (!await Dialogs.DeleteAsync($"حد نصاب سال {l.Year}")) return;
+        var r = await Backend.Run<AssetGroupService>(s => s.DeleteLimitAsync(l.Year, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await LoadLimitsAsync();
+    }
+
+    internal static string Years(int months) => months % 12 == 0 ? $"{months / 12} سال" : $"{months / 12} سال و {months % 12} ماه";
+
+    private static string Suggestion(AssetGroupDto g) => g.Method switch
+    {
+        DepreciationMethod.StraightLine => $"خط مستقیم، {(g.LifeMonths is int m ? Years(m) : "عمر وارد نشده")}",
+        DepreciationMethod.Declining => $"نزولی، {(g.AnnualRate is { } r ? $"{r:0.##}٪" : "نرخ وارد نشده")}",
+        _ => Titles.Of(g.Method)
+    };
+
+    private static string? MethodHelp(DepreciationMethod m) => m switch
+    {
+        DepreciationMethod.None => "مثل زمین",
+        DepreciationMethod.StraightLine => "بها به قسط‌های برابر در طول عمر مفید",
+        DepreciationMethod.Declining => "نرخ سالانه روی ارزش دفتری اول هر سال",
+        _ => "همه بها در همان ماه بهره‌برداری هزینه می‌شود"
+    };
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<AssetGroupService, List<AssetGroupDto>>(s => s.GetAllAsync(true, default));
+        if (r.Success) _groups = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    /// <summary>معین از روی «کد - عنوان» برای مقدار اولیه انتخاب‌گر.</summary>
+    private static AccountDto? Account(int? id, string? text)
+    {
+        if (id is not int i || text is null) return null;
+        var parts = text.Split(" - ", 2);
+        return new AccountDto(i, parts[0], parts.ElementAtOrDefault(1) ?? "", AccountLevel.Subsidiary, null, null, null, false, true, []);
+    }
+
+    private void New()
+    {
+        (_id, _title, _method, _asset, _accumulated, _factorId, _life, _rate, _intangible, _active, _used, _version) = (null, null, DepreciationMethod.StraightLine, null, null, null, null, null, false, true, false, null);
+        (_expense, _note) = (null, null);
+        _open = true;
+    }
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
+    private async Task OpenAsync(int id)
+    {
+        _version = await Backend.VersionAsync("AssetGroup", id);
+        await LoadAsync();
+        if (_groups.FirstOrDefault(x => x.Id == id) is not { } g) { Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning); return; }
+        (_id, _title, _method, _factorId, _life, _rate, _intangible, _active, _used) = (g.Id, g.Title, g.Method, g.CostFactorId, g.LifeMonths, g.AnnualRate, g.IsIntangible, g.IsActive, g.AssetCount > 0);
+        (_asset, _accumulated, _expense, _note) = (Account(g.AssetAccountId, g.AssetAccount), Account(g.AccumulatedAccountId, g.AccumulatedAccount), Account(g.ExpenseAccountId, g.ExpenseAccount), g.RateNote);
+        _open = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        var request = new SaveAssetGroupRequest(_title!, _asset!.Id, _accumulated?.Id, _factorId, _intangible, _method, _life, _rate, _active, _expense?.Id, _note);
+        var id = _id;
+        var r = await Backend.Run<AssetGroupService, int>(s => s.SaveAsync(id, request, default), _version);
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _open = false;
+        Snackbar.Add("نوع دارایی ذخیره شد.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(AssetGroupDto g)
+    {
+        if (!await Dialogs.DeleteAsync($"نوع «{g.Title}»")) return;
+        var r = await Backend.Run<AssetGroupService>(s => s.DeleteAsync(g.Id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await LoadAsync();
+    }
+}

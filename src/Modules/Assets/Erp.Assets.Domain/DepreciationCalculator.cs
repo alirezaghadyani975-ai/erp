@@ -7,6 +7,7 @@ public sealed record CostChange(int FromMonth, decimal Amount, int AddedMonths);
 /// استهلاک یک دارایی. ماهی که دارایی در آن آماده بهره‌برداری شده حساب نمی‌شود (مگر روز اول ماه) و ماه خروج هم.
 /// <para>خط مستقیم: مانده قابل استهلاک تقسیم بر ماه‌های باقی‌مانده عمر؛ پس مخارج بعدی و گرد کردن خودش در ماه‌های بعد پخش می‌شود
 /// و ماه آخر همه مانده را می‌برد.</para>
+/// <para>زیر حد نصاب: همه بها در همان ماه بهره‌برداری، بدون قاعده «ماه بعد».</para>
 /// <para>نزولی: نرخ سالانه ÷ ۱۲ روی ارزش دفتری اول سال مالی (به‌علاوه مخارج همان سال).</para>
 /// </summary>
 /// <param name="fiscalStartMonth">یک ماه که اول سال مالی است (<see cref="PersianMonth"/>).</param>
@@ -14,7 +15,7 @@ public sealed class DepreciationCalculator(DepreciationMethod method, int? lifeM
     DateOnly? openingDate, decimal cost, IReadOnlyList<CostChange> changes, int fiscalStartMonth)
 {
     /// <summary>ماهی که عمر از آن شمرده می‌شود.</summary>
-    public int StartMonth { get; } = serviceDate is { } d ? PersianMonth.Of(d) + (PersianMonth.Day(d) == 1 ? 0 : 1) : int.MaxValue;
+    public int StartMonth { get; } = serviceDate is { } d ? PersianMonth.Of(d) + (method == DepreciationMethod.Immediate || PersianMonth.Day(d) == 1 ? 0 : 1) : int.MaxValue;
 
     /// <summary>اولین ماهی که این برنامه استهلاکش را حساب می‌کند (دارایی اول دوره: از تاریخ اول دوره).</summary>
     public int FirstMonth => openingDate is { } o ? Math.Max(StartMonth, PersianMonth.Of(o)) : StartMonth;
@@ -39,7 +40,8 @@ public sealed class DepreciationCalculator(DepreciationMethod method, int? lifeM
             var left = CostAt(month) - accumulated - salvage;
             if (left <= 0) continue;
             decimal amount;
-            if (method == DepreciationMethod.StraightLine)
+            if (method == DepreciationMethod.Immediate) amount = left;
+            else if (method == DepreciationMethod.StraightLine)
             {
                 var remaining = lifeMonths!.Value + changes.Where(c => c.FromMonth <= month).Sum(c => c.AddedMonths) - (month - StartMonth);
                 amount = remaining <= 1 ? left : Math.Round(left / remaining, 0, MidpointRounding.AwayFromZero);

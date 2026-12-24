@@ -19,7 +19,7 @@
             @if (_type != "ledger")
             {
                 <MudItem xs="6" md="2">
-                    <MudSelect T="int?" @bind-Value="_groupId" Label="گروه (خالی = همه)" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    <MudSelect T="int?" @bind-Value="_groupId" Label="نوع (خالی = همه)" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                         @foreach (var g in _groups) { <MudSelectItem T="int?" Value="g.Id">@g.Title</MudSelectItem> }
                     </MudSelect>
                 </MudItem>

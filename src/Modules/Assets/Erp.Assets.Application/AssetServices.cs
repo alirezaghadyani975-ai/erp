@@ -11,20 +11,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Assets.Application;
 
-/// <summary>گروه‌های دارایی. گروه دارای دارایی حذف نمی‌شود و معین و عاملش (که سندها با آن خورده) عوض نمی‌شود.</summary>
+/// <summary>انواع دارایی. نوع دارای دارایی حذف نمی‌شود و معین و عاملش (که سندها با آن خورده) عوض نمی‌شود.</summary>
 public class AssetGroupService(IAssetsDbContext db, IAccessControl access)
 {
-    /// <summary>فهرست گروه‌ها (آزاد؛ فرم دارایی و گزارش‌ها لازمش دارند).</summary>
+    /// <summary>فهرست انواع (آزاد؛ فرم دارایی و گزارش‌ها لازمش دارند).</summary>
     public async Task<List<AssetGroupDto>> GetAllAsync(bool includeInactive, CancellationToken ct)
     {
         var groups = await db.Groups.AsNoTracking().Where(g => includeInactive || g.IsActive).OrderBy(g => g.Id).ToListAsync(ct);
-        var accountIds = groups.Select(g => g.AssetAccountId).Concat(groups.Select(g => g.AccumulatedAccountId).OfType<int>()).Distinct().ToList();
+        var accountIds = groups.Select(g => g.AssetAccountId).Concat(groups.SelectMany(g => new[] { g.AccumulatedAccountId, g.ExpenseAccountId }).OfType<int>()).Distinct().ToList();
         var accounts = await db.Accounts.Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => $"{a.Code} - {a.Title}", ct);
         var factors = await db.Factors.Where(f => f.Nature == CostNature.Depreciation).ToDictionaryAsync(f => f.Id, f => f.Title, ct);
         var counts = await db.Assets.GroupBy(a => a.GroupId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
         return groups.Select(g => new AssetGroupDto(g.Id, g.Title, g.AssetAccountId, accounts.GetValueOrDefault(g.AssetAccountId, "?"),
             g.AccumulatedAccountId, g.AccumulatedAccountId is int a ? accounts.GetValueOrDefault(a) : null, g.CostFactorId, g.CostFactorId is int f ? factors.GetValueOrDefault(f) : null,
-            g.IsIntangible, g.Method, g.LifeMonths, g.AnnualRate, g.IsActive, counts.GetValueOrDefault(g.Id))).ToList();
+            g.IsIntangible, g.Method, g.LifeMonths, g.AnnualRate, g.IsActive, counts.GetValueOrDefault(g.Id),
+            g.ExpenseAccountId, g.ExpenseAccountId is int e ? accounts.GetValueOrDefault(e) : null, g.RateNote)).ToList();
     }
 
     public async Task<int> SaveAsync(int? id, SaveAssetGroupRequest r, CancellationToken ct)
@@ -33,22 +34,22 @@ public class AssetGroupService(IAssetsDbContext db, IAccessControl access)
         AssetGroup group;
         if (id is int existing)
         {
-            group = await db.Groups.FirstOrDefaultAsync(g => g.Id == existing, ct) ?? throw new NotFoundException("گروه دارایی پیدا نشد.");
-            var before = (group.AssetAccountId, group.AccumulatedAccountId, group.CostFactorId, group.IsIntangible);
-            group.Update(r.Title, r.AssetAccountId, r.AccumulatedAccountId, r.CostFactorId, r.IsIntangible, r.Method, r.LifeMonths, r.AnnualRate, r.IsActive);
-            if (before != (group.AssetAccountId, group.AccumulatedAccountId, group.CostFactorId, group.IsIntangible) && await db.Assets.AnyAsync(a => a.GroupId == group.Id, ct))
-                throw new DomainException($"گروه «{group.Title}» دارایی دارد؛ معین‌ها و عامل استهلاکش عوض نمی‌شود. گروه تازه بسازید.");
+            group = await db.Groups.FirstOrDefaultAsync(g => g.Id == existing, ct) ?? throw new NotFoundException("نوع دارایی پیدا نشد.");
+            var before = (group.AssetAccountId, group.AccumulatedAccountId, group.IsIntangible);
+            group.Update(r.Title, r.AssetAccountId, r.AccumulatedAccountId, r.CostFactorId, r.IsIntangible, r.Method, r.LifeMonths, r.AnnualRate, r.IsActive, r.ExpenseAccountId, r.RateNote);
+            if (before != (group.AssetAccountId, group.AccumulatedAccountId, group.IsIntangible) && await db.Assets.AnyAsync(a => a.GroupId == group.Id, ct))
+                throw new DomainException($"نوع «{group.Title}» دارایی دارد؛ معین دارایی و معین استهلاک انباشته‌اش (که سندها با آن خورده) عوض نمی‌شود. نوع تازه بسازید.");
         }
         else
         {
-            group = new AssetGroup(r.Title, r.AssetAccountId, r.AccumulatedAccountId, r.CostFactorId, r.IsIntangible, r.Method, r.LifeMonths, r.AnnualRate);
+            group = new AssetGroup(r.Title, r.AssetAccountId, r.AccumulatedAccountId, r.CostFactorId, r.IsIntangible, r.Method, r.LifeMonths, r.AnnualRate, r.ExpenseAccountId, r.RateNote);
             db.Add(group);
         }
-        foreach (var accountId in new[] { group.AssetAccountId, group.AccumulatedAccountId }.OfType<int>())
+        foreach (var accountId in new[] { group.AssetAccountId, group.AccumulatedAccountId, group.ExpenseAccountId }.OfType<int>())
             if (!await db.Accounts.AnyAsync(a => a.Id == accountId && a.IsActive, ct)) throw new DomainException("معین انتخاب‌شده پیدا نشد یا غیرفعال است.");
         if (group.CostFactorId is int factorId && await db.Factors.FirstOrDefaultAsync(f => f.Id == factorId, ct) is not { Nature: CostNature.Depreciation })
-            throw new DomainException("عامل هزینه گروه باید از گروه هزینه «استهلاک» باشد.");
-        if (await db.Groups.AnyAsync(g => g.Id != group.Id && g.Title == group.Title, ct)) throw new DomainException($"گروه «{group.Title}» قبلاً تعریف شده است.");
+            throw new DomainException("عامل هزینه نوع دارایی باید از گروه هزینه «استهلاک» باشد.");
+        if (await db.Groups.AnyAsync(g => g.Id != group.Id && g.Title == group.Title, ct)) throw new DomainException($"نوع «{group.Title}» قبلاً تعریف شده است.");
         await db.SaveChangesAsync(ct);
         return group.Id;
     }
@@ -56,9 +57,28 @@ public class AssetGroupService(IAssetsDbContext db, IAccessControl access)
     public async Task DeleteAsync(int id, CancellationToken ct)
     {
         access.Demand(AssetPermissions.Groups);
-        var group = await db.Groups.FirstOrDefaultAsync(g => g.Id == id, ct) ?? throw new NotFoundException("گروه دارایی پیدا نشد.");
-        if (await db.Assets.AnyAsync(a => a.GroupId == id, ct)) throw new DomainException($"گروه «{group.Title}» دارایی دارد و حذف نمی‌شود؛ غیرفعالش کنید.");
+        var group = await db.Groups.FirstOrDefaultAsync(g => g.Id == id, ct) ?? throw new NotFoundException("نوع دارایی پیدا نشد.");
+        if (await db.Assets.AnyAsync(a => a.GroupId == id, ct)) throw new DomainException($"نوع «{group.Title}» دارایی دارد و حذف نمی‌شود؛ غیرفعالش کنید.");
         db.Remove(group);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>حد نصاب سال‌ها (آزاد؛ کارت دارایی با آن روش «زیر حد نصاب» را پیشنهاد می‌دهد).</summary>
+    public async Task<List<SmallAssetLimitDto>> LimitsAsync(CancellationToken ct) =>
+        (await db.Limits.AsNoTracking().OrderByDescending(l => l.PersianYear).ToListAsync(ct)).Select(l => new SmallAssetLimitDto(l.PersianYear, l.TradeLimit, l.Percent, l.Limit)).ToList();
+
+    public async Task SaveLimitAsync(short year, decimal tradeLimit, decimal percent, CancellationToken ct)
+    {
+        access.Demand(AssetPermissions.Groups);
+        if (await db.Limits.FirstOrDefaultAsync(l => l.PersianYear == year, ct) is { } limit) limit.Set(tradeLimit, percent);
+        else db.Add(new SmallAssetLimit(year, tradeLimit, percent));
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task DeleteLimitAsync(short year, CancellationToken ct)
+    {
+        access.Demand(AssetPermissions.Groups);
+        db.Remove(await db.Limits.FirstOrDefaultAsync(l => l.PersianYear == year, ct) ?? throw new NotFoundException($"حد نصاب سال {year} پیدا نشد."));
         await db.SaveChangesAsync(ct);
     }
 }
@@ -67,7 +87,8 @@ public class AssetGroupService(IAssetsDbContext db, IAccessControl access)
 /// دارایی ثابت: ثبت با سند تحصیل، مخارج بعدی، جابه‌جایی، فروش و کنارگذاری. فرم و سند حسابداری‌اش در یک تراکنش ثبت می‌شوند.
 /// مشخصات مالی فقط تا وقتی استهلاک یا رویدادی ندارد عوض می‌شود.
 /// </summary>
-public class AssetService(IAssetsDbContext db, IVoucherPosting posting, IInvoiceSettlements settlements, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access)
+public class AssetService(IAssetsDbContext db, IVoucherPosting posting, IInvoiceSettlements settlements, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access,
+    Confirmations confirmations)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -156,7 +177,7 @@ public class AssetService(IAssetsDbContext db, IVoucherPosting posting, IInvoice
                 await CreateCoreAsync(r, ct);
                 errors.Add(null);
             }
-            catch (DomainException ex) { errors.Add(ex.Message); }
+            catch (DomainException ex) when (ex is not ConfirmationRequiredException) { errors.Add(ex.Message); }
         }
         if (commit && errors.All(e => e is null)) await tx.CommitAsync(ct); // وگرنه تراکنش برمی‌گردد
         return errors;
@@ -324,13 +345,18 @@ public class AssetService(IAssetsDbContext db, IVoucherPosting posting, IInvoice
     /// <summary>کنترل و نوشتن مشخصات روی دارایی؛ خروجی: کلید مشخصات مالی تازه و کاری که رویداد تحصیل و محل را می‌نویسد.</summary>
     private async Task<(FinancialKey Key, Action<AssetDoc> Write)> ApplyAsync(Asset asset, SaveAssetRequest r, AssetDoc? current, CancellationToken ct)
     {
-        var group = await db.Groups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == r.GroupId, ct) ?? throw new DomainException("گروه دارایی انتخاب نشده یا پیدا نشد.");
-        if (!group.IsActive && group.Id != asset.GroupId) throw new DomainException($"گروه «{group.Title}» غیرفعال است.");
-        if (r.Method != DepreciationMethod.None && group.AccumulatedAccountId is null) throw new DomainException($"گروه «{group.Title}» استهلاک ندارد؛ روش را «بدون استهلاک» بگذارید.");
+        var group = await db.Groups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == r.GroupId, ct) ?? throw new DomainException("نوع دارایی انتخاب نشده یا پیدا نشد.");
+        if (!group.IsActive && group.Id != asset.GroupId) throw new DomainException($"نوع «{group.Title}» غیرفعال است.");
+        if (r.Method != DepreciationMethod.None && group.AccumulatedAccountId is null) throw new DomainException($"نوع «{group.Title}» استهلاک ندارد؛ روش را «بدون استهلاک» بگذارید.");
         if (r.Funding == AssetFunding.Opening && string.IsNullOrWhiteSpace(r.OpeningDate)) throw new DomainException("تاریخ اول دوره الزامی است.");
         var acquired = PersianDate.Parse(r.AcquiredOn);
         DateOnly? service = string.IsNullOrWhiteSpace(r.ServiceDate) ? null : PersianDate.Parse(r.ServiceDate);
         DateOnly? opening = r.Funding == AssetFunding.Opening ? PersianDate.Parse(r.OpeningDate!) : null;
+        var acquiredYear = (short)PersianDate.PersianYear(acquired);
+        if (r.Method == DepreciationMethod.Immediate && group.Method != DepreciationMethod.Immediate && r.Funding != AssetFunding.Opening
+            && (asset.Method != r.Method || current?.Amount != r.Cost)
+            && await db.Limits.AsNoTracking().FirstOrDefaultAsync(l => l.PersianYear == acquiredYear, ct) is { } limit && r.Cost >= limit.Limit)
+            confirmations.Demand("asset-small-limit", $"بهای «{r.Title}» ({r.Cost:#,0} ریال) از حد نصاب سال {limit.PersianYear} ({limit.Limit:#,0} ریال) کمتر نیست و هزینه یک‌جای آن ممکن است از نظر مالیاتی پذیرفته نشود. با همین روش ثبت شود؟");
         if (r.SupplierId is int supplier) await PersonAsync(supplier, ct, current?.PersonId);
         await CheckPlaceAsync(r.Method, r.CenterId, r.LocationId, r.CustodianId, ct, asset);
 

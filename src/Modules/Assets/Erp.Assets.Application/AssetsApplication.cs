@@ -9,6 +9,7 @@ namespace Erp.Assets.Application;
 public interface IAssetsDbContext
 {
     IQueryable<AssetGroup> Groups { get; }
+    IQueryable<SmallAssetLimit> Limits { get; }
     IQueryable<Asset> Assets { get; }
     IQueryable<AssetDoc> Docs { get; }
     IQueryable<DepreciationRun> Runs { get; }
@@ -97,7 +98,7 @@ public static class AssetPermissions
     public static IPermissionSource List { get; } = new PermissionList("دارایی ثابت")
         .Crud("ast.asset", "دارایی‌ها")
         .Add("ast.event", "مخارج بعدی، جابه‌جایی، فروش و کنارگذاری", ("edit", "ثبت و حذف"))
-        .Add("ast.group", "گروه‌های دارایی", ("edit", "تعریف و اصلاح"))
+        .Add("ast.group", "انواع دارایی", ("edit", "تعریف و اصلاح"))
         .Add("ast.depreciation", "استهلاک ماهانه", ("view", "مشاهده"), ("run", "محاسبه و حذف محاسبه"))
         .Add("ast.report", "گزارش‌های دارایی", ("view", "مشاهده"));
 }
@@ -105,12 +106,16 @@ public static class AssetPermissions
 /// <summary>سند حسابداری فرم؛ وضعیت: 1 پیش‌نویس، 2 موقت، 3 دائم.</summary>
 public sealed record AssetVoucherDto(long VoucherId, int TempNo, int? VoucherNo, byte Status);
 
-/// <param name="AssetCount">گروه دارای دارایی حذف نمی‌شود و معین‌ها و عاملش عوض نمی‌شود.</param>
+/// <param name="AssetCount">نوع دارای دارایی حذف نمی‌شود و معین‌ها و عاملش عوض نمی‌شود.</param>
 public sealed record AssetGroupDto(int Id, string Title, int AssetAccountId, string AssetAccount, int? AccumulatedAccountId, string? AccumulatedAccount, int? CostFactorId, string? CostFactor,
-    bool IsIntangible, DepreciationMethod Method, int? LifeMonths, decimal? AnnualRate, bool IsActive, int AssetCount);
+    bool IsIntangible, DepreciationMethod Method, int? LifeMonths, decimal? AnnualRate, bool IsActive, int AssetCount, int? ExpenseAccountId = null, string? ExpenseAccount = null, string? RateNote = null);
 
 public sealed record SaveAssetGroupRequest(string Title, int AssetAccountId, int? AccumulatedAccountId, int? CostFactorId, bool IsIntangible, DepreciationMethod Method,
-    int? LifeMonths = null, decimal? AnnualRate = null, bool IsActive = true);
+    int? LifeMonths = null, decimal? AnnualRate = null, bool IsActive = true, int? ExpenseAccountId = null, string? RateNote = null);
+
+/// <param name="TradeLimit">نصاب معاملات کوچک سال.</param>
+/// <param name="Limit">بهایی که کمتر از آن «زیر حد نصاب» است.</param>
+public sealed record SmallAssetLimitDto(short Year, decimal TradeLimit, decimal Percent, decimal Limit);
 
 /// <param name="Accumulated">استهلاک انباشته تا آخرین محاسبه.</param>
 public sealed record AssetListItemDto(int Id, string Code, string Title, string Group, string? Center, string? Location, string? Custodian, string AcquiredOn, decimal Cost, decimal Accumulated,

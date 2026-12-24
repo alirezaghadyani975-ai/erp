@@ -49,7 +49,7 @@ public static class Titles
         [Erp.Payroll.Domain.MonthDaysMode.Thirty] ="همیشه ۳۰ روز", [Erp.Payroll.Domain.MonthDaysMode.Actual] = "روز واقعی ماه (۲۹ تا ۳۱)",
         [Erp.Sales.Domain.QuoteStatus.Open] = "منتظر پاسخ مشتری", [Erp.Sales.Domain.QuoteStatus.Accepted] = "تأیید مشتری",
         [Erp.Sales.Domain.QuoteStatus.Rejected] = "ردشده",
-        [Erp.Assets.Domain.DepreciationMethod.None] = "بدون استهلاک", [Erp.Assets.Domain.DepreciationMethod.StraightLine] = "خط مستقیم", [Erp.Assets.Domain.DepreciationMethod.Declining] = "نزولی",
+        [Erp.Assets.Domain.DepreciationMethod.None] = "بدون استهلاک", [Erp.Assets.Domain.DepreciationMethod.StraightLine] = "خط مستقیم", [Erp.Assets.Domain.DepreciationMethod.Declining] = "نزولی", [Erp.Assets.Domain.DepreciationMethod.Immediate] = "زیر حد نصاب (یک‌جا در همان ماه)",
         [Erp.Assets.Domain.AssetFunding.Opening] = "اول دوره", [Erp.Assets.Domain.AssetFunding.Supplier] = "نسیه از فروشنده", [Erp.Assets.Domain.AssetFunding.InProgress] = "از دارایی در جریان تکمیل",
         [Erp.Assets.Domain.AssetFunding.Manual] = "سندش دستی ثبت شده", [Erp.Assets.Domain.AssetStatus.InUse] = "در اختیار", [Erp.Assets.Domain.AssetStatus.Out] = "خارج‌شده",
         [Erp.Inventory.Domain.StockCountStatus.Counting] = "در حال شمارش", [Erp.Inventory.Domain.StockCountStatus.Closed] = "بسته",

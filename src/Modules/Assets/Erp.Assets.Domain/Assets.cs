@@ -8,7 +8,8 @@ public enum DepreciationMethod : byte
 {
     None = 0,          // بدون استهلاک (زمین)
     StraightLine = 1,  // خط مستقیم (عمر مفید)
-    Declining = 2      // نزولی (نرخ سالانه روی ارزش دفتری اول سال)
+    Declining = 2,     // نزولی (نرخ سالانه روی ارزش دفتری اول سال)
+    Immediate = 3      // زیر حد نصاب: همه بها در همان ماه بهره‌برداری
 }
 
 public enum AssetStatus : byte
@@ -35,38 +36,71 @@ public enum AssetFunding : byte
     Manual = 4        // سندش دستی ثبت شده
 }
 
-/// <summary>گروه دارایی (ast.AssetGroups): معین‌ها، عامل استهلاک و روش پیشنهادی.</summary>
+/// <summary>نوع دارایی (ast.AssetGroups): معین‌ها، عامل استهلاک و روش پیشنهادی.</summary>
 public class AssetGroup : AggregateRoot<int>
 {
     private AssetGroup() { } // EF
 
     public AssetGroup(string title, int assetAccountId, int? accumulatedAccountId, int? costFactorId, bool isIntangible,
-        DepreciationMethod method, int? lifeMonths, decimal? annualRate) =>
-        Update(title, assetAccountId, accumulatedAccountId, costFactorId, isIntangible, method, lifeMonths, annualRate, true);
+        DepreciationMethod method, int? lifeMonths, decimal? annualRate, int? expenseAccountId = null, string? rateNote = null) =>
+        Update(title, assetAccountId, accumulatedAccountId, costFactorId, isIntangible, method, lifeMonths, annualRate, true, expenseAccountId, rateNote);
 
     public string Title { get; private set; } = null!;
     public int AssetAccountId { get; private set; }
     public int? AccumulatedAccountId { get; private set; }
     public int? CostFactorId { get; private set; }
+    /// <summary>معین هزینه استهلاک؛ خالی = معین استهلاک وظیفه مرکز هزینه دارایی.</summary>
+    public int? ExpenseAccountId { get; private set; }
     public bool IsIntangible { get; private set; }
     public DepreciationMethod Method { get; private set; }
     public int? LifeMonths { get; private set; }
     public decimal? AnnualRate { get; private set; }
+    /// <summary>مبنای عمر یا نرخ پیشنهادی (مثلاً ردیف جدول ماده ۱۴۹)؛ در کارت دارایی نشان داده می‌شود.</summary>
+    public string? RateNote { get; private set; }
     public bool IsActive { get; private set; } = true;
 
     public void Update(string title, int assetAccountId, int? accumulatedAccountId, int? costFactorId, bool isIntangible,
-        DepreciationMethod method, int? lifeMonths, decimal? annualRate, bool isActive)
+        DepreciationMethod method, int? lifeMonths, decimal? annualRate, bool isActive, int? expenseAccountId = null, string? rateNote = null)
     {
-        Title = AssetText.Required(title, "عنوان گروه دارایی", 100);
+        Title = AssetText.Required(title, "عنوان نوع دارایی", 100);
         if (assetAccountId <= 0) throw new DomainException("معین دارایی الزامی است.");
         if (!Enum.IsDefined(method)) throw new DomainException("روش استهلاک معتبر نیست.");
         if (method != DepreciationMethod.None && (accumulatedAccountId is not > 0 || costFactorId is not > 0))
-            throw new DomainException("گروه استهلاک‌پذیر معین استهلاک انباشته و عامل هزینه استهلاک لازم دارد.");
+            throw new DomainException("نوع استهلاک‌پذیر معین استهلاک انباشته و عامل هزینه استهلاک لازم دارد.");
         if (accumulatedAccountId == assetAccountId) throw new DomainException("معین استهلاک انباشته باید با معین دارایی فرق داشته باشد.");
         Asset.CheckRates(lifeMonths, annualRate);
         (AssetAccountId, IsIntangible, Method, IsActive) = (assetAccountId, isIntangible, method, isActive);
-        (AccumulatedAccountId, CostFactorId) = method == DepreciationMethod.None ? (null, null) : (accumulatedAccountId, costFactorId);
-        (LifeMonths, AnnualRate) = (method == DepreciationMethod.StraightLine ? lifeMonths : null, method == DepreciationMethod.Declining ? annualRate : null);
+        var depreciable = method != DepreciationMethod.None;
+        (AccumulatedAccountId, CostFactorId, ExpenseAccountId) = depreciable ? (accumulatedAccountId, costFactorId, expenseAccountId is > 0 ? expenseAccountId : null) : (null, null, null);
+        // هر دو پیشنهاد می‌مانند تا اگر در کارت دارایی روش عوض شد، عمر یا نرخ همان روش بیاید
+        (LifeMonths, AnnualRate) = depreciable ? (lifeMonths, annualRate) : (null, null);
+        RateNote = AssetText.Optional(rateNote, "مبنای پیشنهاد", 300);
+    }
+}
+
+/// <summary>حد نصاب یک سال (ast.SmallAssetLimits): دارایی ارزان‌تر از درصدی از نصاب معاملات کوچک، یک‌جا مستهلک می‌شود.</summary>
+public class SmallAssetLimit
+{
+    private SmallAssetLimit() { } // EF
+
+    public SmallAssetLimit(short persianYear, decimal tradeLimit, decimal percent)
+    {
+        if (persianYear is < 1300 or > 1500) throw new DomainException("سال حد نصاب معتبر نیست.");
+        PersianYear = persianYear;
+        Set(tradeLimit, percent);
+    }
+
+    public short PersianYear { get; private set; }
+    public decimal TradeLimit { get; private set; }
+    public decimal Percent { get; private set; }
+
+    public decimal Limit => TradeLimit * Percent / 100;
+
+    public void Set(decimal tradeLimit, decimal percent)
+    {
+        if (tradeLimit <= 0) throw new DomainException("نصاب معاملات کوچک باید بزرگتر از صفر باشد.");
+        if (percent is <= 0 or > 100) throw new DomainException("درصد حد نصاب باید بین صفر تا ۱۰۰ باشد.");
+        (TradeLimit, Percent) = (Math.Round(tradeLimit, 0), Math.Round(percent, 2));
     }
 }
 
@@ -113,13 +147,14 @@ public class Asset : AggregateRoot<int>
     public void SetFinancials(int groupId, DepreciationMethod method, int? lifeMonths, decimal? annualRate, decimal salvage, DateOnly acquiredOn,
         DateOnly? serviceDate, DateOnly? openingDate, decimal openingAccumulated, decimal cost)
     {
-        if (groupId <= 0) throw new DomainException("گروه دارایی الزامی است.");
+        if (groupId <= 0) throw new DomainException("نوع دارایی الزامی است.");
         if (!Enum.IsDefined(method)) throw new DomainException("روش استهلاک معتبر نیست.");
         if (cost <= 0) throw new DomainException("بهای تحصیل باید بزرگتر از صفر باشد.");
         if (salvage < 0 || salvage >= cost) throw new DomainException("ارزش اسقاط باید از بهای تحصیل کمتر باشد.");
         CheckRates(lifeMonths, annualRate);
         if (method == DepreciationMethod.StraightLine && lifeMonths is null) throw new DomainException("عمر مفید (ماه) برای روش خط مستقیم الزامی است.");
         if (method == DepreciationMethod.Declining && annualRate is null) throw new DomainException("نرخ سالانه برای روش نزولی الزامی است.");
+        if (method == DepreciationMethod.Immediate && salvage != 0) throw new DomainException("دارایی زیر حد نصاب یک‌جا مستهلک می‌شود و ارزش اسقاط ندارد.");
         if (method != DepreciationMethod.None && serviceDate is null) throw new DomainException("تاریخ بهره‌برداری دارایی استهلاک‌پذیر الزامی است.");
         if (serviceDate < acquiredOn) throw new DomainException("تاریخ بهره‌برداری نمی‌تواند پیش از تاریخ تحصیل باشد.");
         if (openingAccumulated < 0 || openingAccumulated > cost - salvage) throw new DomainException("استهلاک انباشته اول دوره باید بین صفر و بهای قابل استهلاک باشد.");

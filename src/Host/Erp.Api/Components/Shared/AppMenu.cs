@@ -162,7 +162,7 @@ public static class AppMenu
                 new("دارایی‌ها", Icons.Material.Outlined.Domain, "/assets", P(AS.View), NavLinkMatch.All),
                 new("استهلاک ماهانه", Icons.Material.Outlined.TrendingDown, "/assets/depreciation", P(AS.DepreciationView)),
                 new("گزارش‌های دارایی", Icons.Material.Outlined.Assessment, "/assets/reports", P(AS.Reports)),
-                new("گروه‌های دارایی", Icons.Material.Outlined.Category, "/assets/groups", P(AS.Groups)),
+                new("انواع دارایی", Icons.Material.Outlined.Category, "/assets/types", P(AS.Groups)),
             ]),
             new("خزانه‌داری", Icons.Material.Outlined.Savings, Expanded: false, Children:
             [
@@ -271,7 +271,7 @@ public static class AppMenu
         ("/expenses/new", P(ExpensePermissions.Create)),
         ("/assets/new", P(AS.Create)),
         ("/assets/import", P(AS.Create)),
-        ("/assets/groups", P(AS.Groups)),
+        ("/assets/types", P(AS.Groups)),
         ("/assets/depreciation", P(AS.DepreciationView)),
         ("/assets/reports", P(AS.Reports)),
         ("/assets", P(AS.View)),

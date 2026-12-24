@@ -42,7 +42,7 @@
     </Extra>
 </FormToolbar>
 <FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
-           Fields="@([nameof(_version), nameof(_m), nameof(_supplierName), nameof(_custodianName)])" />
+           Fields="@([nameof(_version), nameof(_m), nameof(_methodTouched), nameof(_supplierName), nameof(_custodianName)])" />
 
 @if (_error is not null)
 {
@@ -74,7 +74,7 @@
         <MudItem xs="6" md="2"><MudTextField @bind-Value="_m.Code" Label="شماره پلاک" Placeholder="خودکار" MaxLength="20" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
         <MudItem xs="12" md="5"><MudTextField @bind-Value="_m.Title" Label="عنوان دارایی" Required="true" RequiredError="این فیلد الزامی است." MaxLength="200" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
         <MudItem xs="6" md="3">
-            <MudSelect T="int?" Value="_m.GroupId" ValueChanged="GroupChanged" Label="گروه دارایی" Required="true" RequiredError="گروه را انتخاب کنید." Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+            <MudSelect T="int?" Value="_m.GroupId" ValueChanged="GroupChanged" Label="نوع دارایی" Required="true" RequiredError="نوع را انتخاب کنید." Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                 @foreach (var g in _groups.Where(g => g.IsActive || g.Id == _m.GroupId)) { <MudSelectItem T="int?" Value="g.Id">@g.Title</MudSelectItem> }
             </MudSelect>
         </MudItem>
@@ -99,7 +99,7 @@
             }
         </MudItem>
         <MudItem xs="6" md="3"><MudTextField @bind-Value="_m.InvoiceNo" Label="شماره فاکتور" MaxLength="50" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-        <MudItem xs="6" md="3"><MudNumericField T="decimal" @bind-Value="_m.Cost" Label="بهای تحصیل (بدون ارزش افزوده)" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="6" md="3"><MudNumericField T="decimal" Value="_m.Cost" ValueChanged="CostChanged" Label="بهای تحصیل (بدون ارزش افزوده)" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
         @if (_m.Funding == AssetFunding.Supplier)
         {
             <MudItem xs="12" md="6"><VatBox @bind-Value="_m.Vat" Date="@_m.AcquiredOn" BaseAmount="_m.Cost" Disabled="Locked" /></MudItem>
@@ -116,22 +116,29 @@
     <MudText Typo="Typo.subtitle1" Class="mb-2"><b>استهلاک و محل</b></MudText>
     <MudGrid Spacing="2">
         <MudItem xs="6" md="3">
-            <MudSelect T="DepreciationMethod" @bind-Value="_m.Method" Label="روش استهلاک" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+            <MudSelect T="DepreciationMethod" Value="_m.Method" ValueChanged="MethodChanged" Label="روش استهلاک" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                 @foreach (var x in Enum.GetValues<DepreciationMethod>().Where(x => x == DepreciationMethod.None || Group?.AccumulatedAccountId is not null)) { <MudSelectItem T="DepreciationMethod" Value="x">@Titles.Of(x)</MudSelectItem> }
             </MudSelect>
         </MudItem>
         @if (_m.Method == DepreciationMethod.StraightLine)
         {
-            <MudItem xs="6" md="2"><MudNumericField T="int?" @bind-Value="_m.LifeMonths" Label="عمر مفید (ماه)" HideSpinButtons="true" Min="1" Max="1200" Class="num" Disabled="Locked" HelperText="@(_m.LifeMonths is > 0 and var l ? Years(l) : null)" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6" md="2"><MudNumericField T="int?" @bind-Value="_m.LifeMonths" Label="عمر مفید (ماه)" HideSpinButtons="true" Min="1" Max="1200" Class="num" Disabled="Locked" HelperText="@LifeHelp" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
         }
         @if (_m.Method == DepreciationMethod.Declining)
         {
-            <MudItem xs="6" md="2"><MudNumericField T="decimal?" @bind-Value="_m.AnnualRate" Label="نرخ سالانه (٪)" Format="0.####" HideSpinButtons="true" Min="0" Max="100" Class="num" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6" md="2"><MudNumericField T="decimal?" @bind-Value="_m.AnnualRate" Label="نرخ سالانه (٪)" Format="0.####" HideSpinButtons="true" Min="0" Max="100" Class="num" Disabled="Locked" HelperText="@(_editing && Group?.AnnualRate is { } gr && gr != _m.AnnualRate ? $"پیشنهاد نوع: {gr:0.##}٪" : null)" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
         }
         @if (_m.Method != DepreciationMethod.None)
         {
-            <MudItem xs="6" md="3"><PersianDateField @bind-Value="_m.ServiceDate" Label="تاریخ بهره‌برداری" Required="true" Disabled="Locked" HelperText="استهلاک از ماه بعد (یا همان ماه اگر روز اولش باشد)" /></MudItem>
+            <MudItem xs="6" md="3"><PersianDateField @bind-Value="_m.ServiceDate" Label="تاریخ بهره‌برداری" Required="true" Disabled="Locked" HelperText="@(_m.Method == DepreciationMethod.Immediate ? "همه بها در همین ماه مستهلک می‌شود" : "استهلاک از ماه بعد (یا همان ماه اگر روز اولش باشد)")" /></MudItem>
+        }
+        @if (_m.Method is not (DepreciationMethod.None or DepreciationMethod.Immediate))
+        {
             <MudItem xs="6" md="3"><MudNumericField T="decimal" @bind-Value="_m.Salvage" Label="ارزش اسقاط" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Disabled="Locked" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        }
+        @if (!Locked && Suggestion is { } hint)
+        {
+            <MudItem xs="12"><MudText Typo="Typo.body2" Color="Color.Secondary">@hint</MudText></MudItem>
         }
         <MudItem xs="12" md="4">
             <MudAutocomplete T="CostCenterListItemDto" Value="_centers.FirstOrDefault(c => c.Id == _m.CenterId)" ValueChanged="c => _m.CenterId = c?.Id" SearchFunc="(t, _) => SearchCenters(t, _m.CenterId)" ToStringFunc="@(c => c?.Title)" Label="مرکز هزینه"
@@ -291,13 +298,14 @@
     private AssetDto? _dto;
     private List<AssetGroupDto> _groups = [];
     private List<CostCenterListItemDto> _centers = [];
+    private List<SmallAssetLimitDto> _limits = [];
+    /// <summary>کاربر خودش روش را انتخاب کرده است؛ دیگر پیشنهاد جایش نمی‌نشیند.</summary>
+    private bool _methodTouched;
     private string? _supplierName, _custodianName, _error, _eventError;
     /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
     private RecordVersion? _version;
     private bool _loading = true, _busy, _editing, _eventOpen;
     private (int?, int?)? _loadedFor;
-
-    private static string Years(int months) => months % 12 == 0 ? $"{months / 12} سال" : $"{months / 12} سال و {months % 12} ماه";
 
     private static string? FundingHelp(AssetFunding f) => f switch
     {
@@ -320,7 +328,8 @@
         _loading = true;
         _groups = (await Backend.Run<AssetGroupService, List<AssetGroupDto>>(s => s.GetAllAsync(true, default))).Value ?? [];
         _centers = (await Backend.Run<CostCenterService, List<CostCenterListItemDto>>(s => s.GetAllAsync(true, default))).Value ?? [];
-        (_m, _dto, _version, _supplierName, _custodianName) = (new Model(), null, null, null, null);
+        _limits = (await Backend.Run<AssetGroupService, List<SmallAssetLimitDto>>(s => s.LimitsAsync(default))).Value ?? [];
+        (_m, _dto, _version, _supplierName, _custodianName, _methodTouched) = (new Model(), null, null, null, null, Id is not null || From is not null);
         if (Id is int id) await LoadAsync(id);
         else if (From is int source)
         {
@@ -347,23 +356,54 @@
         (_supplierName, _custodianName) = (q.Person, x.Custodian);
     }
 
-    /// <summary>روش و عمر پیشنهادی گروه.</summary>
+    /// <summary>روش، عمر و نرخ پیشنهادی نوع دارایی؛ همه در کارت قابل تغییرند.</summary>
     private void GroupChanged(int? id)
     {
         _m.GroupId = id;
-        if (Group is { } g) (_m.Method, _m.LifeMonths, _m.AnnualRate) = (g.Method, g.LifeMonths, g.AnnualRate);
+        if (Group is not { } g) return;
+        (_methodTouched, _m.LifeMonths, _m.AnnualRate) = (false, g.LifeMonths, g.AnnualRate);
+        SuggestMethod();
     }
+
+    private void CostChanged(decimal cost) { _m.Cost = cost; SuggestMethod(); }
+
+    private void MethodChanged(DepreciationMethod method)
+    {
+        (_m.Method, _methodTouched) = (method, true);
+        _m.LifeMonths ??= Group?.LifeMonths;
+        _m.AnnualRate ??= Group?.AnnualRate;
+    }
+
+    /// <summary>حد نصاب سال تحصیل؛ null = وارد نشده.</summary>
+    private decimal? SmallLimit => _m.AcquiredOn is { Length: >= 4 } d && short.TryParse(d[..4], out var year) ? _limits.FirstOrDefault(l => l.Year == year)?.Limit : null;
+    private bool IsSmall => _m.Funding != AssetFunding.Opening && _m.Cost > 0 && _m.Cost < SmallLimit;
+
+    /// <summary>تا وقتی کاربر خودش روش را انتخاب نکرده: زیر حد نصاب یا روش نوع دارایی.</summary>
+    private void SuggestMethod()
+    {
+        if (_methodTouched || Group is not { } g) return;
+        _m.Method = g.Method != DepreciationMethod.None && IsSmall ? DepreciationMethod.Immediate : g.Method;
+    }
+
+    private string? LifeHelp => _m.LifeMonths is > 0 and var l
+        ? AssetTypes.Years(l) + (_editing && Group?.LifeMonths is int g && g != l ? $" (پیشنهاد نوع: {AssetTypes.Years(g)})" : "")
+        : Group?.LifeMonths is int s ? $"پیشنهاد نوع: {AssetTypes.Years(s)}" : null;
+
+    private string? Suggestion => Group is not { } g || g.Method == DepreciationMethod.None ? null
+        : IsSmall ? $"بها از حد نصاب سال {_m.AcquiredOn![..4]} ({Format.Amount(SmallLimit!.Value)} ریال) کمتر است؛ روش «زیر حد نصاب» پیشنهاد می‌شود." : g.RateNote;
 
     /// <summary>بهره‌برداری تا وقتی دست نخورده، همراه تاریخ تحصیل می‌آید.</summary>
     private void AcquiredChanged(string? date)
     {
         if (_m.ServiceDate is null || _m.ServiceDate == _m.AcquiredOn) _m.ServiceDate = date;
         _m.AcquiredOn = date;
+        SuggestMethod(); // حد نصاب مال سال تحصیل است
     }
 
     private void FundingChanged(AssetFunding f)
     {
         _m.Funding = f;
+        SuggestMethod();
         if (f != AssetFunding.Supplier) _m.Vat = 0;
         if (f == AssetFunding.InProgress) _m.SupplierId = null;
         if (f == AssetFunding.Opening) _m.OpeningDate ??= Format.Today()[..5] + "01/01";
@@ -379,7 +419,7 @@
     private async Task CancelAsync()
     {
         _error = null;
-        if (Id is not int id) { (_m, _supplierName, _custodianName) = (new Model(), null, null); return; }
+        if (Id is not int id) { (_m, _supplierName, _custodianName, _methodTouched) = (new Model(), null, null, false); return; }
         await LoadAsync(id);
         _editing = false;
     }
@@ -388,11 +428,11 @@
     {
         _error = null;
         if (string.IsNullOrWhiteSpace(_m.Title)) { _error = "عنوان دارایی را بنویسید."; return; }
-        if (_m.GroupId is not int group) { _error = "گروه دارایی را انتخاب کنید."; return; }
+        if (_m.GroupId is not int group) { _error = "نوع دارایی را انتخاب کنید."; return; }
         if (_m.AcquiredOn is null) { _error = "تاریخ تحصیل الزامی است."; return; }
         var opening = _m.Funding == AssetFunding.Opening;
         var depreciable = _m.Method != DepreciationMethod.None;
-        var request = new SaveAssetRequest(_m.Code, _m.Title, group, _m.Method, _m.LifeMonths, _m.AnnualRate, depreciable ? _m.Salvage : 0, _m.AcquiredOn, depreciable ? _m.ServiceDate : null, _m.Funding, _m.Cost,
+        var request = new SaveAssetRequest(_m.Code, _m.Title, group, _m.Method, _m.LifeMonths, _m.AnnualRate, depreciable && _m.Method != DepreciationMethod.Immediate ? _m.Salvage : 0, _m.AcquiredOn, depreciable ? _m.ServiceDate : null, _m.Funding, _m.Cost,
             _m.Funding == AssetFunding.Supplier ? _m.Vat : 0, _m.SupplierId, _m.InvoiceNo, opening ? _m.OpeningDate : null, opening && depreciable ? _m.OpeningAccumulated : 0, _m.CenterId, _m.LocationId, _m.CustodianId, _m.SerialNo, _m.Notes);
         _busy = true;
         if (Id is int id)
