@@ -15,6 +15,11 @@ public class PersonnelDbContext : DbContext, IPersonnelDbContext
     public IQueryable<Job> Jobs => Set<Job>();
     public IQueryable<Workshop> Workshops => Set<Workshop>();
     public IQueryable<Employee> Employees => Set<Employee>();
+    public IQueryable<OrgUnit> OrgUnits => Set<OrgUnit>();
+    public IQueryable<Position> Positions => Set<Position>();
+    public IQueryable<Assignment> Assignments => Set<Assignment>();
+    public IQueryable<Substitute> Substitutes => Set<Substitute>();
+    public IQueryable<OrgLookupRef> OrgLookups => Set<OrgLookupRef>().AsNoTracking();
     public IQueryable<PersonRef> Persons => Set<PersonRef>().AsNoTracking();
     public IQueryable<CenterRef> Centers => Set<CenterRef>().AsNoTracking();
 
@@ -59,6 +64,58 @@ public class PersonnelDbContext : DbContext, IPersonnelDbContext
             e.Property(x => x.TaxExemptPercent).HasPrecision(5, 2);
             e.Property(x => x.CreatedAt).HasColumnType("datetime2(0)");
             e.Ignore(x => x.DomainEvents);
+        });
+        b.Entity<OrgUnit>(e =>
+        {
+            e.ToTable("OrgUnits", "hr");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(20);
+            e.Ignore(x => x.StartDate);
+            e.Ignore(x => x.DomainEvents);
+            e.HasMany(x => x.States).WithOne().HasForeignKey(x => x.OrgUnitId).OnDelete(DeleteBehavior.Cascade);
+            e.Navigation(x => x.States).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+        b.Entity<OrgUnitState>(e =>
+        {
+            e.ToTable("OrgUnitStates", "hr");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(150);
+        });
+        b.Entity<Position>(e =>
+        {
+            e.ToTable("Positions", "hr");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(20);
+            e.Ignore(x => x.StartDate);
+            e.Ignore(x => x.DomainEvents);
+            e.HasMany(x => x.States).WithOne().HasForeignKey(x => x.PositionId).OnDelete(DeleteBehavior.Cascade);
+            e.Navigation(x => x.States).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+        b.Entity<PositionState>(e =>
+        {
+            e.ToTable("PositionStates", "hr");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(150);
+        });
+        b.Entity<Assignment>(e =>
+        {
+            e.ToTable("Assignments", "hr", t => t.HasTrigger("trg_Assignments_Main"));
+            e.HasKey(x => x.Id);
+            e.Ignore(x => x.DomainEvents);
+        });
+        b.Entity<Substitute>(e =>
+        {
+            e.ToTable("Substitutes", "hr", t => t.HasTrigger("trg_Substitutes_Overlap"));
+            e.HasKey(x => x.Id);
+            e.Ignore(x => x.DomainEvents);
+        });
+        b.Entity<OrgLookupRef>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.ToSqlQuery("""
+                SELECT i.Id, c.Code AS Category, i.Title, i.SortOrder
+                FROM base.LookupItems i JOIN base.LookupCategories c ON c.Id = i.CategoryId WHERE c.Code IN ('org_unit_type', 'org_rank')
+                """);
         });
         b.Entity<PersonRef>(e =>
         {

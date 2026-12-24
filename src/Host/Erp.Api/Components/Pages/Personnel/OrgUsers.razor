@@ -1,0 +1,59 @@
+@page "/hr/org/users"
+@using Erp.Api.Infrastructure
+@inject Backend Backend
+@inject ISnackbar Snackbar
+
+<TabTitle Text="کاربران و کارکنان" />
+
+<MudText Typo="Typo.h5" Class="mb-1">اتصال کاربران به کارکنان</MudText>
+<PageHelp>
+    برای هر کاربر برنامه مشخص کنید کدام کارمند است تا برنامه جایش را در چارت بداند. هر کارمند یک کاربر دارد. این کار مجوزهای کاربر را عوض نمی‌کند.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable T="CompanyUserDto" Items="_users" RowsPerPage="ListPager.PageSize" SortLabel="مرتب‌سازی" Dense="true" Elevation="0" Loading="_loading">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="CompanyUserDto" SortBy="@(x => x.DisplayName)">نام</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CompanyUserDto" SortBy="@(x => x.UserName)">نام کاربری</MudTableSortLabel></MudTh>
+            <MudTh Style="width:45%">کارمند</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.DisplayName</MudTd>
+            <MudTd><span class="code">@context.UserName</span></MudTd>
+            <MudTd><EmployeePicker @key="@($"{context.Id}-{_reload}")" Items="_employees" Value="EmployeeOf(context.Id)" ValueChanged="e => LinkAsync(context, e)" Label="" /></MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">کاربری نیست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_users.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private List<CompanyUserDto> _users = [];
+    private List<OrgEmployeeDto> _employees = [];
+    private List<EmployeeUserDto> _links = [];
+    private bool _loading = true;
+    private int _reload;
+
+    private int? EmployeeOf(int userId) => _links.FirstOrDefault(l => l.UserId == userId)?.EmployeeId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _employees = (await Backend.Run<OrgService, List<OrgEmployeeDto>>(s => s.EmployeesAsync(default))).Value ?? [];
+        var users = await Backend.Run<CompanyUserDirectory, List<CompanyUserDto>>(s => s.ListAsync(default));
+        if (users.Success) _users = users.Value!; else Snackbar.Add(users.Error!, Severity.Error);
+        await LoadLinksAsync();
+        _loading = false;
+    }
+
+    private async Task LoadLinksAsync() => _links = (await Backend.Run<EmployeeUserService, List<EmployeeUserDto>>(s => s.ListAsync(default))).Value ?? [];
+
+    private async Task LinkAsync(CompanyUserDto user, int? employeeId)
+    {
+        if (employeeId == EmployeeOf(user.Id)) return;
+        var r = await Backend.Run<EmployeeUserService>(s => s.LinkAsync(user.Id, employeeId, default));
+        if (r.Success) Snackbar.Add(employeeId is null ? $"اتصال «{user.DisplayName}» برداشته شد." : $"«{user.DisplayName}» وصل شد.", Severity.Success);
+        else Snackbar.Add(r.Error!, Severity.Error);
+        await LoadLinksAsync();
+        _reload++; // انتخاب ردشده به مقدار قبلی برگردد
+    }
+}

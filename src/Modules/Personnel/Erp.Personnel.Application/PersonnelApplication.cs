@@ -1,5 +1,6 @@
 using Erp.Personnel.Contracts;
 using Erp.Personnel.Domain;
+using Erp.SharedKernel.Reminders;
 using Erp.SharedKernel.Security;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,6 +11,13 @@ public interface IPersonnelDbContext
     IQueryable<Job> Jobs { get; }
     IQueryable<Workshop> Workshops { get; }
     IQueryable<Employee> Employees { get; }
+    IQueryable<OrgUnit> OrgUnits { get; }
+    IQueryable<Position> Positions { get; }
+    IQueryable<Assignment> Assignments { get; }
+    IQueryable<Substitute> Substitutes { get; }
+
+    /// <summary>فقط‌خواندنی از جدول پایه: نوع واحد و رده سازمانی.</summary>
+    IQueryable<OrgLookupRef> OrgLookups { get; }
 
     /// <summary>فقط‌خواندنی از اطلاعات پایه: اشخاص با نشان نقش کارمند.</summary>
     IQueryable<PersonRef> Persons { get; }
@@ -42,6 +50,17 @@ public sealed class CenterRef
     public bool IsActive { get; init; }
 }
 
+/// <summary>قلم جدول پایه چارت؛ ترتیب رده از بالا به پایین است.</summary>
+public sealed class OrgLookupRef
+{
+    public const string UnitType = "org_unit_type", Rank = "org_rank";
+
+    public int Id { get; init; }
+    public string Category { get; init; } = "";
+    public string Title { get; init; } = "";
+    public int SortOrder { get; init; }
+}
+
 public static class PersonnelPermissions
 {
     public const string EmployeeView = "hr.employee.view";
@@ -49,10 +68,17 @@ public static class PersonnelPermissions
     public const string EmployeeEdit = "hr.employee.edit";
     public const string EmployeeDelete = "hr.employee.delete";
     public const string Setup = "hr.setup.edit";
+    public const string OrgView = "hr.org.view";
+    public const string OrgEdit = "hr.org.edit";
+    public const string OrgAssign = "hr.org.assign";
+    public const string OrgSubstitute = "hr.org.substitute";
+    public const string OrgUsers = "hr.org.users";
 
     public static IPermissionSource List { get; } = new PermissionList("کارگزینی")
         .Crud("hr.employee", "پرونده پرسنلی")
-        .Add("hr.setup", "کارگاه‌ها و مشاغل", ("edit", "تعریف و اصلاح"));
+        .Add("hr.setup", "کارگاه‌ها و مشاغل", ("edit", "تعریف و اصلاح"))
+        .Add("hr.org", "چارت سازمانی", ("view", "مشاهده"), ("edit", "تعریف واحد و پست"), ("assign", "انتصاب کارکنان"), ("substitute", "تعیین جانشین"),
+            ("users", "اتصال کاربر برنامه به کارمند"));
 }
 
 public sealed record JobDto(int Id, string Title, string? InsuranceJobCode, bool IsActive, int EmployeeCount);
@@ -87,6 +113,12 @@ public static class DependencyInjection
         services.AddScoped<JobService>();
         services.AddScoped<WorkshopService>();
         services.AddScoped<EmployeeService>();
+        services.AddScoped<OrgService>();
+        services.AddScoped<AssignmentService>();
+        services.AddScoped<SubstituteService>();
+        services.AddScoped<EmployeeUserService>();
+        services.AddScoped<OrgReportService>();
+        services.AddScoped<IReminderSource, OrgReminders>();
         return services;
     }
 }

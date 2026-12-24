@@ -1,0 +1,117 @@
+@page "/hr/substitutes"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject Erp.Api.Infrastructure.AppSession Session
+
+<TabTitle Text="جانشین‌ها" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">جانشین‌ها</MudText>
+    <MudSpacer />
+    @if (CanEdit) { <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => Edit(null)">جانشین جدید</MudButton> }
+</MudStack>
+<PageHelp>
+    وقتی کسی مرخصی یا مأموریت است، در این بازه کارهایش به جانشین می‌رسد. اگر جانشین تعیین نشود و پست خالی باشد، کار به پست بالاتر می‌رود.
+    جانشین هیچ‌وقت درخواست خودش را به جای مدیرش تأیید نمی‌کند.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudSwitch T="bool" Value="_all" ValueChanged="async v => { _all = v; await LoadAsync(); }" Color="Color.Primary" Label="تمام‌شده‌ها هم" Class="mb-2" />
+    <MudTable T="SubstituteDto" Items="_rows" RowsPerPage="ListPager.PageSize" SortLabel="مرتب‌سازی" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="@(CanEdit ? "cursor:pointer" : null)">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="SubstituteDto" SortBy="@(x => x.Employee)">کارمند</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SubstituteDto" SortBy="@(x => x.Substitute)">جانشین</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SubstituteDto" SortBy="@(x => x.StartDate)">از تاریخ</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SubstituteDto" SortBy="@(x => x.EndDate ?? "9")">تا تاریخ</MudTableSortLabel></MudTh>
+            <MudTh>علت</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Employee</MudTd>
+            <MudTd>@context.Substitute @if (context.IsCurrent) { <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">امروز</MudChip> }</MudTd>
+            <MudTd><span class="code">@context.StartDate</span></MudTd>
+            <MudTd><span class="code">@context.EndDate</span></MudTd>
+            <MudTd>@context.Reason</MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">جانشینی ثبت نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_id is null ? "جانشین جدید" : "اصلاح جانشین")</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="6"><EmployeePicker @bind-Value="_employeeId" Label="به جای" Required="true" /></MudItem>
+            <MudItem xs="12" sm="6"><EmployeePicker @bind-Value="_substituteId" Label="جانشین" Required="true" /></MudItem>
+            <MudItem xs="6"><PersianDateField @bind-Value="_from" Label="از تاریخ" Required="true" /></MudItem>
+            <MudItem xs="6"><PersianDateField @bind-Value="_to" Label="تا تاریخ" HelperText="خالی = تا وقتی برداشته شود" /></MudItem>
+            <MudItem xs="12"><MudTextField T="string" @bind-Value="_reason" Label="علت (مرخصی، مأموریت و ...)" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        @if (_id is not null) { <MudButton Color="Color.Error" OnClick="DeleteAsync" Disabled="_busy">حذف</MudButton><MudSpacer /> }
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy" OnClick="SaveAsync">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<SubstituteDto> _rows = [];
+    private bool _loading = true, _all, _open, _busy;
+    private int? _id, _employeeId, _substituteId;
+    private string? _from, _to, _reason, _error;
+    private RecordVersion? _version;
+
+    private bool CanEdit => Session.Has(PersonnelPermissions.OrgSubstitute);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<SubstituteService, List<SubstituteDto>>(s => s.ListAsync(!_all, default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private async Task OpenAsync(int id)
+    {
+        if (!CanEdit) return;
+        _version = await Backend.VersionAsync("Substitute", id);
+        await LoadAsync();
+        if (_rows.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);
+        else Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+
+    private void Edit(SubstituteDto? s)
+    {
+        (_id, _employeeId, _substituteId, _from, _to, _reason, _error, _open) = (s?.Id, s?.EmployeeId, s?.SubstituteId, s?.StartDate ?? Format.Today(), s?.EndDate, s?.Reason, null, true);
+        if (s is null) _version = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = _employeeId is null || _substituteId is null ? "کارمند و جانشین هر دو لازم‌اند." : _from is null ? "تاریخ شروع الزامی است." : null;
+        if (_error is not null) return;
+        var request = new SaveSubstituteRequest(_employeeId!.Value, _substituteId!.Value, _from!, _to, _reason);
+        _busy = true;
+        _error = (await Backend.Run<SubstituteService, int>(s => s.SaveAsync(_id, request, default), _version)).Error;
+        _busy = false;
+        if (_error is not null) return;
+        _open = false;
+        Snackbar.Add("جانشین ذخیره شد.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (!await Dialogs.DeleteAsync("این جانشینی", "اگر زودتر تمام شده، بهتر است «تا تاریخ» را عوض کنید تا سابقه بماند.")) return;
+        _error = (await Backend.Run<SubstituteService>(s => s.DeleteAsync(_id!.Value, default), _version)).Error;
+        if (_error is not null) return;
+        _open = false;
+        await LoadAsync();
+    }
+}

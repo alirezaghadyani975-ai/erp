@@ -1,0 +1,52 @@
+@page "/hr/org/import"
+@inject Backend Backend
+@inject UiLookups Lookups
+
+<ExcelImportView TRequest="OrgImportRow" Title="ورود چارت سازمانی از اکسل" Noun="سطر" DoneUrl="/hr/org" DoneText="سطر چارت ثبت شد."
+                 RequiredHeaders="@(["نوع ردیف", "کد", "عنوان", "از تاریخ"])" Columns="Columns" Parse="Parse" Prepare="PrepareAsync"
+                 Save="@((rows, commit) => Backend.Run<OrgService, List<string?>>(s => s.ImportAsync(rows, commit, default)))"
+                 Template="@(() => ImportTemplates.Org(_types, _ranks, _jobs, _centers))">
+    هر سطر یک واحد یا یک پست است و به همان ترتیب ثبت می‌شود؛ پس واحد بالاتر باید پیش از زیرمجموعه‌اش بیاید. در سطر پست می‌توانید شماره پرسنلی شاغل‌ها را هم بنویسید
+    تا انتصابشان ثبت شود. اگر حتی یک سطر خطا داشته باشد چیزی ثبت نمی‌شود.
+</ExcelImportView>
+
+@code {
+    private static readonly ExcelImportView<OrgImportRow>.Column[] Columns =
+    [
+        new("نوع ردیف", x => x.Text("نوع ردیف")), new("کد", x => x.Code("کد"), true), new("عنوان", x => x.Text("عنوان")), new("کد واحد", x => x.Code("کد واحد"), true),
+        new("رئیس واحد", x => x.Text("رئیس واحد")), new("ظرفیت", x => x.Text("ظرفیت")), new("شماره پرسنلی", x => x.Text("شماره پرسنلی"), true),
+    ];
+
+    private List<LookupItemDto> _types = [], _ranks = [];
+    private List<JobDto> _jobs = [];
+    private List<CostCenterListItemDto> _centers = [];
+
+    private async Task PrepareAsync()
+    {
+        _types = (await Lookups.ItemsAsync(LookupCodes.OrgUnitType)).Where(i => i.IsActive).ToList();
+        _ranks = (await Lookups.ItemsAsync(LookupCodes.OrgRank)).Where(i => i.IsActive).ToList();
+        _jobs = (await Backend.Run<JobService, List<JobDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+        _centers = (await Backend.Run<CostCenterService, List<CostCenterListItemDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+    }
+
+    private OrgImportRow Parse(ExcelRow x)
+    {
+        string Need(string header) => x.Text(header) ?? throw new FormatException($"«{header}» خالی است.");
+        T? Find<T>(IEnumerable<T> list, Func<T, string> title, string header) where T : class =>
+            x.Text(header) is not { } text ? null
+            : list.FirstOrDefault(i => ExcelImport.Key(title(i)) == ExcelImport.Key(text)) ?? throw new FormatException($"{header} «{text}» تعریف نشده است.");
+
+        var kind = Need("نوع ردیف");
+        var isPosition = kind switch { "پست" => true, "واحد" => false, _ => throw new FormatException($"نوع ردیف «{kind}» نامعتبر است؛ «واحد» یا «پست».") };
+        var date = Need("از تاریخ");
+        if (!PersianDate.TryParse(date, out _)) throw new FormatException($"تاریخ «{date}» نامعتبر است؛ مثل 1405/01/01.");
+        var unit = x.Code("کد واحد");
+        if (isPosition && unit is null) throw new FormatException("«کد واحد» برای پست لازم است.");
+        var count = x.Number("ظرفیت") ?? 1;
+        if (count is < 1 or > 10000 || count != decimal.Truncate(count)) throw new FormatException("ظرفیت باید عدد صحیح از ۱ باشد.");
+        var head = x.Text("رئیس واحد") switch { null or "خیر" => false, "بله" => true, var t => throw new FormatException($"رئیس واحد «{t}» نامعتبر است؛ «بله» یا خالی.") };
+        var people = (x.Text("شماره پرسنلی") ?? "").Split(['،', ',', '-', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        return new OrgImportRow(isPosition, x.Code("کد") ?? throw new FormatException("«کد» خالی است."), Need("عنوان"), unit, date, Find(_types, t => t.Title, "نوع واحد")?.Id,
+            Find(_centers, c => c.Title, "مرکز هزینه")?.Id, Find(_ranks, r => r.Title, "رده")?.Id, Find(_jobs, j => j.Title, "شغل")?.Id, head, (int)count, x.Code("کد پست بالاتر"), people);
+    }
+}

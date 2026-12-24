@@ -46,6 +46,8 @@ public class JobService(IPersonnelDbContext db, IAccessControl access)
         var job = await db.Jobs.FirstOrDefaultAsync(j => j.Id == id, ct) ?? throw new NotFoundException("شغل پیدا نشد.");
         if (await db.Employees.AnyAsync(e => e.JobId == id, ct))
             throw new DomainException($"شغل «{job.Title}» در پرونده پرسنلی آمده و حذف نمی‌شود؛ غیرفعالش کنید.");
+        if (await db.Positions.AnyAsync(p => p.States.Any(s => s.JobId == id), ct))
+            throw new DomainException($"شغل «{job.Title}» در چارت سازمانی آمده و حذف نمی‌شود؛ غیرفعالش کنید.");
         db.Remove(job);
         await db.SaveChangesAsync(ct);
     }
@@ -204,6 +206,8 @@ public class EmployeeService(IPersonnelDbContext db, IAccessControl access, Time
         var e = await LoadAsync(id, ct);
         if (await db.IsEmployeeUsedAsync(id, ct))
             throw new DomainException($"پرونده {e.PersonnelNo} در حقوق (حکم یا کارکرد) آمده و حذف نمی‌شود؛ ترک کار ثبت کنید.");
+        if (await db.Assignments.AnyAsync(a => a.EmployeeId == id, ct) || await db.Substitutes.AnyAsync(s => s.EmployeeId == id || s.SubstituteId == id, ct))
+            throw new DomainException($"پرونده {e.PersonnelNo} در چارت سازمانی (انتصاب یا جانشین) آمده و حذف نمی‌شود؛ ترک کار ثبت کنید.");
         db.Remove(e);
         await db.SaveChangesAsync(ct);
     }

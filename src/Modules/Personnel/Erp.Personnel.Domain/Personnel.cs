@@ -100,6 +100,11 @@ public class Employee : AggregateRoot<int>
     public string? Notes { get; private set; }
     public DateTime CreatedAt { get; private set; }
 
+    /// <summary>کاربر برنامه (sec.Users در دیتابیس مرکزی) که همین کارمند است.</summary>
+    public int? UserId { get; private set; }
+
+    public void LinkUser(int? userId) => UserId = userId;
+
     // اقلام فایل مالیات حقوق (جدول‌های راهنمای سازمان امور مالیاتی)
     public byte? Education { get; private set; }
     public byte? JobCategory { get; private set; }

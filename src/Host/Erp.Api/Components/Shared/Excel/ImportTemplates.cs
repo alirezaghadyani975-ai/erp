@@ -1,5 +1,6 @@
 using Erp.Assets.Application;
 using ClosedXML.Excel;
+using Erp.BaseData.Application.Lookups;
 using Erp.Accounting.Application.ChartOfAccounts;
 using Erp.Accounting.Application.Details;
 using Erp.Costing.Application;
@@ -30,6 +31,9 @@ public static class ImportTemplates
         "شماره پرسنلی", "نام", "نام خانوادگی", "کد ملی", "نام پدر", "موبایل", "کارگاه", "شغل", "مرکز هزینه", "تاریخ استخدام", "نوع قرارداد", "شماره بیمه",
         "وضعیت بیمه", "تعداد فرزند", "شبا"
     ];
+
+    public static readonly string[] OrgHeaders =
+        ["نوع ردیف", "کد", "عنوان", "کد واحد", "از تاریخ", "نوع واحد", "مرکز هزینه", "رده", "شغل", "رئیس واحد", "ظرفیت", "کد پست بالاتر", "شماره پرسنلی"];
 
     public static ExcelFile Voucher(List<AccountDto> accounts, List<DetailTypeDto> types)
     {
@@ -148,6 +152,24 @@ public static class ImportTemplates
             "کارگاه، شغل و مرکز هزینه دقیقاً یکی از برگه «فهرست‌ها» باشد (برای کارگاه و مرکز، کد هم قبول است).",
             "حکم حقوقی هر کارمند بعد از این در «احکام حقوقی» ثبت می‌شود.");
         return Save(book, "نمونه ورود کارکنان");
+    }
+
+    public static ExcelFile Org(IEnumerable<LookupItemDto> types, IEnumerable<LookupItemDto> ranks, IEnumerable<JobDto> jobs, IEnumerable<CostCenterListItemDto> centers)
+    {
+        using var book = NewBook();
+        var sheet = Sheet(book, "چارت سازمانی", OrgHeaders, [2, 4, 5, 12, 13]);
+        Row(sheet, 2, "واحد", "01", "شرکت نمونه", "", "1405/01/01", types.FirstOrDefault()?.Title);
+        Row(sheet, 3, "پست", "1001", "مدیرعامل", "01", "1405/01/01", "", "", ranks.FirstOrDefault()?.Title, "", "بله");
+        Row(sheet, 4, "واحد", "0101", "فروش", "01", "1405/01/01");
+        Row(sheet, 5, "پست", "1002", "کارشناس فروش", "0101", "1405/01/01", "", "", "", "", "", 3);
+        Lists(book, ("نوع واحد", types.Select(t => t.Title)), ("رده", ranks.Select(r => r.Title)), ("شغل", jobs.Select(j => j.Title)), ("مرکز هزینه", centers.Select(c => c.Title)));
+        Notes(book,
+            "هر سطر یک «واحد» یا یک «پست» است و به ترتیب سطرها ثبت می‌شود؛ واحد بالاتر پیش از زیرمجموعه‌اش بیاید.",
+            "«کد واحد» در سطر واحد = کد واحد بالاتر (خالی = بالاترین سطح)؛ در سطر پست = کد واحد همان پست.",
+            "«رئیس واحد» برای پست مدیر هر واحد «بله» باشد؛ هر واحد یک رئیس دارد.",
+            "«کد پست بالاتر» فقط برای استثناست؛ خالی یعنی رئیس همان واحد و برای رئیس واحد، رئیس واحد بالاتر.",
+            "«شماره پرسنلی» اختیاری است: شاغل‌های پست، با «،» جدا؛ انتصابشان از «از تاریخ» همان سطر ثبت می‌شود.");
+        return Save(book, "نمونه ورود چارت سازمانی");
     }
 
     private static void Row(IXLWorksheet sheet, int row, params object?[] values)

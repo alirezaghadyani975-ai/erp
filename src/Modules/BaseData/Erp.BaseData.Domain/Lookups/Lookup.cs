@@ -15,6 +15,9 @@ public static class LookupCodes
     public const string CostBase = "cost_base";
     /// <summary>محل استقرار دارایی ثابت (درختی).</summary>
     public const string AssetLocation = "asset_location";
+    /// <summary>نوع واحد و رده پست چارت سازمانی.</summary>
+    public const string OrgUnitType = "org_unit_type";
+    public const string OrgRank = "org_rank";
 }
 
 /// <summary>

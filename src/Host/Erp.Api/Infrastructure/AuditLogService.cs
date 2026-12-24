@@ -173,6 +173,11 @@ public sealed class AuditLogService(CompanyConnection connection, IAccessControl
             or "InvoiceId" or "PaymentId" or "ReceiptId" or "SettlementId"
         || (e.ParentEntity is not null && field == e.ParentEntity + "Id");
 
+    // عنوانی که در خود جدول نیست: آخرین عنوان واحد و پست، نام شخصِ پرونده
+    private const string OrgUnits = "(SELECT u.Id, u.Code + N' - ' + s.Title AS Title FROM hr.OrgUnits u CROSS APPLY (SELECT TOP 1 Title FROM hr.OrgUnitStates WHERE OrgUnitId = u.Id ORDER BY FromDate DESC) s) x",
+        OrgPositions = "(SELECT p.Id, p.Code + N' - ' + s.Title AS Title FROM hr.Positions p CROSS APPLY (SELECT TOP 1 Title FROM hr.PositionStates WHERE PositionId = p.Id ORDER BY FromDate DESC) s) x",
+        Employees = "(SELECT e.Id, p.DisplayName AS Title FROM hr.Employees e JOIN base.Persons p ON p.Id = e.PersonId) x";
+
     /// <summary>جدول عنوان هر فیلد شناسه‌ای (برای نمایش «صندوق مرکزی» به‌جای عدد ۳).</summary>
     private static readonly Dictionary<string, (string Table, string Title)> Lookups = new()
     {
@@ -202,6 +207,15 @@ public sealed class AuditLogService(CompanyConnection connection, IAccessControl
         ["TargetCenterId"] = ("cost.CostCenters", "Title"),
         ["FromBankAccountId"] = ("trs.BankAccounts", "Title"),
         ["FromCashBoxId"] = ("trs.CashBoxes", "Title"),
+        ["OrgUnitId"] = (OrgUnits, "Title"),
+        ["ParentUnitId"] = (OrgUnits, "Title"),
+        ["PositionId"] = (OrgPositions, "Title"),
+        ["ParentPositionId"] = (OrgPositions, "Title"),
+        ["EmployeeId"] = (Employees, "Title"),
+        ["SubstituteId"] = (Employees, "Title"),
+        ["JobId"] = ("hr.Jobs", "Title"),
+        ["UnitTypeId"] = ("base.LookupItems", "Title"),
+        ["RankId"] = ("base.LookupItems", "Title"),
     };
 
     /// <summary>نوع (TypeId) فقط در فرم‌های خزانه نوع دریافت/پرداخت است.</summary>
@@ -309,7 +323,8 @@ public static class AuditLabels
         ["Bom"] = "فرمول ساخت", ["BomMaterial"] = "ماده فرمول ساخت", ["BomOperation"] = "عملیات فرمول ساخت", ["BomScrap"] = "ضایعات فرمول ساخت", ["BomSubstitute"] = "ماده جایگزین",
         ["ProductionReport"] = "گزارش تولید", ["ProductionMaterial"] = "مواد گزارش تولید", ["ProductionOperation"] = "عملیات گزارش تولید", ["ProductionOperator"] = "اپراتور گزارش تولید",
         ["ProductionScrap"] = "ضایعات گزارش تولید", ["ProductionStockDoc"] = "سند انبار گزارش تولید",
-        ["Workshop"] = "کارگاه بیمه", ["Job"] = "شغل", ["Employee"] = "پرونده پرسنلی", ["Decree"] = "حکم", ["DecreeItem"] = "قلم حکم", ["PayItem"] = "قلم حقوق", ["PaySettings"] = "تنظیمات حقوق",
+        ["Workshop"] = "کارگاه بیمه", ["Job"] = "شغل", ["Employee"] = "پرونده پرسنلی", ["OrgUnit"] = "واحد سازمانی", ["OrgUnitState"] = "وضعیت واحد", ["Position"] = "پست سازمانی", ["PositionState"] = "وضعیت پست",
+        ["Assignment"] = "انتصاب", ["Substitute"] = "جانشین", ["Decree"] = "حکم", ["DecreeItem"] = "قلم حکم", ["PayItem"] = "قلم حقوق", ["PaySettings"] = "تنظیمات حقوق",
         ["YearParam"] = "پارامتر سال حقوق", ["EmploymentGroup"] = "گروه استخدامی", ["GroupParam"] = "پارامتر گروه استخدامی", ["CalcTemplate"] = "الگوی محاسبه", ["TemplateItem"] = "قلم الگوی محاسبه",
         ["EmployeeTemplate"] = "الگوی کارمند", ["PayRun"] = "حقوق ماه", ["RunLine"] = "قلم فیش حقوق", ["RunLoanDeduction"] = "کسر قسط", ["Attendance"] = "کارکرد", ["AttendanceCenter"] = "کارکرد مرکز هزینه",
         ["AttendanceInput"] = "مقدار ورودی کارکرد", ["Loan"] = "وام و مساعده", ["SalaryPayment"] = "پرداخت حقوق", ["SalaryPaymentLine"] = "ردیف پرداخت حقوق",
@@ -378,6 +393,9 @@ public static class AuditLabels
         ["Count1"] = "شمارش اول", ["Count2"] = "شمارش دوم", ["Count3"] = "شمارش سوم", ["BookQuantity"] = "موجودی سیستم", ["SurplusPrice"] = "فی اضافی", ["Note"] = "توضیح",
         ["ClosedBy"] = "بسته‌شده توسط", ["ClosedAt"] = "زمان بستن", ["GroupId"] = "گروه", ["SalesPrice"] = "قیمت فروش", ["MinStock"] = "نقطه سفارش", ["Barcode"] = "بارکد", ["TaxItemId"] = "شناسه مودیان",
         ["VatExempt"] = "معاف از ارزش افزوده", ["KeeperId"] = "انباردار",
+        ["FromDate"] = "از تاریخ", ["OrgUnitId"] = "واحد سازمانی", ["ParentUnitId"] = "واحد بالاتر", ["UnitTypeId"] = "نوع واحد", ["PositionId"] = "پست", ["ParentPositionId"] = "پست بالاتر",
+        ["RankId"] = "رده سازمانی", ["JobId"] = "شغل", ["IsHead"] = "رئیس واحد", ["Headcount"] = "ظرفیت", ["Duties"] = "شرح وظایف", ["EmployeeId"] = "کارمند", ["SubstituteId"] = "جانشین",
+        ["Reason"] = "علت", ["UserId"] = "کاربر برنامه",
     };
 
     /// <summary>عنوان فارسی مقدارهای شمارشی (enum) رایج؛ «فیلد:مقدار» بر «مقدار» مقدم است.</summary>
@@ -412,7 +430,7 @@ public static class AuditLabels
         "Person", "Account", "DetailType", "DetailAccount", "FiscalYear", "PostingTemplate", "CostCenter", "CostFactor",
         "CostCenterType", "CashBox", "BankAccount", "ImprestFund", "TransactionType", "InstrumentBook", "BankGuarantee",
         "Bank", "LookupItem", "PersonRoleType", "VatRate", "CompanyProfile",
-        "SalesInvoice", "SalesReturn", "Quote", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "Warehouse", "StockDoc", "StockCount", "Asset", "AssetGroup",
+        "SalesInvoice", "SalesReturn", "Quote", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "Warehouse", "StockDoc", "StockCount", "Asset", "AssetGroup", "Employee", "OrgUnit", "Position", "Assignment", "Substitute",
     ];
 
     public static string Field(string name) => Fields.GetValueOrDefault(name, name);

@@ -102,6 +102,14 @@ public static class AppMenu
         new("منابع انسانی", Icons.Material.Outlined.Badge, Children:
         [
             new("پرونده‌های پرسنلی", Icons.Material.Outlined.Badge, "/hr/employees", P(H.EmployeeView)),
+            new("چارت سازمانی", Icons.Material.Outlined.AccountTree, Expanded: false, Children:
+            [
+                new("چارت سازمانی", Icons.Material.Outlined.AccountTree, "/hr/org", P(H.OrgView), NavLinkMatch.All),
+                new("انتصاب‌ها", Icons.Material.Outlined.AssignmentInd, "/hr/assignments", P(H.OrgView)),
+                new("جانشین‌ها", Icons.Material.Outlined.SwapHoriz, "/hr/substitutes", P(H.OrgView)),
+                new("کاربران و کارکنان", Icons.Material.Outlined.ManageAccounts, "/hr/org/users", P(H.OrgUsers)),
+                new("گزارش‌های چارت", Icons.Material.Outlined.Assessment, "/hr/org/reports", P(H.OrgView)),
+            ]),
             new("محاسبه حقوق", Icons.Material.Outlined.Calculate, "/payroll/runs", P(PY.RunView)),
             new("احکام حقوقی", Icons.Material.Outlined.HistoryEdu, "/payroll/decrees", P(PY.DecreeView)),
             new("وام و مساعده", Icons.Material.Outlined.Savings, "/payroll/loans", P(PY.LoanView)),
@@ -301,6 +309,12 @@ public static class AppMenu
         ("/hr/employees/import", P(H.EmployeeCreate)),
         ("/hr/employees", P(H.EmployeeView)),
         ("/hr/workshops", P(H.Setup)),
+        ("/hr/org/import", P(H.OrgEdit)),
+        ("/hr/org/users", P(H.OrgUsers)),
+        ("/hr/org/reports", P(H.OrgView)),
+        ("/hr/org", P(H.OrgView)),
+        ("/hr/assignments", P(H.OrgView)),
+        ("/hr/substitutes", P(H.OrgView)),
         ("/hr/jobs", P(H.Setup)),
         ("/payroll/decrees", P(PY.DecreeView)),
         ("/payroll/runs", P(PY.RunView)),

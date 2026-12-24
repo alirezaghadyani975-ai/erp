@@ -1,0 +1,36 @@
+@* انتخاب کارمند برای چارت، انتصاب و جانشین؛ با مجوز مشاهده چارت (نه پرونده پرسنلی). ترک‌کارکرده فقط اگر قبلاً انتخاب شده باشد. *@
+@inject Backend Backend
+
+<MudAutocomplete T="int?" Value="Value" ValueChanged="ValueChanged" SearchFunc="Search" ToStringFunc="TitleOf" Label="@Label" Required="Required" RequiredError="@($"{Label} الزامی است.")"
+                 Clearable="true" ResetValueOnEmptyText="true" Dense="true" MaxItems="100" Disabled="Disabled" HelperText="@HelperText" Variant="Variant.Outlined" Margin="Margin.Dense" SelectOnActivation="true">
+    <NoItemsTemplate><MudText Typo="Typo.body2" Class="pa-2">کارمندی پیدا نشد؛ اول پرونده پرسنلی بسازید.</MudText></NoItemsTemplate>
+</MudAutocomplete>
+
+@code {
+    [Parameter] public int? Value { get; set; }
+    [Parameter] public EventCallback<int?> ValueChanged { get; set; }
+    [Parameter] public string Label { get; set; } = "کارمند";
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? HelperText { get; set; }
+    /// <summary>فهرست آماده (وقتی چند انتخاب‌گر در یک صفحه است)؛ خالی = خودش می‌خواند.</summary>
+    [Parameter] public List<OrgEmployeeDto>? Items { get; set; }
+
+    private List<OrgEmployeeDto> _items = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Items is null) _items = (await Backend.Run<OrgService, List<OrgEmployeeDto>>(s => s.EmployeesAsync(default))).Value ?? [];
+    }
+
+    private List<OrgEmployeeDto> All => Items ?? _items;
+
+    private string? TitleOf(int? id) => All.FirstOrDefault(e => e.Id == id) is { } e ? $"{e.Name} ({e.PersonnelNo})" : null;
+
+    private Task<IEnumerable<int?>> Search(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        if (t == TitleOf(Value)) t = null;
+        return Task.FromResult(All.Where(e => (e.IsActive || e.Id == Value) && (t is null || e.Name.Contains(t) || e.PersonnelNo.StartsWith(t))).Select(e => (int?)e.Id));
+    }
+}

@@ -26,6 +26,16 @@ public enum EmployeeStatus : byte
     Left = 3
 }
 
+/// <summary>نوع انتصاب (hr.Assignments.Kind).</summary>
+public enum AssignmentKind : byte
+{
+    Main = 1,
+    /// <summary>پست دوم، هم‌زمان با پست اصلی.</summary>
+    Secondary = 2,
+    /// <summary>سرپرست موقت پست؛ در ظرفیت پست حساب نمی‌شود.</summary>
+    Acting = 3
+}
+
 /// <summary>
 /// نگاشت فقط‌خواندنی پرونده پرسنلی با شخص و کارگاه برای ماژول حقوق (ToSqlQuery روی hr.Employees).
 /// </summary>

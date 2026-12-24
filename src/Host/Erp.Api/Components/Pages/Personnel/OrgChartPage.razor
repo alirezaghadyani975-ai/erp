@@ -1,0 +1,685 @@
+@page "/hr/org"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject IJSRuntime JS
+@inject UserPrefs Prefs
+@inject Erp.Api.Infrastructure.AppSession Session
+
+<TabTitle Text="چارت سازمانی" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1 no-print" Spacing="2" Wrap="Wrap.Wrap">
+    <MudText Typo="Typo.h5">چارت سازمانی</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Route" OnClick="OpenPath" Disabled="Empty">مسیر تأیید</MudButton>
+    @if (_diagram) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Print" OnClick="PrintAsync" Disabled="Empty">چاپ</MudButton> }
+    @if (CanEdit)
+    {
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.UploadFile" Href="/hr/org/import">ورود از اکسل</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="() => EditPositionAsync(null, UnitOfSelection)" Disabled="Empty">پست جدید</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => EditUnitAsync(null, UnitOfSelection)">واحد جدید</MudButton>
+    }
+</MudStack>
+<PageHelp>
+    واحدهای سازمانی، پست‌های هر واحد و کارکنانی که در آن‌ها هستند. هر پست به رئیس واحد خودش گزارش می‌دهد و رئیس واحد به رئیس واحد بالاتر؛ فقط اگر پستی فرق دارد «پست بالاتر» را پر کنید.
+    با عوض کردن تاریخ، چارت همان روز را می‌بینید.
+</PageHelp>
+
+<MudPaper Class="pa-2 mb-3 no-print" Elevation="1">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
+        <div style="width:170px"><PersianDateField Value="@_date" ValueChanged="async d => { _date = d ?? Format.Today(); await LoadAsync(); }" Label="چارت در تاریخ" /></div>
+        <MudToggleGroup T="bool" Value="_diagram" ValueChanged="SetDiagramAsync" Outlined="true" Delimiters="true" Color="Color.Primary" Size="Size.Small" Style="width:260px">
+            <MudToggleItem Value="false">درخت و جزئیات</MudToggleItem>
+            <MudToggleItem Value="true">نمودار</MudToggleItem>
+        </MudToggleGroup>
+        @if (_diagram)
+        {
+            <MudSwitch T="bool" @bind-Value="_withPositions" Color="Color.Primary" Label="با پست‌ها و نام‌ها" />
+            @if (BranchUnit is { } only) { <MudChip T="string" Variant="Variant.Outlined" OnClose="() => _branch = null">فقط @only.Title</MudChip> }
+        }
+        else
+        {
+            <MudTextField T="string" @bind-Value="_term" Immediate="true" DebounceInterval="200" Placeholder="جستجوی واحد، پست یا نام" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:300px" />
+        }
+        <MudSpacer />
+        @if (_chart is { } c && !Empty)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@c.Units.Count واحد · @c.Positions.Count پست · ظرفیت @c.Positions.Sum(p => p.Headcount) · شاغل @c.Positions.Sum(p => p.Filled)</MudText>
+        }
+    </MudStack>
+</MudPaper>
+
+@if (_loading) { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" /> }
+else if (Empty)
+{
+    <MudPaper Class="pa-6" Elevation="1">
+        <MudText Typo="Typo.subtitle1" Class="mb-1"><b>@(_date == Format.Today() ? "هنوز چارتی تعریف نشده است" : $"در تاریخ {_date} واحدی فعال نیست")</b></MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">
+            ۱) «واحد جدید» را بزنید و خود شرکت را به عنوان بالاترین واحد بسازید. ۲) واحدهای زیر آن را اضافه کنید. ۳) برای هر واحد پست بسازید و پست مدیرش را «رئیس واحد» بزنید.
+            ۴) کارکنان را به پست‌ها منصوب کنید. چارت بزرگ را می‌توانید یک‌جا از اکسل وارد کنید.
+        </MudText>
+    </MudPaper>
+}
+else if (_diagram)
+{
+    <style>@@media print { @@page { size: A4 landscape; margin: 8mm; } }</style>
+    <div class="org-sheet">
+        <div class="org-title">چارت سازمانی@(BranchUnit is { } b ? $" — {b.Title}" : "") <span class="code">@_date</span></div>
+        <div class="org-scroll">
+            <ul class="org-chart">
+                @foreach (var u in BranchUnit is { } branch ? [branch] : Roots) { @Box(u, 1) }
+            </ul>
+        </div>
+    </div>
+}
+else
+{
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="5">
+            <MudPaper Class="pa-3" Elevation="1">
+                <div class="org-tree">
+                    @foreach (var u in Roots) { @UnitNode(u) }
+                </div>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="7">
+            @if (SelectedPosition is { } p)
+            {
+                <MudPaper Class="pa-4 mb-3" Elevation="1">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-2" Wrap="Wrap.Wrap">
+                        <MudText Typo="Typo.h6">@p.Title</MudText>
+                        <span class="code muted">@p.Code</span>
+                        @if (p.IsHead) { <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">رئیس واحد</MudChip> }
+                        <MudSpacer />
+                        <MudIconButton Icon="@Icons.Material.Outlined.History" Size="Size.Small" OnClick="@(() => OpenHistory("Position", p.Id, p.Title))" aria-label="تاریخچه تغییرات" />
+                        @if (CanEdit)
+                        {
+                            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="() => EditPositionAsync(p, null)">اصلاح</MudButton>
+                            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="() => DeletePositionAsync(p)" aria-label="حذف پست" />
+                        }
+                    </MudStack>
+                    <dl class="org-facts">
+                        <dt>واحد</dt><dd><a href="javascript:void(0)" @onclick="() => SelectUnit(p.OrgUnitId)">@UnitOf(p.OrgUnitId)?.Title</a></dd>
+                        <dt>گزارش به</dt>
+                        <dd>
+                            @if (p.ManagerId is int m && Position(m) is { } manager)
+                            {
+                                <a href="javascript:void(0)" @onclick="() => SelectPosition(m)">@manager.Title</a>
+                                <span class="muted">@(manager.Holders.Count == 0 ? "(خالی)" : $"({Names(manager)})")@(p.ParentPositionId is null ? "" : "، دستی")</span>
+                            }
+                            else { <span class="muted">بالاترین پست</span> }
+                        </dd>
+                        @if (p.Rank is not null) { <dt>رده</dt><dd>@p.Rank</dd> }
+                        @if (p.Job is not null) { <dt>شغل</dt><dd>@p.Job</dd> }
+                        <dt>ظرفیت</dt><dd>@p.Headcount نفر، شاغل @p.Filled</dd>
+                        @if (p.EndDate is not null) { <dt>تا تاریخ</dt><dd><span class="code">@p.EndDate</span></dd> }
+                        @if (p.Duties is not null) { <dt>شرح وظایف</dt><dd style="white-space:pre-wrap">@p.Duties</dd> }
+                    </dl>
+                </MudPaper>
+                <MudPaper Class="pa-4 mb-3" Elevation="1">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+                        <MudText Typo="Typo.subtitle1"><b>کارکنان این پست</b></MudText>
+                        <MudSpacer />
+                        @if (Session.Has(PersonnelPermissions.OrgAssign)) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="() => _assign.NewAsync(p.Id)">انتصاب</MudButton> }
+                    </MudStack>
+                    @if (p.Holders.Count == 0) { <MudText Typo="Typo.body2" Color="Color.Secondary">این پست خالی است؛ درخواست‌هایی که به آن می‌رسند به پست بالاتر می‌روند.</MudText> }
+                    @foreach (var h in p.Holders)
+                    {
+                        <div class="org-holder">
+                            <MudIcon Icon="@Icons.Material.Outlined.Person" Size="Size.Small" />
+                            <span><b>@h.Name</b> <span class="code muted">@h.PersonnelNo</span></span>
+                            @if (h.Kind != AssignmentKind.Main) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@OrgTitles.Of(h.Kind)</MudChip> }
+                            @if (h.Substitute is not null) { <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">جانشین: @h.Substitute</MudChip> }
+                            <MudSpacer />
+                            <span class="muted">از <span class="code">@h.StartDate</span>@if (h.EndDate is not null) { <text> تا <span class="code">@h.EndDate</span></text> }</span>
+                            @if (Session.Has(PersonnelPermissions.OrgAssign)) { <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="() => EditAssignmentAsync(h)" aria-label="@($"اصلاح انتصاب {h.Name}")" /> }
+                        </div>
+                    }
+                </MudPaper>
+                @History(p.History, "پست", s => DeletePositionStateAsync(p, s))
+            }
+            else if (SelectedUnit is { } u)
+            {
+                <MudPaper Class="pa-4 mb-3" Elevation="1">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-2" Wrap="Wrap.Wrap">
+                        <MudText Typo="Typo.h6">@u.Title</MudText>
+                        <span class="code muted">@u.Code</span>
+                        @if (u.UnitType is not null) { <MudChip T="string" Size="Size.Small">@u.UnitType</MudChip> }
+                        <MudSpacer />
+                        @if (_children[u.Id].Any()) { <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Outlined.AccountTree" OnClick="() => { _branch = u.Id; _diagram = true; }">نمودار این واحد</MudButton> }
+                        <MudIconButton Icon="@Icons.Material.Outlined.History" Size="Size.Small" OnClick="@(() => OpenHistory("OrgUnit", u.Id, u.Title))" aria-label="تاریخچه تغییرات" />
+                        @if (CanEdit)
+                        {
+                            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="() => EditUnitAsync(u, null)">اصلاح</MudButton>
+                            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="() => DeleteUnitAsync(u)" aria-label="حذف واحد" />
+                        }
+                    </MudStack>
+                    <dl class="org-facts">
+                        <dt>واحد بالاتر</dt>
+                        <dd>@if (u.ParentUnitId is int up) { <a href="javascript:void(0)" @onclick="() => SelectUnit(up)">@UnitOf(up)?.Title</a> } else { <span class="muted">بالاترین سطح</span> }</dd>
+                        <dt>رئیس واحد</dt>
+                        <dd>
+                            @if (u.HeadPositionId is int hp && Position(hp) is { } head) { <a href="javascript:void(0)" @onclick="() => SelectPosition(hp)">@head.Title</a> <span class="muted">@(head.Holders.Count == 0 ? "(خالی)" : $"({Names(head)})")</span> }
+                            else { <span class="muted">تعیین نشده؛ پست‌های این واحد به رئیس واحد بالاتر گزارش می‌دهند.</span> }
+                        </dd>
+                        @if (u.CostCenter is not null) { <dt>مرکز هزینه</dt><dd>@u.CostCenter</dd> }
+                        <dt>ظرفیت پست‌ها</dt><dd>@u.Headcount نفر، شاغل @u.Filled</dd>
+                        @if (u.EndDate is not null) { <dt>تا تاریخ</dt><dd><span class="code">@u.EndDate</span></dd> }
+                        @if (u.Notes is not null) { <dt>توضیحات</dt><dd>@u.Notes</dd> }
+                    </dl>
+                </MudPaper>
+                <MudPaper Class="pa-4 mb-3" Elevation="1">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+                        <MudText Typo="Typo.subtitle1"><b>پست‌های این واحد</b></MudText>
+                        <MudSpacer />
+                        @if (CanEdit) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="() => EditPositionAsync(null, u.Id)">پست جدید</MudButton> }
+                    </MudStack>
+                    @if (!_positions[u.Id].Any()) { <MudText Typo="Typo.body2" Color="Color.Secondary">پستی ندارد.</MudText> }
+                    @foreach (var x in _positions[u.Id])
+                    {
+                        <div class="org-holder org-link" data-click role="button" tabindex="0" @onclick="() => SelectPosition(x.Id)">
+                            <span><b>@x.Title</b> <span class="code muted">@x.Code</span></span>
+                            @if (x.IsHead) { <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">رئیس واحد</MudChip> }
+                            <MudSpacer />
+                            <span class="muted">@(x.Holders.Count == 0 ? "خالی" : Names(x)) · @x.Filled از @x.Headcount</span>
+                        </div>
+                    }
+                </MudPaper>
+                @History(u.History, "واحد", s => DeleteUnitStateAsync(u, s))
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Info">یک واحد یا پست را از درخت انتخاب کنید.</MudAlert>
+            }
+        </MudItem>
+    </MudGrid>
+}
+
+<MudDialog @bind-Visible="_unitOpen" Options="DialogBox">
+    <TitleContent><MudText Typo="Typo.h6">@(_editId is null ? "واحد سازمانی جدید" : "اصلاح واحد سازمانی")</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+        <MudGrid Spacing="2">
+            @if (_editId is not null) { @ModeSelect }
+            <MudItem xs="4"><MudTextField T="string" @bind-Value="_code" Label="کد" Required="true" RequiredError="کد الزامی است." MaxLength="20" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="8"><MudTextField T="string" @bind-Value="_title" Label="عنوان واحد" Required="true" RequiredError="عنوان الزامی است." MaxLength="150" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6"><LookupSelect Category="@LookupCodes.OrgUnitType" @bind-Value="_typeId" Label="نوع واحد" /></MudItem>
+            <MudItem xs="6">
+                <MudAutocomplete T="OrgUnitDto" Value="_parentUnit" ValueChanged="ParentUnitChangedAsync" SearchFunc="SearchUnits" ToStringFunc="@(u => u?.Title)" Label="واحد بالاتر" Clearable="true" Dense="true" MaxItems="100"
+                                 HelperText="خالی = بالاترین سطح" Variant="Variant.Outlined" Margin="Margin.Dense" SelectOnActivation="true" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudAutocomplete T="CostCenterListItemDto" @bind-Value="_center" SearchFunc="SearchCenters" ToStringFunc="@(c => c?.Title)" Label="مرکز هزینه" Clearable="true" Dense="true" MaxItems="100"
+                                 HelperText="اختیاری؛ برای مقایسه با مرکز هزینه پرونده کارکنان" Variant="Variant.Outlined" Margin="Margin.Dense" SelectOnActivation="true" />
+            </MudItem>
+            <MudItem xs="6"><PersianDateField @bind-Value="_from" Label="@FromLabel" Required="true" /></MudItem>
+            <MudItem xs="6"><PersianDateField @bind-Value="_to" Label="تا تاریخ" HelperText="فقط برای واحدی که منحل شده" /></MudItem>
+            <MudItem xs="12"><MudTextField T="string" @bind-Value="_text" Label="توضیحات" MaxLength="500" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _unitOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy" OnClick="SaveUnitAsync">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_positionOpen" Options="DialogBox">
+    <TitleContent><MudText Typo="Typo.h6">@(_editId is null ? "پست سازمانی جدید" : "اصلاح پست سازمانی")</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+        <MudGrid Spacing="2">
+            @if (_editId is not null) { @ModeSelect }
+            <MudItem xs="4"><MudTextField T="string" @bind-Value="_code" Label="کد" Required="true" RequiredError="کد الزامی است." MaxLength="20" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="8"><MudTextField T="string" @bind-Value="_title" Label="عنوان پست" Required="true" RequiredError="عنوان الزامی است." MaxLength="150" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6">
+                <MudAutocomplete T="OrgUnitDto" @bind-Value="_unit" SearchFunc="SearchUnits" ToStringFunc="@(u => u?.Title)" Label="واحد سازمانی" Required="true" RequiredError="واحد الزامی است." Clearable="true" Dense="true" MaxItems="100"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" SelectOnActivation="true" />
+            </MudItem>
+            <MudItem xs="6"><MudSwitch T="bool" Value="_head" ValueChanged="v => { _head = v; if (v) _count = 1; }" Color="Color.Primary" Label="رئیس این واحد" Class="mt-4" /></MudItem>
+            <MudItem xs="6"><LookupSelect Category="@LookupCodes.OrgRank" @bind-Value="_rankId" Label="رده سازمانی" /></MudItem>
+            <MudItem xs="6">
+                <MudAutocomplete T="JobDto" @bind-Value="_job" SearchFunc="SearchJobs" ToStringFunc="@(j => j?.Title)" Label="شغل" Clearable="true" Dense="true" MaxItems="100" HelperText="از فهرست «مشاغل»"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" SelectOnActivation="true" />
+            </MudItem>
+            <MudItem xs="4"><MudNumericField T="int" @bind-Value="_count" Label="ظرفیت مصوب (نفر)" Min="1" Max="10000" HideSpinButtons="true" Disabled="_head" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="8">
+                <MudAutocomplete T="PositionDto" @bind-Value="_parentPosition" SearchFunc="SearchPositions" ToStringFunc="@(p => p?.Title)" Label="پست بالاتر" Clearable="true" Dense="true" MaxItems="100"
+                                 HelperText="خالی = رئیس همین واحد (برای رئیس واحد: رئیس واحد بالاتر)" Variant="Variant.Outlined" Margin="Margin.Dense" SelectOnActivation="true" />
+            </MudItem>
+            <MudItem xs="6"><PersianDateField @bind-Value="_from" Label="@FromLabel" Required="true" /></MudItem>
+            <MudItem xs="6"><PersianDateField @bind-Value="_to" Label="تا تاریخ" HelperText="فقط برای پستی که حذف شده" /></MudItem>
+            <MudItem xs="12"><MudTextField T="string" @bind-Value="_text" Label="شرح وظایف" Lines="3" MaxLength="2000" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _positionOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy" OnClick="SavePositionAsync">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_pathOpen" Options="DialogBox">
+    <TitleContent><MudText Typo="Typo.h6">مسیر تأیید در <span class="code">@_date</span></MudText></TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">یک کارمند را انتخاب کنید تا ببینید درخواستش به ترتیب به چه کسانی می‌رسد. پست خالی یا مدیر غایبِ بی‌جانشین رد می‌شود تا کار نماند.</MudText>
+        <EmployeePicker Value="_pathEmployee" ValueChanged="PathAsync" />
+        @if (_pathError is not null) { <MudAlert Severity="Severity.Warning" Class="mt-3">@_pathError</MudAlert> }
+        else if (_path is { Count: 0 }) { <MudAlert Severity="Severity.Info" Class="mt-3">بالاتر از این پست کسی نیست.</MudAlert> }
+        else if (_path is not null)
+        {
+            <ol class="org-path">
+                @foreach (var s in _path)
+                {
+                    <li class="@(s.SkipReason is null ? null : "skipped")">
+                        <b>@s.Position</b> <span class="muted">@s.Unit</span>
+                        <div>@(s.SkipReason is null ? string.Join("، ", s.People) : $"رد می‌شود: {s.SkipReason}")</div>
+                    </li>
+                }
+            </ol>
+        }
+    </DialogContent>
+    <DialogActions><MudButton OnClick="() => _pathOpen = false">بستن</MudButton></DialogActions>
+</MudDialog>
+
+<AssignmentDialog @ref="_assign" Done="LoadAsync" />
+@if (_auditId is long auditId) { <AuditHistoryDialog @bind-Visible="_auditOpen" Entity="@_auditEntity" Id="auditId" Title="@_auditTitle" /> }
+
+@code {
+    private static readonly DialogOptions DialogBox = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true };
+    private const string PrefKey = "/hr/org/view", DiagramPref = """{"diagram":true}""";
+
+    private AssignmentDialog _assign = null!;
+    private OrgChartDto? _chart;
+    private ILookup<int, OrgUnitDto> _children = Array.Empty<OrgUnitDto>().ToLookup(u => 0);
+    private ILookup<int, PositionDto> _positions = Array.Empty<PositionDto>().ToLookup(p => 0);
+    private List<JobDto> _jobs = [];
+    private List<CostCenterListItemDto> _centers = [];
+    private readonly HashSet<int> _expanded = [];
+    /// <summary>واحدهایی که کاربر در نمودار برعکس پیش‌فرض (سه سطح اول باز) کرده است.</summary>
+    private readonly HashSet<int> _flipped = [];
+    private string? _date = Format.Today(), _term;
+    private int? _unitId, _positionId;
+    /// <summary>نمودار فقط همین واحد و زیرمجموعه‌اش.</summary>
+    private int? _branch;
+    private bool _loading = true, _diagram, _withPositions = true, _busy;
+
+    private bool CanEdit => Session.Has(PersonnelPermissions.OrgEdit);
+    private bool Empty => _chart is not { Units.Count: > 0 };
+    private IEnumerable<OrgUnitDto> Roots => _children[0];
+    private OrgUnitDto? BranchUnit => _branch is int id ? UnitOf(id) : null;
+    private OrgUnitDto? SelectedUnit => _unitId is int id ? UnitOf(id) : null;
+    private PositionDto? SelectedPosition => _positionId is int id ? Position(id) : null;
+    private int? UnitOfSelection => SelectedPosition?.OrgUnitId ?? SelectedUnit?.Id;
+
+    private OrgUnitDto? UnitOf(int id) => _chart?.Units.FirstOrDefault(u => u.Id == id);
+    private PositionDto? Position(int id) => _chart?.Positions.FirstOrDefault(p => p.Id == id);
+
+    private static string Names(PositionDto p)
+    {
+        var names = string.Join("، ", p.Holders.Take(3).Select(h => h.Kind == AssignmentKind.Acting ? $"{h.Name} (سرپرست)" : h.Name));
+        return p.Holders.Count > 3 ? $"{names} و {p.Holders.Count - 3} نفر دیگر" : names;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _diagram = await Prefs.GetAsync(PrefKey) == DiagramPref;
+        await LoadAsync();
+        foreach (var u in Roots) _expanded.Add(u.Id);
+        _unitId ??= Roots.FirstOrDefault()?.Id;
+    }
+
+    private async Task LoadAsync()
+    {
+        var date = _date;
+        var r = await Backend.Run<OrgService, OrgChartDto>(s => s.GetAsync(date, default));
+        if (r.Success)
+        {
+            _chart = r.Value!;
+            _children = _chart.Units.ToLookup(u => u.ParentUnitId ?? 0);
+            _positions = _chart.Positions.OrderByDescending(p => p.IsHead).ThenBy(p => p.Code, StringComparer.Ordinal).ToLookup(p => p.OrgUnitId);
+        }
+        else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private async Task SetDiagramAsync(bool value)
+    {
+        _diagram = value;
+        await Prefs.SetAsync(PrefKey, value ? DiagramPref : "{}");
+    }
+
+    /// <summary>نمودار پهن‌تر از صفحه از وسط (واحد بالا) دیده شود.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var view = _diagram && !_loading ? (_branch ?? 0) : -1;
+        if (view == _centered) return;
+        _centered = view;
+        if (view >= 0) await JS.InvokeVoidAsync("erpCenter", ".org-scroll");
+    }
+
+    private int _centered = -1;
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("erpPrintFit", ".org-chart");
+
+    private void SelectUnit(int id)
+    {
+        (_unitId, _positionId, _diagram) = (id, null, false);
+        for (var u = UnitOf(id); u is not null; u = u.ParentUnitId is int p ? UnitOf(p) : null) _expanded.Add(u.Id);
+    }
+
+    private void SelectPosition(int id)
+    {
+        if (Position(id) is { } p) SelectUnit(p.OrgUnitId);
+        _positionId = id;
+    }
+
+    // ---------- درخت ----------
+
+    private bool Matches(OrgUnitDto u) => PersianText.NormalizeOrNull(_term) is not { } t || u.Title.Contains(t) || u.Code.StartsWith(t) || _positions[u.Id].Any(p => Matches(p, t)) || _children[u.Id].Any(Matches);
+
+    private static bool Matches(PositionDto p, string t) => p.Title.Contains(t) || p.Code.StartsWith(t) || p.Holders.Any(h => h.Name.Contains(t));
+
+    private RenderFragment UnitNode(OrgUnitDto u) => __builder =>
+    {
+        if (!Matches(u)) return;
+        var term = PersianText.NormalizeOrNull(_term);
+        var open = term is not null || _expanded.Contains(u.Id);
+        var any = _children[u.Id].Any() || _positions[u.Id].Any();
+        <div class="tree-node @(_unitId == u.Id && _positionId is null ? "selected" : "")" role="button" tabindex="0" @onclick="() => { SelectUnit(u.Id); }">
+            @if (any)
+            {
+                <span @onclick="() => { if (!_expanded.Remove(u.Id)) _expanded.Add(u.Id); }" @onclick:stopPropagation="true" style="display:inline-flex">
+                    <MudIcon Icon="@(open ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ChevronLeft)" Size="Size.Small" />
+                </span>
+            }
+            else { <span style="width:20px"></span> }
+            <MudIcon Icon="@Icons.Material.Outlined.Apartment" Size="Size.Small" Color="Color.Primary" />
+            <b>@u.Title</b>
+            @if (u.Headcount > 0) { <span class="muted org-count">@u.Filled از @u.Headcount</span> }
+        </div>
+        @if (open && any)
+        {
+            <div class="tree-children">
+                @foreach (var p in _positions[u.Id])
+                {
+                    // با جستجوی یک نفر، بقیه پست‌های همان واحد دیده نشوند
+                    if (term is not null && !u.Title.Contains(term) && !u.Code.StartsWith(term) && !Matches(p, term)) continue;
+                    <div class="tree-node @(_positionId == p.Id ? "selected" : "")" role="button" tabindex="0" @onclick="() => SelectPosition(p.Id)">
+                        <span style="width:20px"></span>
+                        <MudIcon Icon="@(p.IsHead ? Icons.Material.Filled.AccountCircle : Icons.Material.Outlined.AccountCircle)" Size="Size.Small" />
+                        <span>@p.Title</span>
+                        <span class="muted org-count">@(p.Holders.Count == 0 ? "خالی" : p.Headcount > 1 ? $"{p.Filled} از {p.Headcount}" : Names(p))</span>
+                    </div>
+                }
+                @foreach (var c in _children[u.Id]) { @UnitNode(c) }
+            </div>
+        }
+    };
+
+    private RenderFragment History(List<OrgStateDto> states, string noun, Func<OrgStateDto, Task> remove) => __builder =>
+    {
+        if (states.Count < 2) return;
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>سابقه تغییر این @noun</b></MudText>
+            @foreach (var s in states)
+            {
+                <div class="org-holder">
+                    <span class="code">@s.FromDate</span> <span>@s.Text</span>
+                    <MudSpacer />
+                    @if (CanEdit) { <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Class="row-delete" OnClick="() => remove(s)" aria-label="@($"حذف تغییر {s.FromDate}")" /> }
+                </div>
+            }
+        </MudPaper>
+    };
+
+    // ---------- نمودار ----------
+
+    private RenderFragment Box(OrgUnitDto u, int level) => __builder =>
+    {
+        var children = _children[u.Id].ToList();
+        var open = level < 4 != _flipped.Contains(u.Id);
+        var head = u.HeadPositionId is int h ? Position(h) : null;
+        <li>
+            <div class="org-box">
+                <button type="button" class="org-box-main" @onclick="() => SelectUnit(u.Id)" title="دیدن جزئیات">
+                    <b>@u.Title</b>
+                    @if (head is null) { <span class="muted">بدون رئیس</span> }
+                    else { <span>@head.Title</span> <span class="@(head.Holders.Count == 0 ? "org-vacant" : null)">@(head.Holders.Count == 0 ? "خالی" : Names(head))</span> }
+                    @if (u.Headcount > 0) { <span class="muted">شاغل @u.Filled از @u.Headcount</span> }
+                </button>
+                @if (_withPositions)
+                {
+                    <div class="org-box-list">
+                        @foreach (var p in _positions[u.Id].Where(p => !p.IsHead))
+                        {
+                            <div><span>@p.Title</span><span class="@(p.Holders.Count == 0 ? "org-vacant" : "muted")">@(p.Holders.Count == 0 ? (p.Headcount > 1 ? $"خالی ({p.Headcount})" : "خالی") : p.Headcount > 2 ? $"{p.Filled} از {p.Headcount}" : Names(p))</span></div>
+                        }
+                    </div>
+                }
+                @if (children.Count > 0)
+                {
+                    <button type="button" class="org-toggle no-print" aria-expanded="@(open ? "true" : "false")" aria-label="@($"واحدهای زیر {u.Title}")" @onclick="() => { if (!_flipped.Remove(u.Id)) _flipped.Add(u.Id); }">@(open ? "−" : $"+{children.Count}")</button>
+                }
+            </div>
+            @if (open && children.Count > 0)
+            {
+                // واحدهای آخر زیر هم می‌آیند تا نمودار بزرگ پهن نشود
+                <ul class="@(children.Count > 1 && children.All(c => !_children[c.Id].Any()) ? "stack" : null)">@foreach (var c in children) { @Box(c, level + 1) }</ul>
+            }
+        </li>
+    };
+
+    // ---------- واحد و پست ----------
+
+    private bool _unitOpen, _positionOpen, _head, _change;
+    private int? _editId, _stateId, _typeId, _rankId;
+    private string? _code, _title, _from, _to, _text, _error, _stateFrom;
+    private int _count = 1;
+    private OrgUnitDto? _parentUnit, _unit;
+    private PositionDto? _parentPosition;
+    private JobDto? _job;
+    private CostCenterListItemDto? _center;
+    private RecordVersion? _version;
+
+    private string FromLabel => _editId is null ? "از تاریخ" : _change ? "تاریخ اجرای تغییر" : "از تاریخ (همین وضعیت)";
+
+    private RenderFragment ModeSelect => @<MudItem xs="12">
+        <MudRadioGroup T="bool" Value="_change" ValueChanged="v => { _change = v; _from = v ? Format.Today() : _stateFrom; }">
+            <MudRadio T="bool" Value="false" Dense="true" Color="Color.Primary">اصلاح اطلاعات</MudRadio>
+            <MudRadio T="bool" Value="true" Dense="true" Color="Color.Primary">تغییر ساختار از یک تاریخ (چارت پیش از آن می‌ماند)</MudRadio>
+        </MudRadioGroup>
+    </MudItem>;
+
+    private async Task PrepareAsync()
+    {
+        if (_jobs.Count == 0) _jobs = (await Backend.Run<JobService, List<JobDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+        if (_centers.Count == 0) _centers = (await Backend.Run<CostCenterService, List<CostCenterListItemDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+        (_error, _change) = (null, false);
+    }
+
+    private async Task EditUnitAsync(OrgUnitDto? u, int? parentId)
+    {
+        await PrepareAsync();
+        if (u is null)
+        {
+            _version = null;
+            (_editId, _stateId, _title, _typeId, _center, _from, _to, _text) = (null, null, null, null, null, _date, null, null);
+            await ParentUnitChangedAsync(parentId is int p ? UnitOf(p) : null);
+        }
+        else
+        {
+            _version = await Backend.VersionAsync("OrgUnit", u.Id);
+            await LoadAsync();
+            if (UnitOf(u.Id) is not { } fresh) { Snackbar.Add("این واحد دیگر در چارت این تاریخ نیست.", Severity.Warning); return; }
+            (_editId, _stateId, _code, _title, _typeId, _parentUnit) = (fresh.Id, fresh.StateId, fresh.Code, fresh.Title, fresh.UnitTypeId, fresh.ParentUnitId is int p ? UnitOf(p) : null);
+            (_center, _from, _stateFrom, _to, _text) = (_centers.FirstOrDefault(c => c.Id == fresh.CostCenterId), fresh.FromDate, fresh.FromDate, fresh.EndDate, fresh.Notes);
+        }
+        _unitOpen = true;
+    }
+
+    /// <summary>کد واحد تازه با واحد بالاتر عوض می‌شود.</summary>
+    private async Task ParentUnitChangedAsync(OrgUnitDto? parent)
+    {
+        _parentUnit = parent;
+        if (_editId is null) _code = (await Backend.Run<OrgService, string>(s => s.NextUnitCodeAsync(parent?.Id, default))).Value;
+    }
+
+    private async Task SaveUnitAsync()
+    {
+        _error = string.IsNullOrWhiteSpace(_title) || string.IsNullOrWhiteSpace(_code) ? "کد و عنوان واحد الزامی است." : _from is null ? "تاریخ شروع الزامی است." : null;
+        if (_error is not null) return;
+        var request = new SaveOrgUnitRequest(_code!, _title!, _from!, _typeId, _parentUnit?.Id, _center?.Id, _to, _text);
+        var state = _change ? null : _stateId;
+        _busy = true;
+        int? created = null;
+        if (_editId is int id) _error = (await Backend.Run<OrgService>(s => s.UpdateUnitAsync(id, state, request, default), _version)).Error;
+        else
+        {
+            var r = await Backend.Run<OrgService, int>(s => s.CreateUnitAsync(request, default));
+            (_error, created) = (r.Error, r.Success ? r.Value : null);
+        }
+        _busy = false;
+        if (_error is not null) return;
+        _unitOpen = false;
+        await SavedAsync("واحد");
+        if ((created ?? _editId) is int n && UnitOf(n) is not null) SelectUnit(n);
+    }
+
+    private async Task EditPositionAsync(PositionDto? p, int? unitId)
+    {
+        await PrepareAsync();
+        if (p is null)
+        {
+            _version = null;
+            (_editId, _stateId, _title, _rankId, _job, _parentPosition, _count, _from, _to, _text) = (null, null, null, null, null, null, 1, _date, null, null);
+            _unit = unitId is int u ? UnitOf(u) : null;
+            _head = _unit is { HeadPositionId: null }; // اولین پست واحد معمولاً رئیس آن است
+            _code = (await Backend.Run<OrgService, string>(s => s.NextPositionCodeAsync(default))).Value;
+        }
+        else
+        {
+            _version = await Backend.VersionAsync("Position", p.Id);
+            await LoadAsync();
+            if (Position(p.Id) is not { } fresh) { Snackbar.Add("این پست دیگر در چارت این تاریخ نیست.", Severity.Warning); return; }
+            (_editId, _stateId, _code, _title, _rankId, _job) = (fresh.Id, fresh.StateId, fresh.Code, fresh.Title, fresh.RankId,
+                fresh.JobId is int j ? _jobs.FirstOrDefault(x => x.Id == j) ?? new JobDto(j, fresh.Job ?? "", null, false, 0) : null);
+            (_unit, _head, _count, _parentPosition) = (UnitOf(fresh.OrgUnitId), fresh.IsHead, fresh.Headcount, fresh.ParentPositionId is int q ? Position(q) : null);
+            (_from, _stateFrom, _to, _text) = (fresh.FromDate, fresh.FromDate, fresh.EndDate, fresh.Duties);
+        }
+        _positionOpen = true;
+    }
+
+    private async Task SavePositionAsync()
+    {
+        _error = string.IsNullOrWhiteSpace(_title) || string.IsNullOrWhiteSpace(_code) ? "کد و عنوان پست الزامی است." : _unit is null ? "واحد سازمانی الزامی است." : _from is null ? "تاریخ شروع الزامی است." : null;
+        if (_error is not null) return;
+        var request = new SavePositionRequest(_code!, _title!, _from!, _unit!.Id, _job?.Id, _rankId, _parentPosition?.Id, _head, _count, _to, _text);
+        var state = _change ? null : _stateId;
+        _busy = true;
+        int? created = null;
+        if (_editId is int id) _error = (await Backend.Run<OrgService>(s => s.UpdatePositionAsync(id, state, request, default), _version)).Error;
+        else
+        {
+            var r = await Backend.Run<OrgService, int>(s => s.CreatePositionAsync(request, default));
+            (_error, created) = (r.Error, r.Success ? r.Value : null);
+        }
+        _busy = false;
+        if (_error is not null) return;
+        _positionOpen = false;
+        await SavedAsync("پست");
+        if ((created ?? _editId) is int n && Position(n) is not null) SelectPosition(n);
+    }
+
+    private async Task SavedAsync(string what)
+    {
+        await LoadAsync();
+        Snackbar.Add(string.CompareOrdinal(_from, _date) > 0 ? $"{what} ذخیره شد؛ از تاریخ {_from} در چارت دیده می‌شود." : $"{what} ذخیره شد.", Severity.Success);
+    }
+
+    private async Task DeleteUnitAsync(OrgUnitDto u)
+    {
+        if (!await Dialogs.DeleteAsync($"واحد «{u.Title}»", "فقط واحدی که هیچ‌وقت زیرمجموعه یا پست نداشته حذف می‌شود؛ برای واحد منحل‌شده «تا تاریخ» را پر کنید.")) return;
+        if (await RemoveAsync(s => s.DeleteUnitAsync(u.Id, default))) _unitId = u.ParentUnitId;
+    }
+
+    private async Task DeletePositionAsync(PositionDto p)
+    {
+        if (!await Dialogs.DeleteAsync($"پست «{p.Title}»", "پستی که سابقه انتصاب دارد حذف نمی‌شود؛ «تا تاریخ» را پر کنید.")) return;
+        if (await RemoveAsync(s => s.DeletePositionAsync(p.Id, default))) _positionId = null;
+    }
+
+    private async Task DeleteUnitStateAsync(OrgUnitDto u, OrgStateDto s)
+    {
+        if (await Dialogs.DeleteAsync($"تغییر {s.FromDate}", "وضعیت قبلی واحد ادامه پیدا می‌کند.")) await RemoveAsync(x => x.DeleteUnitStateAsync(u.Id, s.Id, default));
+    }
+
+    private async Task DeletePositionStateAsync(PositionDto p, OrgStateDto s)
+    {
+        if (await Dialogs.DeleteAsync($"تغییر {s.FromDate}", "وضعیت قبلی پست ادامه پیدا می‌کند.")) await RemoveAsync(x => x.DeletePositionStateAsync(p.Id, s.Id, default));
+    }
+
+    private async Task<bool> RemoveAsync(Func<OrgService, Task> action)
+    {
+        var r = await Backend.Run(action);
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        await LoadAsync();
+        return r.Success;
+    }
+
+    private async Task EditAssignmentAsync(OrgHolderDto h)
+    {
+        var all = await Backend.Run<AssignmentService, List<AssignmentDto>>(s => s.ListAsync(h.EmployeeId, false, default));
+        if (all.Value?.FirstOrDefault(a => a.Id == h.AssignmentId) is { } a) await _assign.EditAsync(a);
+        else Snackbar.Add(all.Error ?? "این انتصاب حذف شده است.", Severity.Warning);
+    }
+
+    private Task<IEnumerable<OrgUnitDto>> SearchUnits(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        if (t == _parentUnit?.Title || t == _unit?.Title) t = null;
+        return Task.FromResult((_chart?.Units ?? []).Where(u => (u.Id != _editId || !_unitOpen) && (t is null || u.Title.Contains(t) || u.Code.StartsWith(t))));
+    }
+
+    private Task<IEnumerable<PositionDto>> SearchPositions(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        if (t == _parentPosition?.Title) t = null;
+        return Task.FromResult((_chart?.Positions ?? []).Where(p => p.Id != _editId && (t is null || p.Title.Contains(t) || p.Code.StartsWith(t))));
+    }
+
+    private Task<IEnumerable<JobDto>> SearchJobs(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        if (t == _job?.Title) t = null;
+        return Task.FromResult(_jobs.Where(j => t is null || j.Title.Contains(t)));
+    }
+
+    private Task<IEnumerable<CostCenterListItemDto>> SearchCenters(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        if (t == _center?.Title) t = null;
+        return Task.FromResult(_centers.Where(c => t is null || c.Title.Contains(t) || c.Code?.StartsWith(t) == true));
+    }
+
+    // ---------- مسیر تأیید و تاریخچه ----------
+
+    private bool _pathOpen, _auditOpen;
+    private int? _pathEmployee;
+    private List<ApprovalStepDto>? _path;
+    private string? _pathError, _auditTitle;
+    private string _auditEntity = "OrgUnit";
+    private long? _auditId;
+
+    private void OpenPath() => (_pathEmployee, _path, _pathError, _pathOpen) = (null, null, null, true);
+
+    private async Task PathAsync(int? employeeId)
+    {
+        (_pathEmployee, _path, _pathError) = (employeeId, null, null);
+        if (employeeId is not int id) return;
+        var date = _date;
+        var r = await Backend.Run<OrgService, List<ApprovalStepDto>>(s => s.ApprovalPathAsync(id, date, default));
+        (_path, _pathError) = (r.Value, r.Error);
+    }
+
+    private void OpenHistory(string entity, int id, string title) => (_auditEntity, _auditId, _auditTitle, _auditOpen) = (entity, id, $"«{title}»", true);
+}

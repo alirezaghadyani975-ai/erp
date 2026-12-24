@@ -60,6 +60,7 @@ public sealed class RecordAccess(IAccessControl access, IServiceProvider service
             case "Bom": await S<Erp.Production.Application.BomService>().GetAsync((int)id, ct); return ("prd.bom", null);
             case "ProductionReport": await S<Erp.Production.Application.ProductionReportService>().GetAsync(id, ct); return ("prd.report", null);
             case "Employee": await S<Erp.Personnel.Application.EmployeeService>().GetAsync((int)id, ct); return ("hr.employee", null);
+            case "OrgUnit" or "Position" or "Assignment" or "Substitute": access.Demand(Erp.Personnel.Application.PersonnelPermissions.OrgView); return ("hr.org", null);
             case "Decree": await S<Erp.Payroll.Application.DecreeService>().GetAsync((int)id, ct); return ("pay.decree", null);
             case "PayRun": await S<Erp.Payroll.Application.PayRunService>().GetAsync((int)id, ct); return ("pay.run", null);
             case "Person": await S<Erp.BaseData.Application.Persons.PersonService>().GetAsync((int)id, ct); return ("base.person", null);

@@ -111,7 +111,7 @@ public class ReminderTests(SqlFixture db)
         if (!db.Enabled) return;
         await using var scope = db.Services.CreateAsyncScope();
         var sources = scope.ServiceProvider.GetServices<IReminderSource>().ToList();
-        Assert.Equal(5, sources.Count);
+        Assert.Equal(6, sources.Count);
         foreach (var source in sources)
         {
             var kinds = source.Kinds.Select(k => k.Key).ToHashSet();

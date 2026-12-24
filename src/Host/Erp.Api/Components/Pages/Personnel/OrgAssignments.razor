@@ -1,0 +1,80 @@
+@page "/hr/assignments"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject Erp.Api.Infrastructure.AppSession Session
+
+<TabTitle Text="انتصاب‌ها" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">انتصاب‌ها</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <IfAllowed Permission="@PersonnelPermissions.OrgAssign">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => _dialog.NewAsync(null)">انتصاب جدید</MudButton>
+    </IfAllowed>
+</MudStack>
+<PageHelp>
+    هر انتصاب می‌گوید کارمند از چه تاریخی در چه پستی است. با انتصاب اصلی تازه، انتصاب قبلی (با تأیید شما) تا روز پیش بسته می‌شود.
+    انتصاب مزد، شغل و مرکز هزینه پرونده را عوض نمی‌کند؛ مزد فقط با حکم عوض می‌شود.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Class="mb-2" Wrap="Wrap.Wrap">
+        <MudTextField T="string" @bind-Value="_term" Immediate="true" Placeholder="جستجوی کارمند، پست یا واحد" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:320px" />
+        <MudSwitch T="bool" Value="_all" ValueChanged="async v => { _all = v; await LoadAsync(); }" Color="Color.Primary" Label="تمام‌شده‌ها هم" />
+    </MudStack>
+    <MudTable T="AssignmentDto" Items="Visible" RowsPerPage="ListPager.PageSize" SortLabel="مرتب‌سازی" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => OpenAsync(a.Item!))" RowStyle="@(Session.Has(PersonnelPermissions.OrgAssign) ? "cursor:pointer" : null)">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="AssignmentDto" SortBy="@(x => x.Employee)">کارمند</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssignmentDto" SortBy="@(x => x.Position)">پست</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssignmentDto" SortBy="@(x => x.Unit)">واحد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssignmentDto" SortBy="@(x => x.Kind)">نوع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssignmentDto" SortBy="@(x => x.StartDate)">از تاریخ</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="AssignmentDto" SortBy="@(x => x.EndDate ?? "9")">تا تاریخ</MudTableSortLabel></MudTh>
+            <MudTh>توضیحات</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Employee <span class="code muted">@context.PersonnelNo</span></MudTd>
+            <MudTd>@context.Position</MudTd>
+            <MudTd>@context.Unit</MudTd>
+            <MudTd>@OrgTitles.Of(context.Kind) @if (!context.IsCurrent) { <MudChip T="string" Size="Size.Small">@(string.CompareOrdinal(context.StartDate, Format.Today()) > 0 ? "شروع‌نشده" : "تمام‌شده")</MudChip> }</MudTd>
+            <MudTd><span class="code">@context.StartDate</span></MudTd>
+            <MudTd><span class="code">@context.EndDate</span></MudTd>
+            <MudTd>@context.Notes</MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">انتصابی ثبت نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="Visible.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<AssignmentDialog @ref="_dialog" Done="LoadAsync" />
+
+@code {
+    private AssignmentDialog _dialog = null!;
+    private List<AssignmentDto> _rows = [];
+    private string? _term;
+    private bool _loading = true, _all;
+
+    private List<AssignmentDto> Visible => PersianText.NormalizeOrNull(_term) is { } t
+        ? _rows.Where(x => x.Employee.Contains(t) || x.Position.Contains(t) || x.Unit.Contains(t) || x.PersonnelNo.StartsWith(t)).ToList() : _rows;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<AssignmentService, List<AssignmentDto>>(s => s.ListAsync(null, !_all, default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private async Task OpenAsync(AssignmentDto row)
+    {
+        if (!Session.Has(PersonnelPermissions.OrgAssign)) return;
+        await LoadAsync();
+        if (_rows.FirstOrDefault(x => x.Id == row.Id) is { } fresh) await _dialog.EditAsync(fresh);
+        else Snackbar.Add("این انتصاب حذف شده یا تمام شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+}

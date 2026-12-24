@@ -190,6 +190,17 @@
         })();
         // چاپ بعد از کامل شدن رندر (برای صفحه چاپ سند)
         window.erpPrint = () => setTimeout(() => window.print(), 300);
+        window.erpCenter = selector => {
+            const el = [...document.querySelectorAll(selector)].find(e => e.offsetParent);
+            if (el) el.scrollLeft = -(el.scrollWidth - el.clientWidth) / 2; // راست‌به‌چپ: منفی
+        };
+        // چاپ افقی چیزی که پهنایش معلوم نیست (چارت سازمانی): به پهنای کاغذ کوچک می‌شود
+        window.erpPrintFit = selector => {
+            const el = [...document.querySelectorAll(selector)].find(e => e.offsetParent);
+            if (!el) return;
+            el.style.zoom = Math.min(1, 1040 / el.scrollWidth);
+            setTimeout(() => { window.print(); el.style.zoom = ''; }, 300);
+        };
         // Ctrl+K (روی صفحه‌کلید فارسی هم): رفتن به جستجوی سراسری
         document.addEventListener('keydown', e => {
             if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') {

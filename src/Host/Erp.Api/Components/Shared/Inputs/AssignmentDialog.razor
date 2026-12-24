@@ -1,0 +1,109 @@
+@* ثبت یا اصلاح یک انتصاب؛ از چارت (پست معلوم) و از فهرست انتصاب‌ها. *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_id is null ? "انتصاب جدید" : "اصلاح انتصاب")</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="6"><EmployeePicker @bind-Value="_employeeId" Required="true" Disabled="_id is not null" /></MudItem>
+            <MudItem xs="12" sm="6">
+                <MudAutocomplete T="PositionDto" @bind-Value="_position" SearchFunc="SearchPositions" ToStringFunc="@(p => p is null ? null : $"{p.Title} ({p.Code})")" Label="پست سازمانی" Required="true"
+                                 RequiredError="پست سازمانی الزامی است." Clearable="true" Dense="true" MaxItems="100" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@PositionNote" SelectOnActivation="true">
+                    <NoItemsTemplate><MudText Typo="Typo.body2" Class="pa-2">پستی پیدا نشد؛ اول در «چارت سازمانی» پست بسازید.</MudText></NoItemsTemplate>
+                </MudAutocomplete>
+            </MudItem>
+            <MudItem xs="12">
+                <MudSelect T="AssignmentKind" @bind-Value="_kind" Label="نوع انتصاب" HelperText="@KindNote" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var k in Enum.GetValues<AssignmentKind>()) { <MudSelectItem T="AssignmentKind" Value="k">@OrgTitles.Of(k)</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6"><PersianDateField @bind-Value="_from" Label="از تاریخ" Required="true" /></MudItem>
+            <MudItem xs="6"><PersianDateField @bind-Value="_to" Label="تا تاریخ" HelperText="خالی = ادامه دارد" /></MudItem>
+            <MudItem xs="12"><MudTextField T="string" @bind-Value="_notes" Label="توضیحات (شماره ابلاغ و ...)" MaxLength="300" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        @if (_id is not null) { <MudButton Color="Color.Error" OnClick="DeleteAsync" Disabled="_busy">حذف</MudButton><MudSpacer /> }
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy" OnClick="SaveAsync">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public EventCallback Done { get; set; }
+
+    private List<PositionDto> _positions = [];
+    private List<OrgUnitDto> _units = [];
+    private int? _id, _employeeId;
+    private PositionDto? _position;
+    private AssignmentKind _kind;
+    private string? _from, _to, _notes, _error;
+    private RecordVersion? _version;
+    private bool _open, _busy;
+
+    private string? PositionNote => _position is { } p ? $"{_units.FirstOrDefault(u => u.Id == p.OrgUnitId)?.Title}، ظرفیت {p.Headcount}، شاغل {p.Filled}" : null;
+
+    private string KindNote => _kind switch
+    {
+        AssignmentKind.Main => "پست اصلی کارمند؛ در هر روز فقط یکی.",
+        AssignmentKind.Secondary => "پست دوم، همراه پست اصلی. در ظرفیت پست حساب می‌شود.",
+        _ => "تا آمدن مدیر یا در نبود او؛ در ظرفیت پست حساب نمی‌شود.",
+    };
+
+    public async Task NewAsync(int? positionId)
+    {
+        (_id, _employeeId, _kind, _from, _to, _notes, _version) = (null, null, AssignmentKind.Main, Format.Today(), null, null, null);
+        await ShowAsync(positionId);
+    }
+
+    public async Task EditAsync(AssignmentDto a)
+    {
+        _version = await Backend.VersionAsync("Assignment", a.Id);
+        (_id, _employeeId, _kind, _from, _to, _notes) = (a.Id, a.EmployeeId, a.Kind, a.StartDate, a.EndDate, a.Notes);
+        await ShowAsync(a.PositionId);
+    }
+
+    private async Task ShowAsync(int? positionId)
+    {
+        var date = _from;
+        var chart = (await Backend.Run<OrgService, OrgChartDto>(s => s.GetAsync(date, default))).Value;
+        (_positions, _units) = (chart?.Positions ?? [], chart?.Units ?? []);
+        (_position, _error, _open) = (_positions.FirstOrDefault(p => p.Id == positionId), null, true);
+        StateHasChanged();
+    }
+
+    private Task<IEnumerable<PositionDto>> SearchPositions(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        if (_position is { } p && t == $"{p.Title} ({p.Code})") t = null;
+        return Task.FromResult(_positions.Where(x => t is null || x.Title.Contains(t) || x.Code.StartsWith(t) || _units.Any(u => u.Id == x.OrgUnitId && u.Title.Contains(t))));
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = _employeeId is null ? "کارمند الزامی است." : _position is null ? "پست سازمانی الزامی است." : _from is null ? "تاریخ شروع الزامی است." : null;
+        if (_error is not null) return;
+        var request = new SaveAssignmentRequest(_position!.Id, _employeeId!.Value, _kind, _from!, _to, _notes);
+        _busy = true;
+        _error = _id is int id
+            ? (await Backend.Run<AssignmentService>(s => s.UpdateAsync(id, request, default), _version)).Error
+            : (await Backend.Run<AssignmentService, int>(s => s.CreateAsync(request, default))).Error;
+        _busy = false;
+        if (_error is not null) return;
+        _open = false;
+        Snackbar.Add("انتصاب ذخیره شد.", Severity.Success);
+        await Done.InvokeAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (!await Dialogs.DeleteAsync("این انتصاب", "حذف فقط برای ثبت اشتباه است؛ اگر کارمند از پست رفته، «تا تاریخ» را پر کنید تا سابقه بماند.")) return;
+        _error = (await Backend.Run<AssignmentService>(s => s.DeleteAsync(_id!.Value, default), _version)).Error;
+        if (_error is not null) return;
+        _open = false;
+        await Done.InvokeAsync();
+    }
+}

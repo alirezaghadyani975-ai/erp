@@ -84,6 +84,7 @@ builder.Services.AddScoped<ReminderService>();
 builder.Services.AddScoped<FormPrintService>();
 builder.Services.AddScoped<FormSearchService>();
 builder.Services.AddScoped<EmployeeImportService>();
+builder.Services.AddScoped<CompanyUserDirectory>();
 builder.Services.AddScoped<RecentForms>();
 builder.Services.AddHostedService<BackupWorker>();
 builder.Services.AddScoped<ReminderCenter>();
