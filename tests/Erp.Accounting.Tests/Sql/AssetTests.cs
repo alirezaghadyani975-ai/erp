@@ -222,6 +222,12 @@ public class AssetTests(SqlFixture db)
         await c.OpenAsync();
         await using var cmd = new SqlCommand($"UPDATE ast.DepreciationLines SET Amount = 2000 WHERE AssetId = {chair}", c);
         Assert.Equal(50370, (await Assert.ThrowsAsync<SqlException>(() => cmd.ExecuteNonQueryAsync())).Number);
+
+        // دارایی این سال نماند: محاسبه استهلاک تست‌های دیگر از اولین ماه محاسبه‌نشده همه دارایی‌ها شروع می‌شود
+        while ((await db.Run<DepreciationService, List<DepreciationPeriodDto>>(s => s.PeriodsAsync(year, default))).LastOrDefault(p => p.RunId is not null) is { } run)
+            await db.Run<DepreciationService>(s => s.DeleteLastAsync(run.RunId!.Value, default));
+        foreach (var e in (await Get(lathe)).Events) await db.Run<AssetService>(s => s.DeleteDocAsync(e.Id, default));
+        foreach (var id in new[] { lathe, desk, chair, drill }) await db.Run<AssetService>(s => s.DeleteAsync(id, default));
     }
 
     [Fact]

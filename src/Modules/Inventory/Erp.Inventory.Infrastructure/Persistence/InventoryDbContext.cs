@@ -16,6 +16,7 @@ public class InventoryDbContext : DbContext, IInventoryDbContext
     public IQueryable<ItemGroup> ItemGroups => Set<ItemGroup>();
     public IQueryable<Item> Items => Set<Item>();
     public IQueryable<ItemCategory> ItemCategories => Set<ItemCategory>();
+    public IQueryable<AssetTypeRef> AssetTypes => Set<AssetTypeRef>().AsNoTracking();
     public IQueryable<UnitRef> Units => Set<UnitRef>().AsNoTracking();
     public IQueryable<AccountRef> Accounts => Set<AccountRef>().AsNoTracking();
     public IQueryable<Warehouse> Warehouses => Set<Warehouse>();
@@ -195,6 +196,15 @@ internal class ItemConfiguration : IEntityTypeConfiguration<Item>
         b.Property(i => i.Notes).HasMaxLength(500);
         b.Property(i => i.CreatedAt).HasColumnType("datetime2(0)");
         b.Ignore(i => i.DomainEvents);
+    }
+}
+
+internal class AssetTypeRefConfiguration : IEntityTypeConfiguration<AssetTypeRef>
+{
+    public void Configure(EntityTypeBuilder<AssetTypeRef> b)
+    {
+        b.HasKey(t => t.Id);
+        b.ToSqlQuery("SELECT Id, Title, IsActive FROM ast.AssetGroups");
     }
 }
 

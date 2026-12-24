@@ -1,0 +1,144 @@
+@page "/base/year-settings"
+@inject Backend Backend
+@inject VatRateCache RateCache
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject Erp.Api.Infrastructure.AppSession Session
+
+<TabTitle Text="تنظیمات سالانه" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">تنظیمات سالانه</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => Open(null)">سال جدید</MudButton>
+</MudStack>
+<PageHelp>
+    عددهایی که هر سال عوض می‌شوند: درصد مالیات و عوارض ارزش افزوده، و حد نصاب دارایی. فرم‌ها ارزش افزوده را از نرخ سالِ تاریخ خودشان حساب می‌کنند
+    و دارایی‌ای که بهایش کمتر از حد نصاب سال خرید باشد، «زیر حد نصاب» پیشنهاد می‌شود (همه بها در همان ماه مستهلک می‌شود).
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable T="Row" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading" SortLabel="مرتب‌سازی"
+              OnRowClick="@(a => Open(a.Item))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="Row" SortBy="@(x => x.Year)">سال</MudTableSortLabel></MudTh>
+            <MudTh Class="num">مالیات ٪</MudTh>
+            <MudTh Class="num">عوارض ٪</MudTh>
+            <MudTh Class="num">جمع ارزش افزوده ٪</MudTh>
+            <MudTh Class="num">نصاب معاملات کوچک</MudTh>
+            <MudTh Class="num">درصد</MudTh>
+            <MudTh Class="num">حد نصاب دارایی</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@context.Year</span></MudTd>
+            <MudTd Class="num">@context.Vat?.TaxPercent.ToString("0.##")</MudTd>
+            <MudTd Class="num">@context.Vat?.TollPercent.ToString("0.##")</MudTd>
+            <MudTd Class="num"><b>@context.Vat?.TotalPercent.ToString("0.##")</b></MudTd>
+            <MudTd Class="num">@(context.Limit is { } l ? Format.Amount(l.TradeLimit) : "وارد نشده")</MudTd>
+            <MudTd Class="num">@context.Limit?.Percent.ToString("0.##")</MudTd>
+            <MudTd Class="num"><b>@(context.Limit is { } m ? Format.Amount(m.Limit) : "")</b></MudTd>
+            <MudTd>
+                <span @onclick:stopPropagation="true">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Class="row-delete" Size="Size.Small" OnClick="() => DeleteAsync(context)" aria-label="@($"حذف سال {context.Year}")" />
+                </span>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">هنوز سالی تعریف نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_existing ? $"تنظیمات سال {_year}" : "سال جدید")</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="12"><MudNumericField T="int?" @bind-Value="_year" Label="سال" Min="1390" Max="1500" HideSpinButtons="true" Class="num" Disabled="_existing" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:160px" /></MudItem>
+            <MudItem xs="12"><MudText Typo="Typo.subtitle2">ارزش افزوده</MudText></MudItem>
+            <MudItem xs="6"><MudNumericField T="decimal?" @bind-Value="_tax" Label="درصد مالیات" Format="0.##" Min="0" Max="100" HideSpinButtons="true" Class="num" Disabled="!CanVat" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6"><MudNumericField T="decimal?" @bind-Value="_toll" Label="درصد عوارض" Format="0.##" Min="0" Max="100" HideSpinButtons="true" Class="num" Disabled="!CanVat" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12"><MudText Typo="Typo.subtitle2">حد نصاب دارایی</MudText></MudItem>
+            <MudItem xs="6"><MudNumericField T="decimal?" @bind-Value="_trade" Label="نصاب معاملات کوچک (ریال)" Format="#,0" Min="0" HideSpinButtons="true" Class="num" Disabled="!CanLimit"
+                                             HelperText="خالی = زیر حد نصاب پیشنهاد نمی‌شود" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6"><MudNumericField T="decimal" @bind-Value="_percent" Label="درصد از نصاب" Format="0.##" Min="0" Max="100" HideSpinButtons="true" Class="num" Disabled="!CanLimit"
+                                             HelperText="@($"حد نصاب دارایی: {Format.Amount((_trade ?? 0) * _percent / 100)} ریال")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy" OnClick="SaveAsync">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private sealed record Row(int Year, VatRateDto? Vat, SmallAssetLimitDto? Limit);
+
+    private List<Row> _rows = [];
+    private Row? _editing;
+    private bool _loading = true, _open, _existing, _busy;
+    private int? _year;
+    private decimal? _tax, _toll, _trade;
+    private decimal _percent = 10;
+    private string? _error;
+
+    private bool CanVat => Session.Has(BaseDataPermissions.VatRates);
+    private bool CanLimit => Session.Has(AssetPermissions.Groups);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var vat = await Backend.Run<VatRateService, List<VatRateDto>>(s => s.GetAllAsync(default));
+        var limits = await Backend.Run<AssetGroupService, List<SmallAssetLimitDto>>(s => s.LimitsAsync(default));
+        if ((vat.Error ?? limits.Error) is { } error) Snackbar.Add(error, Severity.Error);
+        var (v, l) = (vat.Value ?? [], limits.Value ?? []);
+        _rows = v.Select(x => x.PersianYear).Union(l.Select(x => (int)x.Year)).OrderDescending()
+            .Select(y => new Row(y, v.FirstOrDefault(x => x.PersianYear == y), l.FirstOrDefault(x => x.Year == y))).ToList();
+        _loading = false;
+    }
+
+    private void Open(Row? row)
+    {
+        (_editing, _existing, _error) = (row, row is not null, null);
+        _year = row?.Year ?? int.Parse(Format.Today()[..4]);
+        if (row is null && _rows.FirstOrDefault(r => r.Year == _year) is not null) _year = _rows.Max(r => r.Year) + 1;
+        (_tax, _toll, _trade, _percent) = (row?.Vat?.TaxPercent, row?.Vat?.TollPercent, row?.Limit?.TradeLimit, row?.Limit?.Percent ?? 10);
+        _open = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        if (_year is not int year) { _error = "سال را وارد کنید."; return; }
+        if (_tax is null != _toll is null) { _error = "درصد مالیات و عوارض را با هم وارد کنید (عوارض صفر هم ممکن است)."; return; }
+        if (_tax is null && _trade is not > 0 && _editing is null) { _error = "دست‌کم نرخ ارزش افزوده یا نصاب معاملات کوچک را وارد کنید."; return; }
+        _busy = true;
+        if (CanVat && _tax is { } tax && (_editing?.Vat?.TaxPercent, _editing?.Vat?.TollPercent) != (tax, _toll))
+        {
+            _error = (await Backend.Run<VatRateService>(s => s.SaveAsync(year, tax, _toll!.Value, default))).Error;
+            RateCache.Invalidate();
+        }
+        if (_error is null && CanLimit)
+        {
+            if (_trade is > 0 and var trade) _error = (await Backend.Run<AssetGroupService>(s => s.SaveLimitAsync((short)year, trade, _percent, default))).Error;
+            else if (_editing?.Limit is not null) _error = (await Backend.Run<AssetGroupService>(s => s.DeleteLimitAsync((short)year, default))).Error;
+        }
+        _busy = false;
+        await LoadAsync();
+        if (_error is not null) return;
+        _open = false;
+        Snackbar.Add($"تنظیمات سال {year} ذخیره شد.", Severity.Success);
+    }
+
+    private async Task DeleteAsync(Row row)
+    {
+        if (!await Dialogs.DeleteAsync($"تنظیمات سال {row.Year}", "فرم‌های ثبت‌شده عوض نمی‌شوند.")) return;
+        string? error = null;
+        if (row.Vat is { } v && CanVat) { error = (await Backend.Run<VatRateService>(s => s.DeleteAsync(v.Id, default))).Error; RateCache.Invalidate(); }
+        if (error is null && row.Limit is { } l && CanLimit) error = (await Backend.Run<AssetGroupService>(s => s.DeleteLimitAsync(l.Year, default))).Error;
+        if (error is not null) Snackbar.Add(error, Severity.Error);
+        await LoadAsync();
+    }
+}

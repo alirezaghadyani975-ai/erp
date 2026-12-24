@@ -12,6 +12,9 @@ public interface IInventoryDbContext
     IQueryable<Item> Items { get; }
     IQueryable<ItemCategory> ItemCategories { get; }
 
+    /// <summary>فقط‌خواندنی از دارایی ثابت: انواع دارایی.</summary>
+    IQueryable<AssetTypeRef> AssetTypes { get; }
+
     /// <summary>فقط‌خواندنی از اطلاعات پایه: واحدهای سنجش.</summary>
     IQueryable<UnitRef> Units { get; }
 
@@ -80,6 +83,13 @@ public sealed class LateReceipt
     public int WarehouseId { get; init; }
     public decimal Quantity { get; init; }
     public decimal Difference { get; init; }
+}
+
+public sealed class AssetTypeRef
+{
+    public int Id { get; init; }
+    public string Title { get; init; } = "";
+    public bool IsActive { get; init; }
 }
 
 public sealed class UnitRef
@@ -293,12 +303,12 @@ public sealed record SaveItemGroupRequest(string Title, ItemKind Kind, int Sales
 
 public sealed record ItemDto(int Id, string Code, string Title, ItemKind Kind, int GroupId, string GroupTitle,
     short UnitId, string UnitTitle, string? TaxItemId, bool VatExempt, string? Barcode, decimal? SalesPrice, bool IsActive, string? Notes,
-    byte? CategoryId = null, string? CategoryTitle = null, decimal? MinStock = null);
+    byte? CategoryId = null, string? CategoryTitle = null, decimal? MinStock = null, int? AssetTypeId = null, string? AssetTypeTitle = null);
 
 /// <param name="Code">خالی = کد بعدی خودکار.</param>
 public sealed record SaveItemRequest(string? Code, string Title, int GroupId, short UnitId, string? TaxItemId = null,
     bool VatExempt = false, string? Barcode = null, decimal? SalesPrice = null, bool IsActive = true, string? Notes = null,
-    byte? CategoryId = null, decimal? MinStock = null);
+    byte? CategoryId = null, decimal? MinStock = null, int? AssetTypeId = null);
 
 public sealed record ItemUnitDto(short Id, string Title);
 
@@ -311,6 +321,7 @@ public static class DependencyInjection
         services.AddScoped<ItemService>();
         services.AddScoped<ItemCategoryService>();
         services.AddScoped<IProductionStock, ProductionStock>();
+        services.AddScoped<IAssetStock, AssetStock>();
         services.AddScoped<WarehouseService>();
         services.AddScoped<StockDocService>();
         services.AddScoped<StockReportService>();

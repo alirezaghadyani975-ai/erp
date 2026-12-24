@@ -52,6 +52,28 @@
     <InvoicePayments Kind="InvoiceKind.Purchase" Id="invoiceId" PersonId="_supplierId" PersonName="@_supplierName" Version="_version" />
 }
 
+@if (_cards.Count > 0 && !_editing)
+{
+    <MudPaper Class="pa-3 mb-3 no-print" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
+            <MudText Typo="Typo.subtitle1"><b>کارت‌های اموال (@_cards.Count)</b></MudText>
+            @foreach (var c in _cards.Take(20))
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(c.Status == AssetStatus.InStock ? Color.Warning : Color.Default)" OnClick="@(() => Tabs.Go($"/assets/{c.Id}"))">@c.Code @c.Title، @Titles.Of(c.Status)</MudChip>
+            }
+            @if (_cards.Count > 20) { <span class="select-hint">و @(_cards.Count - 20) کارت دیگر</span> }
+            <MudSpacer />
+            @if (_cards.Any(c => c.Status == AssetStatus.InStock))
+            {
+                <IfAllowed Permission="@AssetPermissions.Events">
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.HowToReg" OnClick="() => _deliver.OpenAsync(_cards.Where(c => c.Status == AssetStatus.InStock).Select(c => c.Id))">تحویل و بهره‌برداری</MudButton>
+                </IfAllowed>
+            }
+        </MudStack>
+    </MudPaper>
+}
+<AssetDeliver @ref="_deliver" Done="LoadCardsAsync" />
+
 <div class="@(ReadOnly ? "view-mode" : null)">
 <MudPaper Class="pa-4 mb-3" Elevation="1">
     <MudGrid Spacing="2">
@@ -142,13 +164,22 @@
         _loading = true;
         _error = null;
         _items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, true, default))).Value ?? [];
+        _cards = [];
         if (Id is long id) await LoadAsync(id);
         _editing = IsNew;
         _loading = false;
     }
 
+    private List<AssetCardDto> _cards = [];
+    private AssetDeliver _deliver = null!;
+
+    /// <summary>کارت‌های اموالی که این فاکتور صادر کرده است.</summary>
+    private async Task LoadCardsAsync() =>
+        _cards = Id is long id ? (await Backend.Run<AssetDeliveryService, List<AssetCardDto>>(s => s.OfInvoiceAsync(id, default))).Value ?? [] : [];
+
     private async Task LoadAsync(long id)
     {
+        await LoadCardsAsync();
         _version = await Backend.VersionAsync("PurchaseInvoice", id);
         var r = await Backend.Run<PurchaseInvoiceService, PurchaseInvoiceDto>(s => s.GetAsync(id, default));
         if (!r.Success) { _error = r.Error; return; }

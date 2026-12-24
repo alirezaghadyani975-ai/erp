@@ -193,7 +193,7 @@ public static class AppMenu
             new("نقش‌های اشخاص", Icons.Material.Outlined.Label, "/base/roles", P(B.PersonRoles)),
             new("جدول‌های پایه", Icons.Material.Outlined.ListAlt, "/base/lookups", P(B.Lookups)),
             new("بانک‌ها", Icons.Material.Outlined.AccountBalance, "/base/banks", P(B.Banks)),
-            new("نرخ مالیات و عوارض", Icons.Material.Outlined.Percent, "/base/vat-rates", P(B.VatRates)),
+            new("تنظیمات سالانه", Icons.Material.Outlined.EditCalendar, "/base/year-settings", P(B.VatRates, AS.Groups)),
         ]),
         new("مدیریت سیستم", Icons.Material.Outlined.AdminPanelSettings, Expanded: false, Children:
         [
@@ -319,7 +319,7 @@ public static class AppMenu
         ("/base/roles", P(B.PersonRoles)),
         ("/base/lookups", P(B.Lookups)),
         ("/base/banks", P(B.Banks)),
-        ("/base/vat-rates", P(B.VatRates)),
+        ("/base/year-settings", P(B.VatRates, AS.Groups)),
         ("/base/company", P(B.Company)),
         ("/admin/users", P(S.Users)),
         ("/admin/roles", P(S.Roles)),

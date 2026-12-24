@@ -147,7 +147,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
     {
         access.Demand(request.Type.IsReceipt() ? InventoryPermissions.ReceiptCreate : InventoryPermissions.IssueCreate);
         if (request.Type.IsSourced())
-            throw new DomainException($"«{request.Type.Title()}» فقط از {(request.Type.IsTransfer() ? "فرم انتقال بین انبارها" : request.Type.IsCount() ? "بستن انبارگردانی" : "گزارش تولید")} ساخته می‌شود.");
+            throw new DomainException($"«{request.Type.Title()}» فقط از {(request.Type.IsTransfer() ? "فرم انتقال بین انبارها" : request.Type.IsCount() ? "بستن انبارگردانی" : request.Type == StockDocType.AssetIssue ? "کارت اموال" : "گزارش تولید")} ساخته می‌شود.");
         access.DemandScope(ScopeKind.Warehouse, request.WarehouseId);
         return await CreateCoreAsync(request, null, ct);
     }
@@ -268,6 +268,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
                     StockDocType.ProductionReceipt when !c.CanProductionOutput && !c.IsScrap => "محصول یا ضایعات تولید نیست",
                     _ => null
                 };
+                problem ??= AssetProblem(type, c.Id == ItemCategory.FixedAsset, l.Quantity);
                 if (problem is not null) throw new DomainException($"ردیف {row}: «{item.Title}» از نوع «{c.Title}» است و {problem}.");
             }
         }
@@ -279,6 +280,18 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
         doc.SetLines(request.Lines.Select(l => new StockLineInput(l.ItemId, l.Quantity, l.SourceLineId, l.CostFactorId, l.CostCenterId,
             l.EnteredPrice, l.Description)));
     }
+
+    /// <summary>دارایی ثابت فقط با رسید خرید می‌آید و با تحویل، برگشت به فروشنده یا انتقال می‌رود؛ هر عددش یک کارت اموال است.</summary>
+    private static string? AssetProblem(StockDocType type, bool asset, decimal quantity) => (type, asset) switch
+    {
+        (StockDocType.AssetIssue, false) => "حواله تحویل دارایی ندارد",
+        (_, false) => null,
+        (StockDocType.Opening, _) => "موجودی اول دوره ندارد؛ در «دارایی جدید» با روش «اول دوره» ثبتش کنید",
+        (StockDocType.CountSurplus or StockDocType.CountShortage, _) => "در انبارگردانی نمی‌آید؛ خروجش را از کارت اموال ثبت کنید",
+        (StockDocType.PurchaseReceipt or StockDocType.PurchaseReturnIssue or StockDocType.TransferIssue or StockDocType.TransferReceipt or StockDocType.AssetIssue, _) =>
+            quantity == decimal.Truncate(quantity) ? null : "مقدارش باید عدد صحیح باشد (هر عدد یک کارت اموال)",
+        _ => "در این سند انبار نمی‌آید"
+    };
 
     /// <summary>سال و ماه مالی تاریخ سند باید باز باشد، مثل سند حسابداری (پشتیبان: تریگرهای trg_StockDocs_Period و trg_StockDocLines_Period).</summary>
     private async Task EnsurePeriodOpenAsync(DateOnly date, string? action, CancellationToken ct)
@@ -529,6 +542,20 @@ public class ProductionStock(StockDocService stock, IInventoryDbContext db) : IP
 
     public async Task<IReadOnlyDictionary<long, int>> NumbersAsync(IReadOnlyCollection<long> docIds, CancellationToken ct) =>
         await db.StockDocs.Where(d => docIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.DocNo, ct);
+}
+
+/// <summary>حواله تحویل دارایی ثابت برای ماژول دارایی (بدون کنترل مجوز؛ در کارت اموال کنترل می‌شود).</summary>
+public class AssetStock(StockDocService stock, IInventoryDbContext db) : IAssetStock
+{
+    public const string Module = "assets";
+
+    public Task IssueAsync(int itemId, int warehouseId, DateOnly date, int assetId, string description, CancellationToken ct) =>
+        stock.CreateCoreAsync(new SaveStockDocRequest(StockDocType.AssetIssue, PersianDate.ToPersian(date), warehouseId, null, description, [new StockLineRequest(itemId, 1)]), (Module, assetId), ct);
+
+    public async Task RemoveAsync(int assetId, CancellationToken ct)
+    {
+        foreach (var id in await db.StockDocs.Where(d => d.SourceModule == Module && d.SourceId == assetId).Select(d => d.Id).ToListAsync(ct)) await stock.DeleteCoreAsync(id, true, ct);
+    }
 }
 
 /// <summary>کاردکس تعدادی کالا و موجودی انبارها.</summary>

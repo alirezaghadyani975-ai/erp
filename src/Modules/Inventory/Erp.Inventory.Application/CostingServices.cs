@@ -392,6 +392,7 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
         {
             var amount = costs[l.Id].Amount;
             var a = accounts[l.ItemId];
+            if (a.CategoryId == ItemCategory.FixedAsset) continue; // بهای دارایی در معین دارایی است، نه موجودی
             var inventory = a.PurchaseAccountId ?? throw new DomainException($"نوع کالای «{a.Title}» معین موجودی ندارد.");
             switch (l.Type)
             {
@@ -434,6 +435,7 @@ public class StockCostingService(IInventoryDbContext db, IVoucherPosting posting
         foreach (var (itemId, amount) in lateSold)
         {
             var a = accounts[itemId];
+            if (a.CategoryId == ItemCategory.FixedAsset) continue;
             var inventory = a.PurchaseAccountId ?? throw new DomainException($"نوع کالای «{a.Title}» معین موجودی ندارد.");
             var cogs = a.CostAccountId ?? throw new DomainException($"گروه کالای «{a.Title}» معین بهای تمام‌شده ندارد.");
             Add(amount > 0 ? "cogs" : "cogs_return", cogs, null, null, Math.Abs(amount));

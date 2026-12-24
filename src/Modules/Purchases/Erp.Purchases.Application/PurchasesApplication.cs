@@ -42,6 +42,8 @@ public sealed class ItemRef
     public bool VatExempt { get; init; }
     public string UnitTitle { get; init; } = "";
     public int? PurchaseAccountId { get; init; }
+    /// <summary>کالای «دارایی ثابت»: نوع دارایی (فاکتور برایش کارت اموال صادر می‌کند).</summary>
+    public int? AssetTypeId { get; init; }
 }
 
 public static class PurchasePermissions

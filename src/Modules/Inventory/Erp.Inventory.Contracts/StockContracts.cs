@@ -26,7 +26,9 @@ public enum StockDocType : byte
     /// <summary>حواله انتقال بین انبارها (جفت رسید انتقال؛ فقط از فرم انتقال).</summary>
     TransferIssue = 15,
     /// <summary>حواله کسری انبارگردانی (فقط با بستن انبارگردانی).</summary>
-    CountShortage = 16
+    CountShortage = 16,
+    /// <summary>حواله تحویل دارایی ثابت (فقط از کارت اموال)؛ سند حسابداری ندارد.</summary>
+    AssetIssue = 17
 }
 
 /// <summary>
@@ -88,13 +90,14 @@ public static class StockDocTypes
     public static bool IsCount(this StockDocType type) => type is StockDocType.CountSurplus or StockDocType.CountShortage;
 
     /// <summary>سندی که ماژول یا فرم دیگری می‌سازد (تولید، انتقال، انبارگردانی) و از فرم رسید و حواله ساخته نمی‌شود.</summary>
-    public static bool IsSourced(this StockDocType type) => type.IsProduction() || type.IsTransfer() || type.IsCount();
+    public static bool IsSourced(this StockDocType type) => type.IsProduction() || type.IsTransfer() || type.IsCount() || type == StockDocType.AssetIssue;
 
     /// <summary>نام فرمی که سند را ساخته است (StockDocs.SourceModule).</summary>
     public static string SourceForm(string? module) => module switch
     {
         "transfer" => "انتقال بین انبارها",
         "count" => "انبارگردانی",
+        "assets" => "کارت اموال",
         _ => "گزارش تولید"
     };
 
@@ -123,6 +126,7 @@ public static class StockDocTypes
         StockDocType.TransferIssue => "حواله انتقال",
         StockDocType.CountSurplus => "رسید اضافی انبارگردانی",
         StockDocType.CountShortage => "حواله کسری انبارگردانی",
+        StockDocType.AssetIssue => "حواله تحویل دارایی",
         _ => "سند انبار"
     };
 
@@ -148,4 +152,13 @@ public interface IProductionStock
 
     /// <summary>شماره سند (برای نمایش).</summary>
     Task<IReadOnlyDictionary<long, int>> NumbersAsync(IReadOnlyCollection<long> docIds, CancellationToken ct);
+}
+
+/// <summary>خروج دارایی ثابت از انبار هنگام تحویل؛ پیاده‌سازی در انبار با کنترل موجودی و دوره مالی (بدون مجوز؛ در کارت اموال کنترل می‌شود).</summary>
+public interface IAssetStock
+{
+    Task IssueAsync(int itemId, int warehouseId, DateOnly date, int assetId, string description, CancellationToken ct);
+
+    /// <summary>حذف حواله تحویل این دارایی.</summary>
+    Task RemoveAsync(int assetId, CancellationToken ct);
 }

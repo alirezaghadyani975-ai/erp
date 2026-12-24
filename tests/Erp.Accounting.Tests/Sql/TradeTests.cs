@@ -101,8 +101,9 @@ public class TradeTests(SqlFixture db)
         Assert.Contains("فروختنی نیست", notSellable.Message);
 
         var categories = await db.Run<ItemCategoryService, List<ItemCategoryDto>>(x => x.GetAllAsync(default));
-        Assert.Equal(6, categories.Count);
-        Assert.All(categories, c => Assert.NotNull(c.InventoryAccountId));
+        Assert.Equal(7, categories.Count);
+        // معین «دارایی ثابت» از نوع دارایی می‌آید، نه از نوع کالا
+        Assert.All(categories, c => Assert.Equal(c.Id == Erp.Inventory.Domain.ItemCategory.FixedAsset, c.InventoryAccountId is null));
     }
 
     [Fact]

@@ -14,12 +14,20 @@
 }
 
 <FormToolbar Title="@Heading" Permission="ast.asset" AuditEntity="Asset" AuditId="Id" IsNew="Id is null" Editing="_editing" Busy="_busy" Version="_version"
-             OnNew="@(() => Tabs.Go("/assets/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+             CanDelete="_dto?.PurchaseInvoiceId is null" OnNew="@(() => Tabs.Go("/assets/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_dto?.Acquisition.Voucher is { } v) { <VoucherChip Id="v.VoucherId" TempNo="v.TempNo" Status="v.Status" /> }
         @if (_dto?.Status == AssetStatus.Out) { <MudChip T="string" Size="Size.Small" Color="Color.Error">خارج‌شده</MudChip> }
+        @if (_dto?.Status == AssetStatus.InStock) { <MudChip T="string" Size="Size.Small" Color="Color.Warning">در انبار</MudChip> }
+        @if (_dto is { PurchaseInvoiceId: long inv }) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Tabs.Go($"/purchases/{inv}"))">فاکتور خرید @Format.No(_dto.PurchaseInvoiceNo ?? 0)</MudChip> }
     </Chips>
     <Extra>
+        @if (_dto is { Status: AssetStatus.InStock } card && !_editing)
+        {
+            <IfAllowed Permission="@AssetPermissions.Events">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.HowToReg" OnClick="() => _deliver.OpenAsync(card, Group, _version)">تحویل و بهره‌برداری</MudButton>
+            </IfAllowed>
+        }
         @if (_dto is { Status: AssetStatus.InUse } && !_editing)
         {
             <IfAllowed Permission="@AssetPermissions.Events">
@@ -28,10 +36,11 @@
                     <MudMenuItem OnClick="() => NewEvent(AssetDocKind.Improve)">مخارج بعدی (افزایش بها)</MudMenuItem>
                     <MudMenuItem OnClick="() => NewEvent(AssetDocKind.Sale)">فروش</MudMenuItem>
                     <MudMenuItem OnClick="() => NewEvent(AssetDocKind.Scrap)">کنارگذاری بدون فروش</MudMenuItem>
+                    @if (_dto is { PurchaseInvoiceId: not null, Depreciation.Count: 0, Events.Count: 0 }) { <MudMenuItem OnClick="BackToStockAsync">برگشت به انبار (لغو تحویل)</MudMenuItem> }
                 </MudMenu>
             </IfAllowed>
         }
-        @if (Id is int copy && !_editing)
+        @if (Id is int copy && !_editing && _dto?.PurchaseInvoiceId is null)
         {
             <IfAllowed Permission="@AssetPermissions.Create">
                 <MudTooltip Text="دارایی تازه با همین مشخصات (مثلاً چند دستگاه مثل هم)">
@@ -61,9 +70,13 @@
     {
         <InvoicePayments Kind="InvoiceKind.AssetSale" Id="sold.Id" PersonId="sold.PersonId" PersonName="@sold.Person" Version="_version" />
     }
+    @if (a.Status == AssetStatus.InStock && !_editing)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">این دارایی در «@a.StockWarehouse» است و تا تحویل استهلاک ندارد. بهایش از فاکتور خرید آمده و با اصلاح همان فاکتور عوض می‌شود.</MudAlert>
+    }
     @if (_editing && a.FinancialsLocked)
     {
-        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">برای این دارایی استهلاک یا رویداد ثبت شده است؛ فقط پلاک، عنوان، سریال و توضیحات قابل اصلاح است.</MudAlert>
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@(a.PurchaseInvoiceId is null ? "برای این دارایی استهلاک یا رویداد ثبت شده است" : "بها و نوع این کارت از فاکتور خرید است")؛ فقط پلاک، عنوان، سریال و توضیحات قابل اصلاح است.</MudAlert>
     }
 }
 
@@ -89,7 +102,7 @@
         <MudItem xs="6" md="2"><PersianDateField Value="@_m.AcquiredOn" ValueChanged="AcquiredChanged" Label="تاریخ تحصیل" Required="true" Disabled="Locked" /></MudItem>
         <MudItem xs="6" md="3">
             <MudSelect T="AssetFunding" Value="_m.Funding" ValueChanged="FundingChanged" Label="روش تأمین" Disabled="Locked" HelperText="@FundingHelp(_m.Funding)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-                @foreach (var f in Enum.GetValues<AssetFunding>()) { <MudSelectItem T="AssetFunding" Value="f">@Titles.Of(f)</MudSelectItem> }
+                @foreach (var f in Enum.GetValues<AssetFunding>().Where(f => f != AssetFunding.PurchaseInvoice || _m.Funding == f)) { <MudSelectItem T="AssetFunding" Value="f">@Titles.Of(f)</MudSelectItem> }
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="4">
@@ -167,7 +180,10 @@
                             <td>@if (e.Voucher is { } ev) { <VoucherChip Id="ev.VoucherId" TempNo="ev.TempNo" Status="ev.Status" /> }</td>
                             <td>
                                 <IfAllowed Permission="@AssetPermissions.Events">
+                                    @if (e.Kind != AssetDocKind.Returned)
+                                    {
                                     <MudIconButton Icon="@Icons.Material.Outlined.Delete" Class="row-delete" Size="Size.Small" OnClick="() => DeleteEventAsync(e)" aria-label="@($"حذف {AssetTitles.Of(e.Kind)}")" />
+                                    }
                                 </IfAllowed>
                             </td>
                         </tr>
@@ -191,6 +207,8 @@
     }
 }
 
+<AssetDeliver @ref="_deliver" Done="() => LoadAsync(Id!.Value)" />
+
 <MudDialog @bind-Visible="_eventOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
     <TitleContent><MudText Typo="Typo.h6">@AssetTitles.Of(_e.Kind) «@_m.Title»</MudText></TitleContent>
     <DialogContent>
@@ -210,7 +228,7 @@
                 case AssetDocKind.Improve:
                     <MudItem xs="6">
                         <MudSelect T="AssetFunding" @bind-Value="_e.Funding" Label="روش تأمین" HelperText="@FundingHelp(_e.Funding)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-                            @foreach (var f in Enum.GetValues<AssetFunding>().Where(f => f != AssetFunding.Opening)) { <MudSelectItem T="AssetFunding" Value="f">@Titles.Of(f)</MudSelectItem> }
+                            @foreach (var f in Enum.GetValues<AssetFunding>().Where(f => f is not (AssetFunding.Opening or AssetFunding.PurchaseInvoice))) { <MudSelectItem T="AssetFunding" Value="f">@Titles.Of(f)</MudSelectItem> }
                         </MudSelect>
                     </MudItem>
                     @if (_e.Funding == AssetFunding.Supplier)
@@ -312,13 +330,14 @@
         AssetFunding.Opening => "سند ندارد؛ در سند افتتاحیه است",
         AssetFunding.Supplier => "سند: بدهکار دارایی، بستانکار فروشنده؛ پرداخت در خزانه‌داری",
         AssetFunding.InProgress => "سند: بستانکار دارایی در جریان تکمیل",
+        AssetFunding.PurchaseInvoice => "سندش همان سند فاکتور خرید است",
         _ => "سند ندارد؛ سندش را خودتان ثبت کرده‌اید"
     };
 
     private static string Details(AssetDocDto e) => string.Join("، ", new[]
     {
         e.Kind == AssetDocKind.Move ? string.Join("، ", new[] { e.Center, e.Location, e.Custodian }.Where(x => x is not null)) : null, e.Person, e.InvoiceNo is null ? null : $"فاکتور {e.InvoiceNo}",
-        e.AddedMonths is int m ? $"{m} ماه به عمر اضافه شد" : null, e.OutCost is null ? null : e.Gain == 0 ? "بدون سود و زیان" : $"{(e.Gain > 0 ? "سود" : "زیان")} {Format.Amount(Math.Abs(e.Gain))}", e.Description
+        e.AddedMonths is int m ? $"{m} ماه به عمر اضافه شد" : null, e.OutCost is null || e.Kind == AssetDocKind.Returned ? null : e.Gain == 0 ? "بدون سود و زیان" : $"{(e.Gain > 0 ? "سود" : "زیان")} {Format.Amount(Math.Abs(e.Gain))}", e.Description
     }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
     protected override async Task OnParametersSetAsync()
@@ -460,6 +479,17 @@
         if (!r.Success) { _error = r.Error; return; }
         Snackbar.Add("دارایی حذف شد.", Severity.Success);
         Tabs.CloseCurrentAndGo("/assets");
+    }
+
+    private AssetDeliver _deliver = null!;
+
+    private async Task BackToStockAsync()
+    {
+        if (Id is not int id || !await Dialogs.AskAsync("برگشت به انبار", "حواله تحویل حذف می‌شود و کارت دوباره منتظر تحویل می‌ماند. ادامه می‌دهید؟", "برگشت به انبار")) return;
+        var r = await Backend.Run<AssetDeliveryService>(s => s.ReturnToStockAsync(id, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("دارایی به انبار برگشت.", Severity.Success);
+        await LoadAsync(id);
     }
 
     private void NewEvent(AssetDocKind kind)

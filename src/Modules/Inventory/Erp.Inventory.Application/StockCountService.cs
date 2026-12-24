@@ -92,7 +92,7 @@ public class StockCountService(IInventoryDbContext db, StockDocService stock, IU
         var book = await BookAsync(warehouseId, PersianDate.Parse(date), ct);
         var ids = book.Where(b => !withStockOnly || b.Value != 0).Select(b => b.Key).ToList();
         var items = await ItemsAsync(ids, ct);
-        return items.Values.Where(i => groupId is null || i.GroupId == groupId)
+        return items.Values.Where(i => i.CategoryId != ItemCategory.FixedAsset && (groupId is null || i.GroupId == groupId))
             .OrderBy(i => i.Group).ThenBy(i => i.Code)
             .Select(i => new StockCountLineDto(i.Id, i.Code, i.Title, i.Unit ?? "", i.Group ?? "", null, null, null, null, null, book[i.Id], null)).ToList();
     }
@@ -116,9 +116,11 @@ public class StockCountService(IInventoryDbContext db, StockDocService stock, IU
         if (!await db.FiscalYears.AnyAsync(y => y.StartDate <= date && y.EndDate >= date, ct))
             throw new DomainException($"تاریخ {PersianDate.ToPersian(date)} در هیچ سال مالی تعریف‌شده‌ای نیست.");
         var ids = r.Lines.Select(l => l.ItemId).Distinct().ToList();
-        var items = await db.Items.Where(i => ids.Contains(i.Id)).Select(i => new { i.Id, i.Title, i.Kind }).ToDictionaryAsync(i => i.Id, ct);
+        var items = await db.Items.Where(i => ids.Contains(i.Id)).Select(i => new { i.Id, i.Title, i.Kind, i.CategoryId }).ToDictionaryAsync(i => i.Id, ct);
         if (r.Lines.FirstOrDefault(l => !items.ContainsKey(l.ItemId)) is not null) throw new DomainException("کالای یکی از ردیف‌ها انتخاب نشده یا پیدا نشد.");
         if (items.Values.FirstOrDefault(i => i.Kind != ItemKind.Goods) is { } service) throw new DomainException($"«{service.Title}» خدمت است و در انبار شمرده نمی‌شود.");
+
+        if (items.Values.FirstOrDefault(i => i.CategoryId == ItemCategory.FixedAsset) is { } asset) throw new DomainException($"«{asset.Title}» دارایی ثابت است و در انبارگردانی نمی‌آید؛ خروجش را از کارت اموال ثبت کنید.");
 
         count.SetHeader(date, warehouse.Id, r.Description);
         count.SetLines(r.Lines.Select(l => new StockCountInput(l.ItemId, l.Count1, l.Count2, l.Count3, l.SurplusPrice, l.Note)).ToList());
@@ -187,12 +189,12 @@ public class StockCountService(IInventoryDbContext db, StockDocService stock, IU
             .SelectMany(d => d.Lines.Select(l => new { l.ItemId, Qty = (byte)d.DocType < 10 ? l.Quantity : -l.Quantity }))
             .GroupBy(x => x.ItemId).Select(g => new { g.Key, Qty = g.Sum(x => x.Qty) }).ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
 
-    private sealed record ItemInfo(int Id, string Code, string Title, int GroupId, string? Group, string? Unit);
+    private sealed record ItemInfo(int Id, string Code, string Title, int GroupId, string? Group, string? Unit, byte? CategoryId);
 
     private async Task<Dictionary<int, ItemInfo>> ItemsAsync(List<int> ids, CancellationToken ct) =>
         await db.Items.Where(i => ids.Contains(i.Id))
             .Select(i => new ItemInfo(i.Id, i.Code, i.Title, i.GroupId, db.ItemGroups.Where(g => g.Id == i.GroupId).Select(g => g.Title).FirstOrDefault(),
-                db.Units.Where(u => u.Id == i.UnitId).Select(u => u.Title).FirstOrDefault()))
+                db.Units.Where(u => u.Id == i.UnitId).Select(u => u.Title).FirstOrDefault(), i.CategoryId))
             .ToDictionaryAsync(i => i.Id, ct);
 
     private async Task<StockCount> LoadAsync(long id, bool tracking, CancellationToken ct)

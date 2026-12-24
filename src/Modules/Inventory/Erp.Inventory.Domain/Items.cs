@@ -60,10 +60,10 @@ public class Item : AggregateRoot<int>
     private Item() { } // EF
 
     public Item(string code, string title, ItemGroup group, short unitId, string? taxItemId, bool vatExempt, string? barcode,
-        decimal? salesPrice, string? notes, DateTime nowUtc, byte? categoryId = null, decimal? minStock = null)
+        decimal? salesPrice, string? notes, DateTime nowUtc, byte? categoryId = null, decimal? minStock = null, int? assetTypeId = null)
     {
         CreatedAt = nowUtc;
-        Update(code, title, group, unitId, taxItemId, vatExempt, barcode, salesPrice, notes, categoryId, minStock);
+        Update(code, title, group, unitId, taxItemId, vatExempt, barcode, salesPrice, notes, categoryId, minStock, assetTypeId);
     }
 
     public string Code { get; private set; } = null!;
@@ -72,6 +72,8 @@ public class Item : AggregateRoot<int>
     public int GroupId { get; private set; }
     /// <summary>نوع کالا (inv.ItemCategories): برای کالا اجباری، برای خدمت خالی؛ معین موجودی و قاعده‌های خرید/فروش/تولید از آن.</summary>
     public byte? CategoryId { get; private set; }
+    /// <summary>نوع دارایی (ast.AssetGroups) فقط برای «دارایی ثابت»؛ معین خرید و کارت اموالش از آن می‌آید.</summary>
+    public int? AssetTypeId { get; private set; }
     public short UnitId { get; private set; }
     public string? TaxItemId { get; private set; }
     public bool VatExempt { get; private set; }
@@ -84,7 +86,7 @@ public class Item : AggregateRoot<int>
     public DateTime CreatedAt { get; private set; }
 
     public void Update(string code, string title, ItemGroup group, short unitId, string? taxItemId, bool vatExempt, string? barcode,
-        decimal? salesPrice, string? notes, byte? categoryId = null, decimal? minStock = null)
+        decimal? salesPrice, string? notes, byte? categoryId = null, decimal? minStock = null, int? assetTypeId = null)
     {
         if (group.Kind == ItemKind.Goods && categoryId is null) throw new DomainException("نوع کالا (مواد، نیم‌ساخته، محصول، ...) الزامی است.");
         Code = Texts.Required(code, "کد کالا", 30);
@@ -100,6 +102,8 @@ public class Item : AggregateRoot<int>
         GroupId = group.Id;
         Kind = group.Kind;
         CategoryId = group.Kind == ItemKind.Goods ? categoryId : null;
+        if (CategoryId == ItemCategory.FixedAsset && assetTypeId is not > 0) throw new DomainException("برای کالای «دارایی ثابت»، نوع دارایی الزامی است.");
+        AssetTypeId = CategoryId == ItemCategory.FixedAsset ? assetTypeId : null;
         UnitId = unitId;
         TaxItemId = tax;
         VatExempt = vatExempt;
@@ -131,11 +135,11 @@ internal static class Texts
 }
 
 /// <summary>
-/// نوع کالا (inv.ItemCategories، شش نوع ثابت): معین موجودی و قاعده‌های مجاز خرید، فروش، مصرف و تولید.
+/// نوع کالا (inv.ItemCategories، هفت نوع ثابت): معین موجودی و قاعده‌های مجاز خرید، فروش، مصرف و تولید.
 /// </summary>
 public class ItemCategory
 {
-    public const byte Material = 1, SemiFinished = 2, Product = 3, Scrap = 4, Trading = 5, Consumable = 6;
+    public const byte Material = 1, SemiFinished = 2, Product = 3, Scrap = 4, Trading = 5, Consumable = 6, FixedAsset = 7;
 
     private ItemCategory() { } // EF
 
@@ -152,6 +156,7 @@ public class ItemCategory
 
     public void Update(int? inventoryAccountId, bool canPurchase, bool canSell, bool canConsume, bool canProductionInput, bool canProductionOutput)
     {
+        if (Id == FixedAsset) throw new DomainException("قاعده‌های «دارایی ثابت» ثابت است؛ فقط خریدنی است و معینش از «انواع دارایی» می‌آید.");
         if (inventoryAccountId is null) throw new DomainException($"معین موجودی نوع «{Title}» الزامی است.");
         if (IsScrap && canProductionOutput) throw new DomainException("ضایعات به‌عنوان ردیف ضایعات تولید می‌شود، نه محصول.");
         if (canProductionInput && canProductionOutput && Id != SemiFinished)

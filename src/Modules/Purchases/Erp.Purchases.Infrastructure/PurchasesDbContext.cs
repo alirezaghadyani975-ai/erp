@@ -108,9 +108,10 @@ public class PurchasesDbContext : DbContext, IPurchasesDbContext
         {
             e.HasKey(i => i.Id);
             e.ToSqlQuery("""
-                SELECT i.Id, i.Code, i.Title, i.Kind, i.IsActive, i.VatExempt, u.Title AS UnitTitle, c.InventoryAccountId AS PurchaseAccountId
+                SELECT i.Id, i.Code, i.Title, i.Kind, i.IsActive, i.VatExempt, u.Title AS UnitTitle, COALESCE(t.AssetAccountId, c.InventoryAccountId) AS PurchaseAccountId, i.AssetTypeId
                 FROM inv.Items i JOIN base.Units u ON u.Id = i.UnitId
-                LEFT JOIN inv.ItemCategories c ON c.Id = i.CategoryId   -- معین موجودی از نوع کالا
+                LEFT JOIN inv.ItemCategories c ON c.Id = i.CategoryId   -- معین موجودی از نوع کالا، دارایی ثابت از نوع دارایی
+                LEFT JOIN ast.AssetGroups t ON t.Id = i.AssetTypeId
                 """);
         });
     }

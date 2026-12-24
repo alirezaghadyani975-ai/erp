@@ -26,7 +26,7 @@
         </HeaderContent>
         <RowTemplate>
             <MudTd>@context.Title @if (context.IsScrap) { <span class="select-hint">(ردیف ضایعات تولید)</span> }</MudTd>
-            <MudTd>@context.InventoryAccount</MudTd>
+            <MudTd>@(context.Id == Erp.Inventory.Domain.ItemCategory.FixedAsset ? "از «انواع دارایی»" : context.InventoryAccount)</MudTd>
             <MudTd>@Mark(context.CanPurchase)</MudTd>
             <MudTd>@Mark(context.CanSell)</MudTd>
             <MudTd>@Mark(context.CanConsume)</MudTd>
@@ -80,6 +80,7 @@
     /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود و نسخه‌اش با ذخیره کنترل می‌شود.</summary>
     private async Task OpenAsync(byte id)
     {
+        if (id == Erp.Inventory.Domain.ItemCategory.FixedAsset) { Snackbar.Add("قاعده‌های «دارایی ثابت» ثابت است؛ معینش در «انواع دارایی» تعیین می‌شود.", Severity.Info); return; }
         _version = await Backend.VersionAsync("ItemCategory", id);
         await LoadAsync();
         if (_rows.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);

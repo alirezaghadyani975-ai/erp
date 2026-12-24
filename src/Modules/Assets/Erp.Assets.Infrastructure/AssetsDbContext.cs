@@ -17,6 +17,8 @@ public class AssetsDbContext : DbContext, IAssetsDbContext
     public IQueryable<Asset> Assets => Set<Asset>();
     public IQueryable<AssetDoc> Docs => Set<AssetDoc>();
     public IQueryable<DepreciationRun> Runs => Set<DepreciationRun>();
+    public IQueryable<ReceiptLineRef> ReceiptLines => Set<ReceiptLineRef>().AsNoTracking();
+    public IQueryable<PurchaseInvoiceRef> PurchaseInvoices => Set<PurchaseInvoiceRef>().AsNoTracking();
     public IQueryable<AccountRef> Accounts => Set<AccountRef>().AsNoTracking();
     public IQueryable<PeriodRef> Periods => Set<PeriodRef>().AsNoTracking();
     public IQueryable<FactorRef> Factors => Set<FactorRef>().AsNoTracking();
@@ -113,6 +115,11 @@ public class AssetsDbContext : DbContext, IAssetsDbContext
             b.ToTable("DepreciationLines", "ast", t => t.HasTrigger("trg_DepreciationLines_Check"));
             b.Property(l => l.Amount).HasPrecision(24, 4);
         });
+        m.Entity<ReceiptLineRef>().ToSqlQuery("""
+            SELECT l.Id, l.ItemId, d.WarehouseId, w.Title AS WarehouseTitle
+            FROM inv.StockDocLines l JOIN inv.StockDocs d ON d.Id = l.DocId JOIN inv.Warehouses w ON w.Id = d.WarehouseId WHERE d.DocType = 2
+            """);
+        m.Entity<PurchaseInvoiceRef>().ToSqlQuery("SELECT Id, DocNo FROM pur.PurchaseInvoices");
         m.Entity<AccountRef>().ToSqlQuery("SELECT Id, Code, Title, IsActive FROM fin.Accounts WHERE [Level] = 3");
         m.Entity<PeriodRef>().ToSqlQuery("""
             SELECT p.Id, p.FiscalYearId, p.PeriodNo, p.Title, p.StartDate, p.EndDate, CAST(CASE WHEN p.[Status] = 1 AND y.[Status] = 1 THEN 1 ELSE 0 END AS BIT) AS IsOpen, y.StartDate AS YearStart

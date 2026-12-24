@@ -1,4 +1,5 @@
 using Erp.Accounting.Contracts;
+using Erp.Assets.Contracts;
 using Erp.Inventory.Contracts;
 using Erp.Purchases.Domain;
 using Erp.SharedKernel.Abstractions;
@@ -16,7 +17,7 @@ namespace Erp.Purchases.Application;
 /// فاکتوری که برگشت دارد اصلاح و حذف نمی‌شود (اول برگشت‌ها حذف شوند).
 /// </summary>
 public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user,
-    TimeProvider clock, IAccessControl access, IInvoiceSettlements settlements)
+    TimeProvider clock, IAccessControl access, IInvoiceSettlements settlements, IAssetCards cards)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<PurchaseInvoiceListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
@@ -108,6 +109,7 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
         await db.SaveChangesAsync(ct);
 
         await posting.PostAsync(PostingRequest(invoice, supplier, items), ct);
+        await cards.SyncInvoiceAsync(Assets(invoice, items), ct);
         await tx.CommitAsync(ct);
         return invoice.Id;
     }
@@ -128,6 +130,7 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
         await db.SaveChangesAsync(ct);
 
         await posting.PostAsync(PostingRequest(invoice, supplier, items), ct);
+        await cards.SyncInvoiceAsync(Assets(invoice, items), ct);
         await settlements.FitAsync(InvoiceKind.Purchase, id, ct);
         await tx.CommitAsync(ct);
     }
@@ -138,6 +141,7 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
         await using var tx = await uow.BeginAsync(ct);
         var invoice = await LoadAsync(id, tracking: true, ct);
         await EnsureNoReturnsAsync(invoice, "حذف", ct);
+        await cards.RemoveInvoiceAsync(id, ct);
         await settlements.RemoveAsync(InvoiceKind.Purchase, id, ct);
         await posting.UnpostAsync(PurchaseInvoice.Module, PurchaseInvoice.DocType, id, ct);
         db.Remove(invoice);
@@ -146,6 +150,11 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
     }
 
     // ------------------------------------------------------------------
+
+    /// <summary>ردیف‌های دارایی ثابت فاکتور برای صدور کارت اموال.</summary>
+    private static AssetPurchase Assets(PurchaseInvoice invoice, Dictionary<int, ItemRef> items) => new(invoice.Id, invoice.DocNo, invoice.DocDate, invoice.SupplierId, invoice.InvoiceNo,
+        invoice.Lines.Where(l => items[l.ItemId].AssetTypeId is not null).OrderBy(l => l.RowNo)
+            .Select(l => new AssetPurchaseLine(l.ReceiptLineId!.Value, items[l.ItemId].AssetTypeId!.Value, items[l.ItemId].Title, (int)l.Quantity, l.Amount)).ToList());
 
     private async Task EnsureNoReturnsAsync(PurchaseInvoice invoice, string action, CancellationToken ct)
     {
@@ -245,7 +254,7 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
 /// (آخرین برگشت یک ردیف باقی مبلغ را می‌گیرد).
 /// </summary>
 public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user,
-    TimeProvider clock, IAccessControl access, IInvoiceSettlements settlements)
+    TimeProvider clock, IAccessControl access, IInvoiceSettlements settlements, IAssetCards cards)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<PurchaseReturnListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
@@ -361,6 +370,7 @@ public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posti
         db.Add(ret);
         await db.SaveChangesAsync(ct);
         await posting.PostAsync(PostingRequest(ret, invoice, supplier, items), ct);
+        await cards.SyncReturnAsync(ret.Id, ret.DocDate, Assets(ret, invoice, items), ct);
         await settlements.FitAsync(InvoiceKind.Purchase, ret.InvoiceId, ct);
         await tx.CommitAsync(ct);
         return ret.Id;
@@ -379,6 +389,7 @@ public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posti
         ret.Touch(clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);
         await posting.PostAsync(PostingRequest(ret, invoice, supplier, items), ct);
+        await cards.SyncReturnAsync(ret.Id, ret.DocDate, Assets(ret, invoice, items), ct);
         await settlements.FitAsync(InvoiceKind.Purchase, ret.InvoiceId, ct);
         await tx.CommitAsync(ct);
     }
@@ -389,6 +400,7 @@ public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posti
         await using var tx = await uow.BeginAsync(ct);
         var ret = await LoadAsync(id, tracking: true, ct);
         await posting.UnpostAsync(PurchaseInvoice.Module, PurchaseReturn.DocType, id, ct);
+        await cards.RemoveReturnAsync(id, ct);
         db.Remove(ret);
         await db.SaveChangesAsync(ct);
         await settlements.FitAsync(InvoiceKind.Purchase, ret.InvoiceId, ct);
@@ -456,6 +468,13 @@ public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posti
         ret.SetHeader(PersianDate.Parse(request.Date), invoice.DocDate, request.Description);
         ret.SetLines(inputs);
         return (invoice, supplier, items);
+    }
+
+    private static List<AssetReturnLine> Assets(PurchaseReturn ret, PurchaseInvoice invoice, Dictionary<int, ItemRef> items)
+    {
+        var lines = invoice.Lines.ToDictionary(l => l.Id);
+        return ret.Lines.Where(l => items[lines[l.InvoiceLineId].ItemId].AssetTypeId is not null)
+            .Select(l => new AssetReturnLine(lines[l.InvoiceLineId].ReceiptLineId!.Value, (int)l.Quantity)).ToList();
     }
 
     private static PostingRequest PostingRequest(PurchaseReturn ret, PurchaseInvoice invoice, PartyRef supplier, Dictionary<int, ItemRef> items)

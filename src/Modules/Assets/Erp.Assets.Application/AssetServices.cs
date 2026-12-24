@@ -98,7 +98,7 @@ public class AssetService(IAssetsDbContext db, IVoucherPosting posting, IInvoice
         var query = db.Assets.AsNoTracking();
         if (groupId is int g) query = query.Where(a => a.GroupId == g);
         if (centerId is int c) query = query.Where(a => a.CenterId == c);
-        if (!includeOut) query = query.Where(a => a.Status == AssetStatus.InUse);
+        if (!includeOut) query = query.Where(a => a.Status != AssetStatus.Out);
         var rows = await query.Select(a => new
         {
             a.Id, a.Code, a.Title, a.Status, a.SerialNo, a.OpeningAccumulated,
@@ -137,10 +137,13 @@ public class AssetService(IAssetsDbContext db, IVoucherPosting posting, IInvoice
             d.AddedMonths, d.CenterId is int c ? centers.GetValueOrDefault(c) : null, d.LocationId is int l ? locations.GetValueOrDefault(l) : null, d.CustodianId is int u ? persons.GetValueOrDefault(u) : null,
             d.OutCost, d.OutAccumulated, d.Gain, d.Description, vouchers.GetValueOrDefault(d.Id) is { } v ? new AssetVoucherDto(v.VoucherId, v.TempNo, v.VoucherNo, v.Status) : null);
         var group = await db.Groups.Where(g => g.Id == a.GroupId).Select(g => g.Title).FirstAsync(ct);
+        var invoiceNo = a.PurchaseInvoiceId is long inv ? await db.PurchaseInvoices.Where(i => i.Id == inv).Select(i => (int?)i.DocNo).FirstOrDefaultAsync(ct) : null;
+        var warehouse = a.ReceiptLineId is long line ? await db.ReceiptLines.Where(l => l.Id == line).Select(l => l.WarehouseTitle).FirstOrDefaultAsync(ct) : null;
         return new AssetDto(a.Id, a.Code, a.Title, a.GroupId, group, a.Method, a.LifeMonths, a.AnnualRate, a.SalvageValue, Date(a.ServiceDate), Date(a.OpeningDate), a.OpeningAccumulated, a.SerialNo, a.Notes,
             a.CenterId, a.LocationId, a.CustodianId, a.CustodianId is int cu ? persons.GetValueOrDefault(cu) : null, a.Status, AssetBook.Cost(docs), a.OpeningAccumulated + lines.Sum(l => l.Amount),
             Dto(docs.Single(d => d.Kind == AssetDocKind.Acquire)), docs.Where(d => d.Kind != AssetDocKind.Acquire).Select(Dto).ToList(),
-            lines.Select(l => new AssetDepreciationDto(periods.GetValueOrDefault(l.FiscalPeriodId, "?"), PersianDate.ToPersian(l.EndDate), l.Months, l.Amount, centers.GetValueOrDefault(l.CenterId, "?"))).ToList());
+            lines.Select(l => new AssetDepreciationDto(periods.GetValueOrDefault(l.FiscalPeriodId, "?"), PersianDate.ToPersian(l.EndDate), l.Months, l.Amount, centers.GetValueOrDefault(l.CenterId, "?"))).ToList())
+        { PurchaseInvoiceId = a.PurchaseInvoiceId, PurchaseInvoiceNo = invoiceNo, StockWarehouse = warehouse };
 
         static string? Date(DateOnly? d) => d is { } x ? PersianDate.ToPersian(x) : null;
     }
@@ -185,8 +188,9 @@ public class AssetService(IAssetsDbContext db, IVoucherPosting posting, IInvoice
 
     private async Task<Asset> CreateCoreAsync(SaveAssetRequest r, CancellationToken ct)
     {
+        if (r.Funding == AssetFunding.PurchaseInvoice) throw new DomainException("کارت دارایی خریداری‌شده از انبار را فاکتور خرید صادر می‌کند.");
         await uow.LockAsync("code:Asset", ct);
-        var code = PersianText.NormalizeOrNull(r.Code) ?? await NextCodeAsync(ct);
+        var code = PersianText.NormalizeOrNull(r.Code) ?? (await LastCodeAsync(db, ct) + 1).ToString("00000");
         var asset = new Asset(code, user.UserId, Now);
         var (_, write) = await ApplyAsync(asset, r, null, ct);
         if (await db.Assets.AnyAsync(a => a.Code == asset.Code, ct)) throw new DomainException($"شماره پلاک {asset.Code} تکراری است.");
@@ -207,6 +211,16 @@ public class AssetService(IAssetsDbContext db, IVoucherPosting posting, IInvoice
         var asset = await LoadAsync(id, ct);
         var docs = await DocsAsync(id, true, ct);
         var acquire = docs.Single(d => d.Kind == AssetDocKind.Acquire);
+        if (asset.PurchaseInvoiceId is not null)
+        {
+            // بها و نوع از فاکتور، روش و محل از تحویل می‌آید؛ این‌جا فقط مشخصات توصیفی
+            asset.Describe(string.IsNullOrWhiteSpace(r.Code) ? asset.Code : r.Code, r.Title, r.SerialNo, r.Notes);
+            if (await db.Assets.AnyAsync(a => a.Id != id && a.Code == asset.Code, ct)) throw new DomainException($"شماره پلاک {asset.Code} تکراری است.");
+            asset.Touch(Now);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return;
+        }
         var before = FinancialKey.Of(asset, acquire);
         var (after, write) = await ApplyAsync(asset, r, acquire, ct);
         if (await db.Assets.AnyAsync(a => a.Id != id && a.Code == asset.Code, ct)) throw new DomainException($"شماره پلاک {asset.Code} تکراری است.");
@@ -235,6 +249,7 @@ public class AssetService(IAssetsDbContext db, IVoucherPosting posting, IInvoice
         await using var tx = await uow.BeginAsync(ct);
         var asset = await LoadAsync(id, ct);
         var docs = await DocsAsync(id, true, ct);
+        if (asset.PurchaseInvoiceId is not null) throw new DomainException("این کارت از فاکتور خرید صادر شده است و با اصلاح یا حذف همان فاکتور حذف می‌شود.");
         if (docs.Count > 1) throw new DomainException("این دارایی مخارج، جابه‌جایی یا خروج دارد؛ اول آن رویدادها را حذف کنید.");
         if (await db.Runs.AnyAsync(x => x.Lines.Any(l => l.AssetId == id), ct)) throw new DomainException("برای این دارایی استهلاک محاسبه شده و حذف نمی‌شود؛ اگر دیگر نیست «کنارگذاری» را ثبت کنید.");
         var acquire = docs[0];
@@ -252,6 +267,7 @@ public class AssetService(IAssetsDbContext db, IVoucherPosting posting, IInvoice
         await using var tx = await uow.BeginAsync(ct);
         var asset = await LoadAsync(assetId, ct);
         var docs = await DocsAsync(assetId, false, ct);
+        if (asset.Status == AssetStatus.InStock) throw new DomainException($"دارایی {asset.Code} هنوز در انبار است؛ اول «تحویل و بهره‌برداری» را بزنید.");
         if (asset.Status == AssetStatus.Out) throw new DomainException($"دارایی {asset.Code} از شرکت خارج شده است؛ رویداد تازه نمی‌گیرد.");
         var date = PersianDate.Parse(r.Date);
         if (date < docs.Single(d => d.Kind == AssetDocKind.Acquire).DocDate) throw new DomainException("تاریخ پیش از تاریخ تحصیل دارایی است.");
@@ -299,6 +315,7 @@ public class AssetService(IAssetsDbContext db, IVoucherPosting posting, IInvoice
         var docs = await DocsAsync(assetId, true, ct);
         var doc = docs.Single(d => d.Id == docId);
         if (doc.Kind == AssetDocKind.Acquire) throw new DomainException("تحصیل با حذف خود دارایی حذف می‌شود.");
+        if (doc.Kind == AssetDocKind.Returned) throw new DomainException("این رویداد از «برگشت از خرید» آمده و با حذف همان برگشت حذف می‌شود.");
         if (!doc.IsOut && asset.Status == AssetStatus.Out) throw new DomainException("دارایی خارج شده است؛ اول فروش یا کنارگذاری آن را حذف کنید.");
         if (doc.IsOut) asset.SetStatus(AssetStatus.InUse);
         if (doc.Kind == AssetDocKind.Improve && (await AssetBook.LoadAsync(db, [assetId], ct)).Single().LastMonth >= AssetBook.EffectiveMonth(doc.DocDate))
@@ -331,8 +348,9 @@ public class AssetService(IAssetsDbContext db, IVoucherPosting posting, IInvoice
         return new AssetDoc(assetId, (await db.Docs.MaxAsync(d => (int?)d.DocNo, ct) ?? 0) + 1, kind, user.UserId, Now);
     }
 
-    private async Task<string> NextCodeAsync(CancellationToken ct) =>
-        ((await db.Assets.Select(a => a.Code).ToListAsync(ct)).Select(c => int.TryParse(c, out var n) ? n : 0).DefaultIfEmpty(0).Max() + 1).ToString("00000");
+    /// <summary>بزرگ‌ترین پلاک عددی؛ پلاک خودکار بعدی یکی بیشتر است.</summary>
+    internal static async Task<int> LastCodeAsync(IAssetsDbContext db, CancellationToken ct) =>
+        (await db.Assets.Select(a => a.Code).ToListAsync(ct)).Select(c => int.TryParse(c, out var n) ? n : 0).DefaultIfEmpty(0).Max();
 
     /// <summary>همه چیزهایی که به سند تحصیل، استهلاک یا محل کار دارد؛ بعد از استهلاک یا رویداد عوض نمی‌شود.</summary>
     private sealed record FinancialKey(int GroupId, DepreciationMethod Method, int? Life, decimal? Rate, decimal Salvage, DateOnly? Service, DateOnly? Opening, decimal OpeningAccumulated,

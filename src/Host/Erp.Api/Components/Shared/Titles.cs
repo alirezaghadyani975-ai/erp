@@ -51,7 +51,7 @@ public static class Titles
         [Erp.Sales.Domain.QuoteStatus.Rejected] = "ردشده",
         [Erp.Assets.Domain.DepreciationMethod.None] = "بدون استهلاک", [Erp.Assets.Domain.DepreciationMethod.StraightLine] = "خط مستقیم", [Erp.Assets.Domain.DepreciationMethod.Declining] = "نزولی", [Erp.Assets.Domain.DepreciationMethod.Immediate] = "زیر حد نصاب (یک‌جا در همان ماه)",
         [Erp.Assets.Domain.AssetFunding.Opening] = "اول دوره", [Erp.Assets.Domain.AssetFunding.Supplier] = "نسیه از فروشنده", [Erp.Assets.Domain.AssetFunding.InProgress] = "از دارایی در جریان تکمیل",
-        [Erp.Assets.Domain.AssetFunding.Manual] = "سندش دستی ثبت شده", [Erp.Assets.Domain.AssetStatus.InUse] = "در اختیار", [Erp.Assets.Domain.AssetStatus.Out] = "خارج‌شده",
+        [Erp.Assets.Domain.AssetFunding.Manual] = "سندش دستی ثبت شده", [Erp.Assets.Domain.AssetStatus.InUse] = "در اختیار", [Erp.Assets.Domain.AssetStatus.Out] = "خارج‌شده", [Erp.Assets.Domain.AssetStatus.InStock] = "در انبار", [Erp.Assets.Domain.AssetFunding.PurchaseInvoice] = "رسید انبار و فاکتور خرید",
         [Erp.Inventory.Domain.StockCountStatus.Counting] = "در حال شمارش", [Erp.Inventory.Domain.StockCountStatus.Closed] = "بسته",
         [Erp.Sales.Domain.TaxInvoiceType.WithBuyer] = "نوع اول (با مشخصات خریدار)",
         [Erp.Sales.Domain.TaxInvoiceType.WithoutBuyer] = "نوع دوم (بدون مشخصات خریدار)",

@@ -68,7 +68,7 @@
             <MudTd Class="num">@context.LineCount</MudTd>
             <MudTd Class="num">@context.TotalQuantity.ToString("#,0.######")</MudTd>
             <MudTd>
-                @if (context.Type is not (StockDocType.Opening or StockDocType.Consumption))
+                @if (context.Type.HasParty())
                 {
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                              Color="@(context.Invoiced == context.LineCount ? Color.Success : context.Invoiced == 0 ? Color.Warning : Color.Info)">

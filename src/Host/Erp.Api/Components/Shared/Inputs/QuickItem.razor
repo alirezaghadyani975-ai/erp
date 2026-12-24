@@ -21,6 +21,14 @@
                     </MudSelect>
                 </MudItem>
             }
+            @if (IsAsset)
+            {
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="int?" @bind-Value="_assetType" Label="نوع دارایی" Required="true" RequiredError="نوع دارایی الزامی است." Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        @foreach (var t in _assetTypes) { <MudSelectItem T="int?" Value="t.Id">@t.Title</MudSelectItem> }
+                    </MudSelect>
+                </MudItem>
+            }
             <MudItem xs="12" sm="6">
                 <MudSelect T="short?" @bind-Value="_unit" Label="واحد سنجش" Required="true" RequiredError="واحد الزامی است." Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                     @foreach (var u in _units) { <MudSelectItem T="short?" Value="u.Id">@u.Title</MudSelectItem> }
@@ -33,7 +41,7 @@
     <DialogActions>
         <MudButton OnClick="() => _open = false">انصراف</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync"
-                   Disabled="@(_busy || string.IsNullOrWhiteSpace(_title) || _group is null || _unit is null || (_kind == ItemKind.Goods && _category is null))">ثبت و انتخاب</MudButton>
+                   Disabled="@(_busy || string.IsNullOrWhiteSpace(_title) || _group is null || _unit is null || (_kind == ItemKind.Goods && _category is null) || (IsAsset && _assetType is null))">ثبت و انتخاب</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -47,6 +55,9 @@
     private string? _title, _error;
     private int? _group;
     private byte? _category;
+    private int? _assetType;
+    private List<AssetGroupDto> _assetTypes = [];
+    private bool IsAsset => _kind == ItemKind.Goods && _category == Erp.Inventory.Domain.ItemCategory.FixedAsset;
     private short? _unit;
     private bool _exempt, _open, _busy;
 
@@ -57,10 +68,12 @@
             _groups = (await Backend.Run<ItemGroupService, List<ItemGroupDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
             _units = (await Backend.Run<ItemService, List<ItemUnitDto>>(s => s.GetUnitsAsync(default))).Value ?? [];
             _categories = (await Backend.Run<ItemCategoryService, List<ItemCategoryDto>>(s => s.GetAllAsync(default))).Value ?? [];
+            _assetTypes = (await Backend.Run<AssetGroupService, List<AssetGroupDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
         }
         var groups = _groups.Where(g => g.Kind == kind && g.IsActive).ToList();
         (_kind, _title, _error, _category, _exempt) = (kind, PersianText.NormalizeOrNull(title), null, null, false);
         _group = groups.Count == 1 ? groups[0].Id : null;
+        _assetType = null;
         _unit = (_units.FirstOrDefault(u => u.Title == "عدد") ?? _units.FirstOrDefault())?.Id;
         _open = true;
         StateHasChanged();
@@ -71,7 +84,7 @@
         _busy = true;
         try
         {
-            var request = new SaveItemRequest(null, _title!, _group!.Value, _unit!.Value, VatExempt: _exempt, CategoryId: _kind == ItemKind.Goods ? _category : null);
+            var request = new SaveItemRequest(null, _title!, _group!.Value, _unit!.Value, VatExempt: _exempt, CategoryId: _kind == ItemKind.Goods ? _category : null, AssetTypeId: IsAsset ? _assetType : null);
             var r = await Backend.Run<ItemService, ItemDto>(async s => await s.GetAsync(await s.CreateAsync(request, default), default));
             if (!r.Success) { _error = r.Error; return; }
             _open = false;

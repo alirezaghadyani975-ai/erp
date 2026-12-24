@@ -45,51 +45,7 @@
     </MudTable>
 </MudPaper>
 
-<MudPaper Class="pa-3 mt-3" Elevation="1">
-    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
-        <MudText Typo="Typo.subtitle1"><b>حد نصاب سالانه</b></MudText>
-        <MudSpacer />
-        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="() => NewLimit(null)">حد نصاب سال</MudButton>
-    </MudStack>
-    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">دارایی‌ای که بهایش کمتر از این حد باشد، در کارت با روش «زیر حد نصاب» پیشنهاد می‌شود و همه بهایش در همان ماه مستهلک می‌شود. نصاب معاملات کوچک هر سال را خودتان وارد کنید.</MudText>
-    @if (_limits.Count == 0)
-    {
-        <MudText Class="pa-2" Color="Color.Secondary">حد نصابی وارد نشده است؛ تا آن وقت این روش پیشنهاد نمی‌شود ولی قابل انتخاب است.</MudText>
-    }
-    else
-    {
-        <MudSimpleTable Dense="true" Hover="true" Elevation="0">
-            <thead><tr><th>سال</th><th class="num">نصاب معاملات کوچک</th><th class="num">درصد</th><th class="num">حد نصاب دارایی</th><th></th></tr></thead>
-            <tbody>
-                @foreach (var l in _limits)
-                {
-                    <tr>
-                        <td class="code">@l.Year</td><td class="num">@Format.Amount(l.TradeLimit)</td><td class="num">@l.Percent.ToString("0.##")٪</td><td class="num"><b>@Format.Amount(l.Limit)</b></td>
-                        <td>
-                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="() => NewLimit(l)" aria-label="@($"اصلاح سال {l.Year}")" />
-                            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Class="row-delete" Size="Size.Small" OnClick="() => DeleteLimitAsync(l)" aria-label="@($"حذف سال {l.Year}")" />
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </MudSimpleTable>
-    }
-</MudPaper>
-
-<MudDialog @bind-Visible="_limitOpen" Options="new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true }">
-    <TitleContent><MudText Typo="Typo.h6">حد نصاب سال</MudText></TitleContent>
-    <DialogContent>
-        <MudGrid Spacing="2">
-            <MudItem xs="6"><MudNumericField T="int" @bind-Value="_limitYear" Label="سال" HideSpinButtons="true" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="6"><MudNumericField T="decimal" @bind-Value="_percent" Label="درصد از نصاب" Format="0.##" HideSpinButtons="true" Min="0" Max="100" Class="num" HelperText="ماده ۱۲ ضوابط: ۱۰٪" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12"><MudNumericField T="decimal" @bind-Value="_tradeLimit" Label="نصاب معاملات کوچک (ریال)" Format="#,0" HideSpinButtons="true" Min="0" Class="num" HelperText="@($"حد نصاب دارایی: {Format.Amount(_tradeLimit * _percent / 100)} ریال")" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-        </MudGrid>
-    </DialogContent>
-    <DialogActions>
-        <MudButton OnClick="() => _limitOpen = false">انصراف</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveLimitAsync">ذخیره</MudButton>
-    </DialogActions>
-</MudDialog>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">حد نصاب هر سال (برای روش «زیر حد نصاب») در <MudLink Typo="Typo.body2" Href="/base/year-settings">تنظیمات سالانه</MudLink> وارد می‌شود.</MudText>
 
 <MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
     <TitleContent><MudText Typo="Typo.h6">@(_id is null ? "نوع دارایی جدید" : "ویرایش نوع دارایی")</MudText></TitleContent>
@@ -139,43 +95,12 @@
     private DepreciationMethod _method;
     private AccountDto? _asset, _accumulated, _expense;
     private string? _note;
-    private List<SmallAssetLimitDto> _limits = [];
-    private bool _limitOpen;
-    private int _limitYear;
-    private decimal _tradeLimit, _percent = 10;
     private RecordVersion? _version;
 
     protected override async Task OnInitializedAsync()
     {
         _factors = (await Backend.Run<CostFactorService, List<CostFactorDto>>(s => s.SearchAsync(null, CostNature.Depreciation, true, default))).Value ?? [];
         await LoadAsync();
-        await LoadLimitsAsync();
-    }
-
-    private async Task LoadLimitsAsync() => _limits = (await Backend.Run<AssetGroupService, List<SmallAssetLimitDto>>(s => s.LimitsAsync(default))).Value ?? [];
-
-    private void NewLimit(SmallAssetLimitDto? l)
-    {
-        (_limitYear, _tradeLimit, _percent) = l is null ? (int.Parse(Format.Today()[..4]), 0m, 10m) : ((int)l.Year, l.TradeLimit, l.Percent);
-        _limitOpen = true;
-    }
-
-    private async Task SaveLimitAsync()
-    {
-        var (year, trade, percent) = ((short)_limitYear, _tradeLimit, _percent);
-        var r = await Backend.Run<AssetGroupService>(s => s.SaveLimitAsync(year, trade, percent, default));
-        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
-        _limitOpen = false;
-        Snackbar.Add($"حد نصاب سال {year} ذخیره شد.", Severity.Success);
-        await LoadLimitsAsync();
-    }
-
-    private async Task DeleteLimitAsync(SmallAssetLimitDto l)
-    {
-        if (!await Dialogs.DeleteAsync($"حد نصاب سال {l.Year}")) return;
-        var r = await Backend.Run<AssetGroupService>(s => s.DeleteLimitAsync(l.Year, default));
-        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
-        await LoadLimitsAsync();
     }
 
     internal static string Years(int months) => months % 12 == 0 ? $"{months / 12} سال" : $"{months / 12} سال و {months % 12} ماه";

@@ -19,11 +19,13 @@
     private List<ItemGroupDto> _groups = [];
     private List<ItemUnitDto> _units = [];
     private List<ItemCategoryDto> _categories = [];
+    private List<AssetGroupDto> _assetTypes = [];
 
     private async Task PrepareAsync()
     {
         _groups = (await Backend.Run<ItemGroupService, List<ItemGroupDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
         _units = (await Backend.Run<ItemService, List<ItemUnitDto>>(s => s.GetUnitsAsync(default))).Value ?? [];
+        _assetTypes = (await Backend.Run<AssetGroupService, List<AssetGroupDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
         _categories = (await Backend.Run<ItemCategoryService, List<ItemCategoryDto>>(s => s.GetAllAsync(default))).Value ?? [];
     }
 
@@ -44,6 +46,7 @@
             var other => throw new FormatException($"معاف از ارزش افزوده «{other}» نامعتبر است؛ «بله» یا «خیر».")
         };
         return new SaveItemRequest(x.Text("کد"), name, group.Id, Find(_units, u => u.Title, "واحد").Id, x.Text("شناسه مودیان"), exempt, x.Text("بارکد"),
-            x.Number("قیمت فروش"), true, x.Text("توضیحات"), category?.Id, category is null ? null : x.Number("نقطه سفارش"));
+            x.Number("قیمت فروش"), true, x.Text("توضیحات"), category?.Id, category is null ? null : x.Number("نقطه سفارش"),
+            category?.Id == Erp.Inventory.Domain.ItemCategory.FixedAsset ? Find(_assetTypes, t => t.Title, "نوع دارایی").Id : null);
     }
 }

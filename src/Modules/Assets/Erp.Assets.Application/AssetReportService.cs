@@ -143,6 +143,7 @@ public static class AssetTitles
         AssetDocKind.Improve => "مخارج بعدی",
         AssetDocKind.Move => "جابه‌جایی",
         AssetDocKind.Sale => "فروش",
+        AssetDocKind.Returned => "برگشت به فروشنده",
         _ => "کنارگذاری"
     };
 }
@@ -150,16 +151,28 @@ public static class AssetTitles
 /// <summary>ماه‌های گذشته‌ای که استهلاکشان محاسبه نشده است.</summary>
 public class AssetReminders(IAssetsDbContext db, IAccessControl access, TimeProvider clock) : IReminderSource
 {
-    private const string Depreciation = "ast.depreciation";
+    private const string Depreciation = "ast.depreciation", InStock = "ast.instock";
 
     public IEnumerable<ReminderKind> Kinds
     {
-        get { if (access.Has(AssetPermissions.DepreciationRun)) yield return new(Depreciation, "استهلاک محاسبه‌نشده ماه‌های گذشته"); }
+        get
+        {
+            if (access.Has(AssetPermissions.DepreciationRun)) yield return new(Depreciation, "استهلاک محاسبه‌نشده ماه‌های گذشته");
+            if (access.Has(AssetPermissions.Events)) yield return new(InStock, "دارایی خریداری‌شده و تحویل‌نشده");
+        }
     }
 
     public async Task<List<Reminder>> GetAsync(CancellationToken ct)
     {
-        if (!access.Has(AssetPermissions.DepreciationRun)) return [];
+        var result = new List<Reminder>();
+        if (access.Has(AssetPermissions.Events) && await db.Assets.CountAsync(a => a.Status == AssetStatus.InStock, ct) is > 0 and var waiting)
+            result.Add(new Reminder(InStock, $"{waiting} کارت اموال در انبار منتظر تحویل و بهره‌برداری است.", "/assets?stock=true"));
+        if (access.Has(AssetPermissions.DepreciationRun)) result.AddRange(await DepreciationAsync(ct));
+        return result;
+    }
+
+    private async Task<List<Reminder>> DepreciationAsync(CancellationToken ct)
+    {
         var states = await AssetBook.LoadAsync(db, null, ct);
         var first = states.Where(s => s.Asset.Status == AssetStatus.InUse && s.Asset.Method != DepreciationMethod.None && s.Accumulated + s.Asset.SalvageValue < AssetBook.Cost(s.Docs))
             .Select(s => s.NextMonth).DefaultIfEmpty(int.MaxValue).Min();

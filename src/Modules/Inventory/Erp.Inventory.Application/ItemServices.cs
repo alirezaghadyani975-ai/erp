@@ -147,7 +147,8 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         var code = string.IsNullOrWhiteSpace(request.Code) ? await NextCodeAsync(ct) : request.Code;
         if (group.Kind == ItemKind.Goods) await EnsureCategoryAsync(request.CategoryId, null, ct);
         var item = new Item(code, request.Title, group, request.UnitId, request.TaxItemId, request.VatExempt, request.Barcode,
-            request.SalesPrice, request.Notes, clock.GetUtcNow().UtcDateTime, request.CategoryId, request.MinStock);
+            request.SalesPrice, request.Notes, clock.GetUtcNow().UtcDateTime, request.CategoryId, request.MinStock, request.AssetTypeId);
+        await EnsureAssetTypeAsync(item, null, ct);
         if (!request.IsActive) item.Deactivate();
         await EnsureUniqueAsync(item, ct);
         db.Add(item);
@@ -185,7 +186,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
                 if (group.Kind == ItemKind.Goods && (r.CategoryId is not byte cid || !categories.Contains(cid)))
                     throw new DomainException("نوع کالا (مواد، نیم‌ساخته، محصول، ...) الزامی است.");
                 var item = new Item(string.IsNullOrWhiteSpace(r.Code) ? (++next).ToString("000000") : r.Code, r.Title, group, r.UnitId, r.TaxItemId, r.VatExempt,
-                    r.Barcode, r.SalesPrice, r.Notes, now, r.CategoryId, r.MinStock);
+                    r.Barcode, r.SalesPrice, r.Notes, now, r.CategoryId, r.MinStock, r.AssetTypeId);
                 if (!codes.Add(item.Code)) throw new DomainException($"کد کالای «{item.Code}» تکراری است (در برنامه یا همین فایل).");
                 if (item.Barcode is { } b && !barcodes.Add(b)) throw new DomainException($"بارکد «{b}» تکراری است (در برنامه یا همین فایل).");
                 if (!titles.Add(item.Title)) throw new DomainException($"کالایی با عنوان «{item.Title}» هست (در برنامه یا همین فایل).");
@@ -216,8 +217,14 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
                 throw new DomainException($"«{item.Title}» سند انبار دارد؛ نوعش (و معین موجودی‌اش) عوض نمی‌شود.");
         }
 
+        var previousType = item.AssetTypeId;
         item.Update(string.IsNullOrWhiteSpace(request.Code) ? item.Code : request.Code, request.Title, group, request.UnitId,
-            request.TaxItemId, request.VatExempt, request.Barcode, request.SalesPrice, request.Notes, request.CategoryId, request.MinStock);
+            request.TaxItemId, request.VatExempt, request.Barcode, request.SalesPrice, request.Notes, request.CategoryId, request.MinStock, request.AssetTypeId);
+        if (item.AssetTypeId != previousType)
+        {
+            await EnsureAssetTypeAsync(item, previousType, ct);
+            if (previousType is not null && await db.StockDocs.AnyAsync(d => d.Lines.Any(l => l.ItemId == id), ct)) throw new DomainException($"«{item.Title}» سند انبار دارد؛ نوع دارایی‌اش عوض نمی‌شود.");
+        }
         if (request.IsActive) item.Activate(); else item.Deactivate();
         await EnsureUniqueAsync(item, ct);
         await db.SaveChangesAsync(ct);
@@ -248,6 +255,12 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         if (!await db.ItemCategories.AnyAsync(c => c.Id == categoryId, ct)) throw new DomainException("نوع کالا پیدا نشد.");
     }
 
+    private async Task EnsureAssetTypeAsync(Item item, int? current, CancellationToken ct)
+    {
+        if (item.AssetTypeId is int type && await db.AssetTypes.FirstOrDefaultAsync(t => t.Id == type, ct) is var found && (found is null || !found.IsActive && type != current))
+            throw new DomainException("نوع دارایی پیدا نشد یا غیرفعال است.");
+    }
+
     private async Task EnsureUnitAsync(short unitId, short? current, CancellationToken ct)
     {
         var unit = await db.Units.FirstOrDefaultAsync(u => u.Id == unitId, ct) ?? throw new DomainException("واحد سنجش انتخاب نشده یا پیدا نشد.");
@@ -267,14 +280,15 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         var groups = await db.ItemGroups.AsNoTracking().ToDictionaryAsync(g => g.Id, g => g.Title, ct);
         var units = await db.Units.ToDictionaryAsync(u => u.Id, u => u.Title, ct);
         var categories = await db.ItemCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Title, ct);
+        var types = items.Any(i => i.AssetTypeId is not null) ? await db.AssetTypes.ToDictionaryAsync(t => t.Id, t => t.Title, ct) : [];
         return items.Select(i => new ItemDto(i.Id, i.Code, i.Title, i.Kind, i.GroupId, groups.GetValueOrDefault(i.GroupId, "?"),
             i.UnitId, units.GetValueOrDefault(i.UnitId, "?"), i.TaxItemId, i.VatExempt, i.Barcode, i.SalesPrice, i.IsActive, i.Notes, i.CategoryId,
-            i.CategoryId is byte c ? categories.GetValueOrDefault(c) : null, i.MinStock)).ToList();
+            i.CategoryId is byte c ? categories.GetValueOrDefault(c) : null, i.MinStock, i.AssetTypeId, i.AssetTypeId is int t ? types.GetValueOrDefault(t) : null)).ToList();
     }
 }
 
 /// <summary>
-/// انواع کالا (شش نوع ثابت): معین موجودی و قاعده‌های مجاز خرید، فروش، مصرف و تولید. فهرست آزاد است؛ اصلاح با مجوز گروه‌های کالا.
+/// انواع کالا (هفت نوع ثابت): معین موجودی و قاعده‌های مجاز خرید، فروش، مصرف و تولید. فهرست آزاد است؛ اصلاح با مجوز گروه‌های کالا.
 /// </summary>
 public class ItemCategoryService(IInventoryDbContext db, IAccessControl access)
 {

@@ -34,8 +34,16 @@
             @foreach (var c in _centers) { <MudSelectItem T="int?" Value="c.Id">@c.Title</MudSelectItem> }
         </MudSelect>
         <MudCheckBox T="bool" Value="_includeOut" ValueChanged="async v => { _includeOut = v; await LoadAsync(); }" Label="خارج‌شده‌ها هم" Dense="true" />
+        <MudCheckBox T="bool" Value="_stockOnly" ValueChanged="v => { _stockOnly = v; _picked = []; }" Label="@($"فقط منتظر تحویل ({_rows.Count(r => r.Status == AssetStatus.InStock)})")" Dense="true" />
+        @if (_stockOnly)
+        {
+            <IfAllowed Permission="@AssetPermissions.Events">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.HowToReg" Disabled="_picked.Count == 0" OnClick="() => _deliver.OpenAsync(_picked.Select(p => p.Id))">تحویل @_picked.Count کارت</MudButton>
+            </IfAllowed>
+        }
     </MudStack>
-    <MudTable SortLabel="مرتب‌سازی" T="AssetListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+    <AssetDeliver @ref="_deliver" Done="DeliveredAsync" />
+    <MudTable SortLabel="مرتب‌سازی" T="AssetListItemDto" Items="Shown" MultiSelection="_stockOnly" @bind-SelectedItems="_picked" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
               OnRowClick="@(a => Tabs.Go($"/assets/{a.Item!.Id}"))" RowStyle="cursor:pointer">
         <HeaderContent>
             <MudTh><MudTableSortLabel T="AssetListItemDto" SortBy="@(x => x.Code)">پلاک</MudTableSortLabel></MudTh>
@@ -51,7 +59,7 @@
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.Code</span></MudTd>
-            <MudTd>@context.Title @if (context.Status == AssetStatus.Out) { <MudChip T="string" Size="Size.Small">خارج‌شده</MudChip> }</MudTd>
+            <MudTd>@context.Title @if (context.Status == AssetStatus.Out) { <MudChip T="string" Size="Size.Small">خارج‌شده</MudChip> } else if (context.Status == AssetStatus.InStock) { <MudChip T="string" Size="Size.Small" Color="Color.Warning">در انبار</MudChip> }</MudTd>
             <MudTd>@context.Group</MudTd>
             <MudTd>@context.Center</MudTd>
             <MudTd>@context.Location</MudTd>
@@ -61,10 +69,10 @@
             <MudTd Class="num">@Format.Amount(context.Accumulated)</MudTd>
             <MudTd Class="num"><b>@Format.Amount(context.Book)</b></MudTd>
         </RowTemplate>
-        <NoRecordsContent><MudText Class="pa-4">دارایی‌ای پیدا نشد. دارایی‌های موجود را با «ورود از اکسل» یا «دارایی جدید» با روش «اول دوره» ثبت کنید.</MudText></NoRecordsContent>
-        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+        <NoRecordsContent><MudText Class="pa-4">@if (_stockOnly) { <text>کارت منتظر تحویلی نیست.</text> } else { <text>دارایی‌ای پیدا نشد. دارایی‌های موجود را با «ورود از اکسل» یا «دارایی جدید» با روش «اول دوره» ثبت کنید؛ خرید تازه را از رسید انبار و فاکتور خرید.</text> }</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="Shown.Count()" /></PagerContent>
     </MudTable>
-    @if (_rows.Any(r => r.Status == AssetStatus.InUse))
+    @if (InUse.Any())
     {
         <TotalsBar Items="@([("بهای تمام‌شده", InUse.Sum(r => r.Cost)), ("استهلاک انباشته", InUse.Sum(r => r.Accumulated))])" Total="InUse.Sum(r => r.Book)" TotalLabel="ارزش دفتری" />
     }
@@ -78,10 +86,21 @@
     private string? _term;
     private int? _groupId, _centerId;
 
-    private IEnumerable<AssetListItemDto> InUse => _rows.Where(r => r.Status == AssetStatus.InUse);
+    private bool _stockOnly;
+    private HashSet<AssetListItemDto> _picked = [];
+    private AssetDeliver _deliver = null!;
+    /// <summary>از یادآوری «منتظر تحویل» یا فاکتور خرید.</summary>
+    [SupplyParameterFromQuery(Name = "stock")] public bool? Stock { get; set; }
+
+    private IEnumerable<AssetListItemDto> Shown => _stockOnly ? _rows.Where(r => r.Status == AssetStatus.InStock) : _rows;
+    /// <summary>دارایی‌های شرکت، چه در اختیار و چه در انبار.</summary>
+    private IEnumerable<AssetListItemDto> InUse => Shown.Where(r => r.Status != AssetStatus.Out);
+
+    private Task DeliveredAsync() { _picked = []; return LoadAsync(); }
 
     protected override async Task OnInitializedAsync()
     {
+        _stockOnly = Stock == true;
         _groups = (await Backend.Run<AssetGroupService, List<AssetGroupDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
         _centers = (await Backend.Run<CostCenterService, List<CostCenterListItemDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
         await LoadAsync();
@@ -101,5 +120,5 @@
         new ExcelColumn<AssetListItemDto>("پلاک", r => r.Code, ExcelKind.Code), new("عنوان", r => r.Title), new("نوع دارایی", r => r.Group), new("سریال", r => r.SerialNo, ExcelKind.Code), new("مرکز هزینه", r => r.Center), new("محل", r => r.Location),
         new("تحویل‌گیرنده", r => r.Custodian), new("تاریخ تحصیل", r => r.AcquiredOn, ExcelKind.Code), new("بهای تمام‌شده", r => r.Cost, ExcelKind.Amount), new("استهلاک انباشته", r => r.Accumulated, ExcelKind.Amount), new("ارزش دفتری", r => r.Book, ExcelKind.Amount),
         new("وضعیت", r => Titles.Of(r.Status)),
-    ], _rows);
+    ], Shown.ToList());
 }

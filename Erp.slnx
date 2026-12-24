@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/Modules/Assets/">
     <Project Path="src/Modules/Assets/Erp.Assets.Application/Erp.Assets.Application.csproj" />
+    <Project Path="src/Modules/Assets/Erp.Assets.Contracts/Erp.Assets.Contracts.csproj" />
     <Project Path="src/Modules/Assets/Erp.Assets.Domain/Erp.Assets.Domain.csproj" />
     <Project Path="src/Modules/Assets/Erp.Assets.Infrastructure/Erp.Assets.Infrastructure.csproj" />
   </Folder>

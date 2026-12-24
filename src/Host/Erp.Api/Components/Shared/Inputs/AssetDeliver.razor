@@ -1,0 +1,113 @@
+@* تحویل دارایی خریداری‌شده از انبار و شروع بهره‌برداری: یک کارت (با روش و عمر قابل تغییر) یا چند کارت با هم (هر کدام با پیشنهاد خودش). *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_single is { } s ? $"تحویل «{s.Title}»" : $"تحویل {_ids.Count} دارایی")</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="6"><PersianDateField @bind-Value="_date" Label="تاریخ تحویل و بهره‌برداری" Required="true" /></MudItem>
+            <MudItem xs="6">
+                <MudAutocomplete T="CostCenterListItemDto" @bind-Value="_center" SearchFunc="SearchCenters" ToStringFunc="@(c => c?.Title)" Label="مرکز هزینه" Clearable="true" Dense="true"
+                                 HelperText="هزینه استهلاک به همین مرکز می‌رود" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="6"><LookupSelect Category="@LookupCodes.AssetLocation" @bind-Value="_locationId" Label="محل استقرار" /></MudItem>
+            <MudItem xs="6"><PersonPicker @bind-PersonId="_custodianId" Label="تحویل‌گیرنده" /></MudItem>
+            @if (_single is not null)
+            {
+                <MudItem xs="6">
+                    <MudSelect T="DepreciationMethod" @bind-Value="_method" Label="روش استهلاک" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        @foreach (var x in Enum.GetValues<DepreciationMethod>().Where(x => x == DepreciationMethod.None || _type?.AccumulatedAccountId is not null)) { <MudSelectItem T="DepreciationMethod" Value="x">@Titles.Of(x)</MudSelectItem> }
+                    </MudSelect>
+                </MudItem>
+                @if (_method == DepreciationMethod.StraightLine)
+                {
+                    <MudItem xs="3"><MudNumericField T="int?" @bind-Value="_life" Label="عمر مفید (ماه)" HideSpinButtons="true" Min="1" Max="1200" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                }
+                @if (_method == DepreciationMethod.Declining)
+                {
+                    <MudItem xs="3"><MudNumericField T="decimal?" @bind-Value="_rate" Label="نرخ سالانه (٪)" Format="0.####" HideSpinButtons="true" Min="0" Max="100" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                }
+                @if (_method is DepreciationMethod.StraightLine or DepreciationMethod.Declining)
+                {
+                    <MudItem xs="3"><MudNumericField T="decimal" @bind-Value="_salvage" Label="ارزش اسقاط" Format="#,0" HideSpinButtons="true" Min="0" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                }
+                @if (_type?.RateNote is { } note) { <MudItem xs="12"><MudText Typo="Typo.body2" Color="Color.Secondary">@note</MudText></MudItem> }
+            }
+            <MudItem xs="12">
+                <MudSelect T="int?" @bind-Value="_warehouseId" Label="از انبار" Clearable="true" HelperText="خالی = همان انباری که رسید شده" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var w in _warehouses) { <MudSelectItem T="int?" Value="w.Id">@w.Title</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12"><MudText Typo="Typo.body2" Color="Color.Secondary">حواله تحویل دارایی خودکار ثبت می‌شود@(_single is null ? "؛ روش و عمر هر کارت همان پیشنهاد نوع دارایی است." : ".")</MudText></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy" OnClick="SaveAsync">تحویل</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>تحویل انجام شد؛ صفحه دوباره بخواند.</summary>
+    [Parameter] public EventCallback Done { get; set; }
+
+    private List<int> _ids = [];
+    private AssetDto? _single;
+    private AssetGroupDto? _type;
+    private RecordVersion? _version;
+    private List<CostCenterListItemDto> _centers = [];
+    private List<WarehouseDto> _warehouses = [];
+    private CostCenterListItemDto? _center;
+    private string? _date, _error;
+    private int? _locationId, _custodianId, _warehouseId, _life;
+    private DepreciationMethod _method;
+    private decimal? _rate;
+    private decimal _salvage;
+    private bool _open, _busy;
+
+    /// <summary>تحویل یک کارت با روش و عمر قابل تغییر.</summary>
+    public async Task OpenAsync(AssetDto asset, AssetGroupDto? type, RecordVersion? version)
+    {
+        (_single, _type, _ids, _version) = (asset, type, [asset.Id], version);
+        (_method, _life, _rate, _salvage) = (asset.Method, asset.LifeMonths ?? type?.LifeMonths, asset.AnnualRate ?? type?.AnnualRate, 0);
+        await ShowAsync();
+    }
+
+    public async Task OpenAsync(IEnumerable<int> ids)
+    {
+        (_single, _type, _ids, _version) = (null, null, ids.ToList(), null);
+        await ShowAsync();
+    }
+
+    private async Task ShowAsync()
+    {
+        _centers = (await Backend.Run<CostCenterService, List<CostCenterListItemDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+        _warehouses = (await Backend.Run<WarehouseService, List<WarehouseDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+        (_date, _center, _locationId, _custodianId, _warehouseId, _error, _open) = (Format.Today(), null, null, null, null, null, true);
+        StateHasChanged();
+    }
+
+    private Task<IEnumerable<CostCenterListItemDto>> SearchCenters(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        if (t == _center?.Title) t = null;
+        return Task.FromResult(_centers.Where(c => t is null || c.Title.Contains(t) || c.Code?.StartsWith(t) == true));
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        if (_date is null) { _error = "تاریخ تحویل الزامی است."; return; }
+        var request = new DeliverAssetRequest(_date, _center?.Id, _locationId, _custodianId, _single is null ? null : _method, _life, _rate,
+            _method is DepreciationMethod.StraightLine or DepreciationMethod.Declining ? _salvage : 0, _warehouseId);
+        _busy = true;
+        var r = await Backend.Run<AssetDeliveryService>(s => s.DeliverAsync(_ids, request, default), _version);
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        _open = false;
+        Snackbar.Add(_single is null ? $"{_ids.Count} دارایی تحویل شد." : "دارایی تحویل شد.", Severity.Success);
+        await Done.InvokeAsync();
+    }
+}

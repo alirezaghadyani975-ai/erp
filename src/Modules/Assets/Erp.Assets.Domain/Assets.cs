@@ -15,7 +15,9 @@ public enum DepreciationMethod : byte
 public enum AssetStatus : byte
 {
     InUse = 1,
-    Out = 2
+    Out = 2,
+    /// <summary>خریداری‌شده از رسید انبار و هنوز تحویل‌نشده؛ استهلاک ندارد.</summary>
+    InStock = 3
 }
 
 public enum AssetDocKind : byte
@@ -24,7 +26,8 @@ public enum AssetDocKind : byte
     Improve = 2,   // مخارج بعدی (افزایش بهای دارایی)
     Move = 3,      // جابه‌جایی مرکز، محل یا تحویل‌گیرنده
     Sale = 4,      // فروش
-    Scrap = 5      // کنارگذاری بدون فروش (اسقاط، سرقت، اهدا)
+    Scrap = 5,     // کنارگذاری بدون فروش (اسقاط، سرقت، اهدا)
+    Returned = 6   // برگشت به فروشنده از انبار (فقط از برگشت از خرید)
 }
 
 /// <summary>بهای دارایی از کجا آمده؛ فقط «نسیه» و «در جریان تکمیل» سند خودکار دارند.</summary>
@@ -33,7 +36,8 @@ public enum AssetFunding : byte
     Opening = 1,      // اول دوره (در سند افتتاحیه است)
     Supplier = 2,     // نسیه از فروشنده
     InProgress = 3,   // انتقال از دارایی در جریان تکمیل
-    Manual = 4        // سندش دستی ثبت شده
+    Manual = 4,       // سندش دستی ثبت شده
+    PurchaseInvoice = 5 // رسید انبار و فاکتور خرید؛ سندش سند همان فاکتور است
 }
 
 /// <summary>نوع دارایی (ast.AssetGroups): معین‌ها، عامل استهلاک و روش پیشنهادی.</summary>
@@ -128,10 +132,42 @@ public class Asset : AggregateRoot<int>
     public int? LocationId { get; private set; }
     public int? CustodianId { get; private set; }
     public AssetStatus Status { get; private set; } = AssetStatus.InUse;
+    /// <summary>فاکتور خرید و ردیف رسیدی که کارت از آن صادر شده، و چندمین عدد همان ردیف.</summary>
+    public long? PurchaseInvoiceId { get; private set; }
+    public long? ReceiptLineId { get; private set; }
+    public int? UnitNo { get; private set; }
     public int CreatedBy { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
     public byte[] RowVer { get; private set; } = [];
+
+    /// <summary>کارت صادرشده از فاکتور خرید: در انبار، با روش و عمر پیشنهادی نوع؛ تاریخ بهره‌برداری و محل هنگام تحویل می‌آید.</summary>
+    public static Asset FromPurchase(string code, string title, AssetGroup type, DepreciationMethod method, long invoiceId, long receiptLineId, int unitNo, int createdBy, DateTime nowUtc)
+    {
+        var asset = new Asset(code, createdBy, nowUtc) { PurchaseInvoiceId = invoiceId, ReceiptLineId = receiptLineId, UnitNo = unitNo, GroupId = type.Id, Status = AssetStatus.InStock };
+        asset.Describe(code, title, null, null);
+        asset.Suggest(type, method);
+        return asset;
+    }
+
+    /// <summary>تحویل از انبار: از این تاریخ در اختیار و مشمول استهلاک.</summary>
+    /// <param name="invoiceDate">تاریخ فاکتور؛ تحویل ممکن است پیش از رسیدن فاکتور بوده باشد.</param>
+    public void Deliver(DepreciationMethod method, int? lifeMonths, decimal? annualRate, decimal salvage, DateOnly date, DateOnly invoiceDate, decimal cost)
+    {
+        SetFinancials(GroupId, method, lifeMonths, annualRate, salvage, date < invoiceDate ? date : invoiceDate, date, null, 0, cost);
+        Status = AssetStatus.InUse;
+    }
+
+    public void BackToStock(AssetGroup type)
+    {
+        var method = Method;
+        (Status, ServiceDate, SalvageValue) = (AssetStatus.InStock, null, 0);
+        Place(null, null, null);
+        Suggest(type, method);
+    }
+
+    private void Suggest(AssetGroup type, DepreciationMethod method) =>
+        (Method, LifeMonths, AnnualRate) = (method, method == DepreciationMethod.StraightLine ? type.LifeMonths : null, method == DepreciationMethod.Declining ? type.AnnualRate : null);
 
     /// <summary>مشخصاتی که همیشه قابل اصلاح است.</summary>
     public void Describe(string code, string title, string? serialNo, string? notes)
@@ -213,18 +249,20 @@ public class AssetDoc : AggregateRoot<long>
     public int CreatedBy { get; private set; }
     public DateTime CreatedAt { get; private set; }
 
-    public bool IsOut => Kind is AssetDocKind.Sale or AssetDocKind.Scrap;
+    public long? PurchaseReturnId { get; private set; }
+
+    public bool IsOut => Kind is AssetDocKind.Sale or AssetDocKind.Scrap or AssetDocKind.Returned;
     public decimal Total => Amount + VatAmount;
     /// <summary>سود (منفی = زیان) خروج: قیمت فروش منهای ارزش دفتری.</summary>
-    public decimal Gain => IsOut ? Amount - (OutCost!.Value - OutAccumulated!.Value) : 0;
+    public decimal Gain => IsOut && Kind != AssetDocKind.Returned ? Amount - (OutCost!.Value - OutAccumulated!.Value) : 0;
     /// <summary>کلید الگوی سند خودکار؛ null = سند ندارد.</summary>
-    public string? PostingDocType => IsOut ? OutDocType : Funding is AssetFunding.Supplier or AssetFunding.InProgress ? AcquireDocType : null;
+    public string? PostingDocType => Kind == AssetDocKind.Returned ? null : IsOut ? OutDocType : Funding is AssetFunding.Supplier or AssetFunding.InProgress ? AcquireDocType : null;
 
     /// <summary>تحصیل یا مخارج بعدی.</summary>
     public void SetCost(DateOnly date, AssetFunding funding, decimal amount, decimal vat, int? personId, string? invoiceNo, int? addedMonths, string? description)
     {
         if (!Enum.IsDefined(funding)) throw new DomainException("روش تأمین دارایی معتبر نیست.");
-        if (funding == AssetFunding.Opening && Kind != AssetDocKind.Acquire) throw new DomainException("مخارج بعدی «اول دوره» ندارد؛ بهای اول دوره همان بهای تحصیل است.");
+        if (funding is AssetFunding.Opening or AssetFunding.PurchaseInvoice && Kind != AssetDocKind.Acquire) throw new DomainException("این روش تأمین برای مخارج بعدی نیست.");
         if (amount <= 0) throw new DomainException("مبلغ باید بزرگتر از صفر باشد.");
         if (vat < 0) throw new DomainException("ارزش افزوده نمی‌تواند منفی باشد.");
         if (vat > 0 && funding != AssetFunding.Supplier) throw new DomainException("ارزش افزوده فقط برای خرید نسیه از فروشنده ثبت می‌شود.");
@@ -240,6 +278,9 @@ public class AssetDoc : AggregateRoot<long>
     /// <summary>محل دارایی از این رویداد به بعد (تحصیل و جابه‌جایی).</summary>
     public void SetPlace(DateOnly date, int? centerId, int? locationId, int? custodianId, string? description) =>
         (DocDate, CenterId, LocationId, CustodianId, Description) = (date, centerId, locationId, custodianId, AssetText.Optional(description, "شرح", 500));
+
+    /// <summary>برگشت از خرید؛ سندش سند همان برگشت است.</summary>
+    public void SetReturned(DateOnly date, long purchaseReturnId, decimal cost) => (DocDate, PurchaseReturnId, OutCost, OutAccumulated) = (date, purchaseReturnId, cost, 0);
 
     public void SetOut(DateOnly date, decimal price, decimal vat, int? buyerId, string? invoiceNo, decimal cost, decimal accumulated, string? description)
     {

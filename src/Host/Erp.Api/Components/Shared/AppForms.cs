@@ -121,7 +121,7 @@ public static class AppForms
         new("نقش‌های اشخاص", "اطلاعات پایه", "/base/roles", Icons.Material.Outlined.Label, "نقش"),
         new("جدول‌های پایه", "اطلاعات پایه", "/base/lookups", Icons.Material.Outlined.ListAlt, "شهر استان"),
         new("بانک‌ها", "اطلاعات پایه", "/base/banks", Icons.Material.Outlined.AccountBalance, "بانک"),
-        new("نرخ مالیات و عوارض", "اطلاعات پایه", "/base/vat-rates", Icons.Material.Outlined.Percent, "ارزش افزوده"),
+        new("تنظیمات سالانه", "اطلاعات پایه", "/base/year-settings", Icons.Material.Outlined.EditCalendar, "نرخ مالیات و عوارض ارزش افزوده حد نصاب دارایی معاملات کوچک"),
         new("کاربران", "مدیریت سیستم", "/admin/users", Icons.Material.Outlined.ManageAccounts, "کاربر رمز دسترسی"),
         new("نقش‌ها و مجوزها", "مدیریت سیستم", "/admin/roles", Icons.Material.Outlined.Key, "نقش مجوز دسترسی"),
         new("شرکت‌ها", "مدیریت سیستم", "/admin/companies", Icons.Material.Outlined.Business, "شرکت دیتابیس"),

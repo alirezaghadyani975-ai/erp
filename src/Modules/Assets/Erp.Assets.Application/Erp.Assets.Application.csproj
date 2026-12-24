@@ -4,6 +4,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Erp.Assets.Domain\Erp.Assets.Domain.csproj" />
+    <ProjectReference Include="..\Erp.Assets.Contracts\Erp.Assets.Contracts.csproj" />
+    <ProjectReference Include="..\..\Inventory\Erp.Inventory.Contracts\Erp.Inventory.Contracts.csproj" />
     <ProjectReference Include="..\..\Accounting\Erp.Accounting.Contracts\Erp.Accounting.Contracts.csproj" />
     <ProjectReference Include="..\..\Treasury\Erp.Treasury.Contracts\Erp.Treasury.Contracts.csproj" />
     <ProjectReference Include="..\..\Costing\Erp.Costing.Contracts\Erp.Costing.Contracts.csproj" />

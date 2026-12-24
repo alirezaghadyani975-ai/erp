@@ -14,6 +14,10 @@ public interface IAssetsDbContext
     IQueryable<AssetDoc> Docs { get; }
     IQueryable<DepreciationRun> Runs { get; }
 
+    /// <summary>فقط‌خواندنی: ردیف رسید انبار و شماره فاکتور خرید کارت‌های خریداری‌شده.</summary>
+    IQueryable<ReceiptLineRef> ReceiptLines { get; }
+    IQueryable<PurchaseInvoiceRef> PurchaseInvoices { get; }
+
     /// <summary>فقط‌خواندنی از حسابداری: معین‌ها (سطح ۳) و دوره‌های مالی.</summary>
     IQueryable<AccountRef> Accounts { get; }
     IQueryable<PeriodRef> Periods { get; }
@@ -32,6 +36,20 @@ public interface IAssetsDbContext
     void Add<T>(T entity) where T : class;
     void Remove<T>(T entity) where T : class;
     Task<int> SaveChangesAsync(CancellationToken ct);
+}
+
+public sealed class ReceiptLineRef
+{
+    public long Id { get; init; }
+    public int ItemId { get; init; }
+    public int WarehouseId { get; init; }
+    public string WarehouseTitle { get; init; } = "";
+}
+
+public sealed class PurchaseInvoiceRef
+{
+    public long Id { get; init; }
+    public int DocNo { get; init; }
 }
 
 public sealed class AccountRef
@@ -133,9 +151,13 @@ public sealed record AssetDto(int Id, string Code, string Title, int GroupId, st
     string? ServiceDate, string? OpeningDate, decimal OpeningAccumulated, string? SerialNo, string? Notes, int? CenterId, int? LocationId, int? CustodianId, string? Custodian, AssetStatus Status,
     decimal Cost, decimal Accumulated, AssetDocDto Acquisition, List<AssetDocDto> Events, List<AssetDepreciationDto> Depreciation)
 {
+    /// <summary>کارت صادرشده از فاکتور خرید (بها و نوعش از فاکتور است).</summary>
+    public long? PurchaseInvoiceId { get; init; }
+    public int? PurchaseInvoiceNo { get; init; }
+    public string? StockWarehouse { get; init; }
     public decimal Book => Cost - Accumulated;
     /// <summary>بعد از اولین استهلاک، مخارج، جابه‌جایی یا خروج، مشخصات مالی و محل اولیه عوض نمی‌شود.</summary>
-    public bool FinancialsLocked => Depreciation.Count > 0 || Events.Count > 0;
+    public bool FinancialsLocked => PurchaseInvoiceId is not null || Depreciation.Count > 0 || Events.Count > 0;
 }
 
 /// <summary>تاریخ‌ها شمسی.</summary>
@@ -161,6 +183,8 @@ public static class DependencyInjection
         services.AddSingleton(AssetPermissions.List);
         services.AddScoped<AssetGroupService>();
         services.AddScoped<AssetService>();
+        services.AddScoped<Erp.Assets.Contracts.IAssetCards, AssetCards>();
+        services.AddScoped<AssetDeliveryService>();
         services.AddScoped<DepreciationService>();
         services.AddScoped<AssetReportService>();
         services.AddScoped<IReminderSource, AssetReminders>();
