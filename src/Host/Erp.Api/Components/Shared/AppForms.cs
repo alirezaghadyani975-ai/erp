@@ -71,6 +71,7 @@ public static class AppForms
         new("اتصال کارکنان به الگو", "منابع انسانی", "/payroll/templates/assign", Icons.Material.Outlined.GroupAdd, "اتصال گروهی الگوی محاسبه پرسنل"),
         new("کارگاه‌های بیمه", "منابع انسانی", "/hr/workshops", Icons.Material.Outlined.Business, "کارگاه تأمین اجتماعی کد کارگاه"),
         new("مشاغل", "منابع انسانی", "/hr/jobs", Icons.Material.Outlined.Work, "شغل کد شغل بیمه"),
+        new("فرم‌ساز", "فرم‌های شرکت", "/forms", Icons.Material.Outlined.DesignServices, "طراحی فرم سفارشی فرم جدید درخواست"),
         new("دارایی جدید", "دارایی ثابت", "/assets/new", Icons.Material.Outlined.DomainAdd, "خرید دارایی پلاک اموال"),
         new("دارایی‌های ثابت", "دارایی ثابت", "/assets", Icons.Material.Outlined.Domain, "اموال پلاک فهرست دارایی"),
         new("استهلاک ماهانه", "دارایی ثابت", "/assets/depreciation", Icons.Material.Outlined.TrendingDown, "محاسبه استهلاک سند استهلاک"),

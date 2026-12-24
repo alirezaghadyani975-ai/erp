@@ -1,3 +1,4 @@
+using Erp.SharedKernel.Formulas;
 using Erp.SharedKernel.Domain;
 using Erp.SharedKernel.Text;
 
@@ -129,7 +130,7 @@ public class PayItem : AggregateRoot<int>
         Title = t;
 
         if (Source == PayItemSource.Formula)
-            Formula = Domain.Formula.Parse(formula).Text;
+            Formula = Erp.SharedKernel.Formulas.Formula.Parse(formula).Text;
         else if (!string.IsNullOrWhiteSpace(formula))
             throw new DomainException("فرمول فقط برای قلمی است که منبعش «فرمول» است.");
         else
@@ -170,7 +171,7 @@ public class PayItem : AggregateRoot<int>
     }
 
     /// <summary>فرمول تجزیه‌شده (یا null).</summary>
-    public Formula? ParsedFormula() => Formula is null ? null : Domain.Formula.Parse(Formula);
+    public Formula? ParsedFormula() => Formula is null ? null : Erp.SharedKernel.Formulas.Formula.Parse(Formula);
 
     private void CheckKind()
     {
@@ -182,7 +183,7 @@ public class PayItem : AggregateRoot<int>
 
     private static string CheckCode(string? code)
     {
-        var c = Domain.Formula.Normalize(code).Replace(' ', '_');
+        var c = Erp.SharedKernel.Formulas.Formula.Normalize(code).Replace(' ', '_');
         if (!PayVariables.IsValidCode(c))
             throw new DomainException("کد قلم باید با حرف لاتین شروع شود و فقط حروف بزرگ لاتین، رقم و _ داشته باشد (حداکثر ۳۰).");
         if (PayVariables.Builtin.ContainsKey(c)) throw new DomainException($"کد «{c}» از متغیرهای آماده فرمول است؛ کد دیگری بگذارید.");
@@ -198,7 +199,7 @@ public class YearParam
     public YearParam(short year, string code)
     {
         if (year is < 1300 or > 1500) throw new DomainException("سال شمسی معتبر نیست.");
-        var c = Domain.Formula.Normalize(code).Replace(' ', '_');
+        var c = Erp.SharedKernel.Formulas.Formula.Normalize(code).Replace(' ', '_');
         if (!PayVariables.IsValidCode(c))
             throw new DomainException("کد پارامتر باید با حرف لاتین شروع شود و فقط حروف بزرگ لاتین، رقم و _ داشته باشد.");
         if (PayVariables.Builtin.ContainsKey(c)) throw new DomainException($"کد «{c}» از متغیرهای آماده فرمول است.");

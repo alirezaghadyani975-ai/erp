@@ -1,0 +1,118 @@
+@* بدنه یک فرم شرکت از روی طرحش: فیلدها، بخش‌ها و جدول‌ها با محاسبه زنده. هم صفحه پر کردن فرم و هم پیش‌نمایش فرم‌ساز همین را نشان می‌دهند. *@
+
+@foreach (var section in Sections)
+{
+    <MudPaper Class="pa-4 mb-3" Elevation="1">
+        @if (section.Title is not null) { <MudText Typo="Typo.subtitle1" Class="mb-3"><b>@section.Title</b></MudText> }
+        <MudGrid Spacing="2">
+            @if (section.First && Header is not null) { @Header }
+            @foreach (var f in section.Fields.Where(f => FormEngine.IsVisible(f, Values)))
+            {
+                @if (f.IsTable) { <MudItem xs="12" @key="f.Key">@Table(f)</MudItem> }
+                else { <MudItem xs="12" sm="@(f.Width >= 12 ? 12 : 6)" md="@f.Width" @key="f.Key"><FieldInput Field="f" Value="Values[f.Key]" Changed="Touch" Disabled="ReadOnly" /></MudItem> }
+            }
+        </MudGrid>
+    </MudPaper>
+}
+
+@code {
+    private sealed record Section(string? Title, bool First, List<FormField> Fields);
+
+    [Parameter, EditorRequired] public FormDefinition Definition { get; set; } = null!;
+    [Parameter, EditorRequired] public FormValues Values { get; set; } = null!;
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    /// <summary>خانه‌های اول فرم (تاریخ).</summary>
+    [Parameter] public RenderFragment? Header { get; set; }
+
+    private List<Section> Sections
+    {
+        get
+        {
+            var list = new List<Section> { new(null, true, []) };
+            foreach (var f in Definition.Fields)
+                if (f.Type != FieldType.Heading) list[^1].Fields.Add(f);
+                else if (FormEngine.IsVisible(f, Values)) list.Add(new Section(f.Title, false, []));
+            // بخشی که همه فیلدهایش پنهان است نشان داده نمی‌شود
+            return list.Where(s => (s.First && Header is not null) || s.Fields.Any(f => FormEngine.IsVisible(f, Values))).ToList();
+        }
+    }
+
+    private async Task Touch()
+    {
+        FormEngine.Compute(Definition, Values);
+        await Changed.InvokeAsync();
+    }
+
+    private Task AddRow(FormField table)
+    {
+        var row = new FormRow();
+        foreach (var c in table.Columns.Where(c => c.Default is not null))
+        {
+            if (c.Type is FieldType.Number or FieldType.Amount or FieldType.YesNo) row[c.Key].Number = decimal.TryParse(c.Default, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+            else if (c.Type is FieldType.Text or FieldType.Choice) row[c.Key].Text = c.Default;
+            else if (c.Type == FieldType.Date && c.Default == "today") row[c.Key].Date = PersianDate.Parse(Format.Today());
+        }
+        Values.Rows(table.Key).Add(row);
+        return Touch();
+    }
+
+    private Task RemoveRow(FormField table, FormRow row)
+    {
+        Values.Rows(table.Key).Remove(row);
+        return Touch();
+    }
+
+    private static string ColumnStyle(FormField c) => "min-width:" + c.Type switch
+    {
+        FieldType.Number or FieldType.YesNo => "90px",
+        FieldType.Amount or FieldType.Computed => "130px",
+        FieldType.Date => "150px",
+        FieldType.Choice => "130px",
+        _ => "180px",
+    };
+
+    private RenderFragment Table(FormField t) => __builder =>
+    {
+        var rows = Values.Rows(t.Key);
+        if (rows.Count == 0 && !ReadOnly) rows.Add(new FormRow());
+        <div class="form-table">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1">
+                <MudText Typo="Typo.subtitle2">@t.Title@(t.Required ? " *" : "")</MudText>
+                @if (t.Help is not null) { <MudText Typo="Typo.caption" Color="Color.Secondary">@t.Help</MudText> }
+            </MudStack>
+            <div style="overflow-x:auto">
+                <table class="voucher-grid">
+                    <thead>
+                        <tr>
+                            <th style="width:28px">#</th>
+                            @foreach (var c in t.Columns) { <th style="@ColumnStyle(c)" class="@(c.Type.IsNumeric() ? "num" : null)" title="@c.Help">@c.Title@(c.Required ? " *" : "")</th> }
+                            @if (!ReadOnly) { <th style="width:36px"></th> }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (row, i) in rows.Select((r, i) => (r, i)))
+                        {
+                            <tr @key="row">
+                                <td class="code">@(i + 1)</td>
+                                @foreach (var c in t.Columns) { <td class="@(c.Type.IsNumeric() ? "num" : null)" @key="c.Key"><FieldInput Field="c" Value="row[c.Key]" Changed="Touch" Disabled="ReadOnly" Dense="true" /></td> }
+                                @if (!ReadOnly) { <td><MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Class="row-delete" OnClick="() => RemoveRow(t, row)" data-delete-line aria-label="@($"حذف ردیف {i + 1}")" /></td> }
+                            </tr>
+                        }
+                    </tbody>
+                    @if (t.Columns.Any(c => c.Total) && rows.Count > 1)
+                    {
+                        <tfoot>
+                            <tr>
+                                <td></td>
+                                @foreach (var c in t.Columns) { <td class="num">@(c.Total ? rows.Sum(r => r[c.Key].Number ?? 0).ToString("#,0.######") : "")</td> }
+                                @if (!ReadOnly) { <td></td> }
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+            @if (!ReadOnly) { <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="() => AddRow(t)" data-add-line>ردیف جدید</MudButton> }
+        </div>
+    };
+}

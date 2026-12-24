@@ -87,6 +87,11 @@ public sealed class FormSearchService(IServiceProvider services, IAccessControl 
             if (access.Has(ProductionPermissions.ReportView))
                 foreach (var f in await S<IProductionDbContext>().Reports.AsNoTracking().Where(f => f.DocNo == n).Select(f => new { f.Id, f.ReportDate }).ToListAsync(ct))
                     Add($"گزارش تولید {No(n)}", f.ReportDate, null, "/production/reports", "ProductionReport", f.Id);
+
+            var custom = S<Erp.Forms.Application.IFormsDbContext>();
+            foreach (var f in await (from r in custom.Records.AsNoTracking() join d in custom.Forms on r.FormId equals d.Id where r.RecordNo == n orderby r.RecordDate descending
+                                     select new { r.Id, r.RecordDate, r.CreatedByName, d.Code, d.Title }).Take(20).ToListAsync(ct))
+                if (access.Has(FormPermission.Of(f.Code, "view"))) Add($"{f.Title} {No(n)}", f.RecordDate, f.CreatedByName, $"/f/{f.Code}", "FormRecord", f.Id);
         }
 
         // شماره فاکتور فروشنده متن است و می‌تواند حرف هم داشته باشد

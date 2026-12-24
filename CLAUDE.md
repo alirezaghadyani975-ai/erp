@@ -173,6 +173,11 @@
   سرویس کل چارت را زیر قفل `hr:org` می‌خواند و بعد از تغییر `EnsureStructure`/`EnsureAssignments` می‌زند. پست بالاتر خودکار است (رئیس واحد، بعد رئیس واحد بالاتر) و `ParentPositionId` فقط استثناست.
   `OrgDay.ApprovalPath` تنها قاعده «چه کسی تأیید می‌کند» است (شاغل، سرپرست، جانشین، وگرنه پله بعد؛ نه خود درخواست‌دهنده) و فرایندساز باید همین را به کار ببرد.
   انتصاب پرونده و حقوق را عوض نمی‌کند (گزارش `mismatch`). انتخاب کارمند با `EmployeePicker`؛ کاربر برنامه ← کارمند: `Employee.UserId` (`/hr/org/users`).
+- **فرم‌ساز** (ماژول `Forms`، schema `frm`، اسکریپت ۴۸، طرح `docs/custom-forms-design.md`): فرم‌هایی که خود شرکت می‌سازد (`/forms`، ویزارد `/forms/{id}/design`، اجرا `/f/{code}`).
+  طرح = `FormDefinition` (JSON)، نسخه منتشرشده تغییرناپذیر و رکورد با نسخه خودش باز می‌شود؛ مقدارها ردیفی در `frm.RecordValues`. همه محاسبه و کنترل در `FormEngine` (صفحه و سرویس هر دو).
+  نوع فیلد تازه: `FieldType` (شماره عوض نشود)، `FieldTypeInfo`، `FieldInput`، `FormEngine.Copy`، `FormRecordList.Show`. مجوز هر فرم `FormPermission.Of(code, action)` = `ff.<code>.<action>` در کاتالوگ ثابت نیست.
+  تاریخچه، پیوست و چاپ با موجودیت `FormRecord`. موتور فرمول مشترک: `Erp.SharedKernel.Formulas.Formula`. ستونی که نباید در لاگ تغییرات بیاید: `HasAnnotation(AuditInterceptor.NoAudit, true)`.
+- موجودیت ذخیره‌نشده با هیچ‌چیز برابر نیست، حتی خودش (`Entity.Equals`)؛ `List.Remove` رویش کار نمی‌کند، `RemoveAll(x => ReferenceEquals(...))`.
 - پارامتر آدرس (`SupplyParameterFromQuery`) از نوع short و byte پشتیبانی نمی‌شود و صفحه بی‌صدا باز نمی‌شود؛ int یا string بگذار.
 - **دوره قفل** برای سند انبار هم هست (اسکریپت ۴۰، `StockDocService.EnsurePeriodOpenAsync`؛ تریگر 50345). نوشتن بها آزاد است.
 - **تحلیل سنی** از سال‌های وصل‌شده با «بستن سال» می‌گذرد (`AgingLinesAsync`).
@@ -187,7 +192,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`48_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`49_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

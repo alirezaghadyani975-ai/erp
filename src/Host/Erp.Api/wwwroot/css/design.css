@@ -493,3 +493,55 @@ html[data-theme=dark] .org-vacant { color: var(--mud-palette-warning); }
     .org-chart { min-width: 0; margin: 0 auto; }
     .org-box { break-inside: avoid; }
 }
+
+/* ---------- فرم‌ساز ---------- */
+.wizard-steps { display: flex; flex-wrap: wrap; gap: 4px; }
+.wizard-steps button { font: inherit; display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 18px; border: 1px solid var(--line); border-radius: 20px; background: var(--paper); color: var(--muted); cursor: pointer; }
+.wizard-no { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid currentColor; font-size: .8rem; }
+.wizard-steps .done { color: var(--ink); }
+.wizard-steps .current { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.wizard-steps .current .wizard-no { background: var(--accent); border-color: var(--accent); color: var(--mud-palette-primary-text); }
+
+.template-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.template-card { font: inherit; color: inherit; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; text-align: start; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); cursor: pointer; }
+.template-card span { color: var(--muted); font-size: .82rem; line-height: 1.7; }
+.template-card:hover { background: var(--mud-palette-action-default-hover); }
+.template-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--soft); }
+
+.designer { display: grid; grid-template-columns: 190px minmax(0, 1fr) 280px; gap: 12px; align-items: start; }
+.designer-tools, .designer-settings { position: sticky; top: calc(var(--bar) + var(--tabs) + 8px); max-height: calc(100vh - var(--bar) - var(--tabs) - 24px); overflow: auto; }
+.designer-group { color: var(--muted); font-size: .78rem; margin: 10px 0 4px; }
+.designer-tool { font: inherit; font-size: .86rem; color: inherit; display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; cursor: grab; text-align: start; justify-content: flex-start; }
+.designer-tool:hover { background: var(--soft); }
+.designer-tool .mud-icon-root { color: var(--muted); }
+.designer-canvas { min-height: 320px; }
+.designer-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; }
+.designer-card { min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); cursor: pointer; }
+.designer-card:hover { border-color: var(--muted); }
+.designer-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.designer-card.drop { border-inline-start: 3px solid var(--accent); }
+.designer-card > .muted { margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.designer-card-head { display: flex; align-items: center; gap: 6px; font-size: .9rem; }
+.designer-card-head > .mud-icon-root { color: var(--muted); flex: none; }
+.designer-card-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.designer-heading { font-weight: 700; }
+.designer-columns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.designer-columns button { font: inherit; font-size: .82rem; color: inherit; padding: 4px 10px; border: 1px dashed var(--muted); border-radius: 6px; background: none; cursor: pointer; }
+.designer-columns button.selected { border: 1px solid var(--accent); color: var(--accent); }
+.designer-empty { display: grid; place-items: center; min-height: 200px; border: 2px dashed var(--line); border-radius: 8px; color: var(--muted); }
+.designer-end { height: 60px; }
+@media (max-width: 1100px) {
+    .designer { grid-template-columns: 1fr; }
+    .designer-tools, .designer-settings { position: static; max-height: none; }
+    .designer-tools { display: flex; flex-wrap: wrap; gap: 2px 4px; }
+    .designer-tools > * { width: auto; }
+    .designer-group, .designer-tools > .mud-typography { width: 100%; }
+}
+.rule-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.rule-row > .mud-input-control { flex: 0 1 auto; }
+.rule-formula { padding: 8px 10px; border-radius: 6px; background: var(--soft); font-size: .88rem; line-height: 1.8; }
+.form-table { margin-top: 4px; }
+.form-table .voucher-grid td { vertical-align: middle; }
+.form-computed { font-weight: 600; }
+.form-switch { margin-top: 24px; }
+.ref-link label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 2px; }

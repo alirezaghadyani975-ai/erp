@@ -1,0 +1,379 @@
+@page "/forms/{Id:int}/design"
+@* ویزارد طراحی فرم در چهار مرحله. طرح با رفتن به مرحله دیگر خودش ذخیره می‌شود؛ کاربران تا «انتشار» چیزی نمی‌بینند. *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+@inject CustomFormMenu FormMenu
+
+<TabTitle Text="@($"طراحی {_title ?? "فرم"}")" />
+
+@if (_dto is not { } dto)
+{
+    @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+    else { <MudProgressLinear Indeterminate="true" /> }
+    return;
+}
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Spacing="2" Wrap="Wrap.Wrap">
+    <MudText Typo="Typo.h5">طراحی «@_title»</MudText>
+    <FormStatus Version="dto.CurrentVersion" HasChanges="Unpublished" IsActive="dto.IsActive" />
+    <MudSpacer />
+    @if (_dirty) { <span class="muted">ذخیره‌نشده</span> }
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Save" OnClick="() => SaveAsync()" Disabled="_busy || !_dirty">ذخیره طرح</MudButton>
+</MudStack>
+<FormDraft Owner="this" Title="@($"طراحی {_title}")" Restored="Restored" Fields="@([nameof(_version), nameof(_title), nameof(_group), nameof(_description), nameof(_def)])" />
+
+<nav class="wizard-steps mb-3" aria-label="مرحله‌های طراحی">
+    @for (var i = 0; i < Steps.Length; i++)
+    {
+        var n = i;
+        <button type="button" class="@(n == _step ? "current" : n < _step ? "done" : null)" aria-current="@(n == _step ? "step" : null)" @onclick="() => GoAsync(n)" disabled="@_busy">
+            <span class="wizard-no">@(n + 1)</span><span>@Steps[n]</span>
+        </button>
+    }
+</nav>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert> }
+
+@if (_step == 0)
+{
+    <MudPaper Class="pa-4 mb-3" Elevation="1" Style="max-width:820px">
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="7"><MudTextField T="string" @bind-Value="_title" @bind-Value:after="Touch" Label="عنوان فرم" Required="true" RequiredError="عنوان فرم الزامی است." MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="5"><MudTextField T="string" @bind-Value="_group" @bind-Value:after="Touch" Label="گروه منو" MaxLength="60" HelperText="فرم‌های هم‌گروه در منو کنار هم می‌آیند؛ خالی = بیرون از گروه" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12"><MudTextField T="string" @bind-Value="_description" @bind-Value:after="Touch" Label="راهنمای کوتاه برای کاربر" Lines="3" MaxLength="500" HelperText="بالای فرم نشان داده می‌شود: این فرم برای چیست و چه کسی پر می‌کند." Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        </MudGrid>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">شماره، تاریخ و نام ثبت‌کننده در همه فرم‌ها خودکار است و لازم نیست فیلد شود.</MudText>
+    </MudPaper>
+}
+else if (_step == 1)
+{
+    <div class="designer">
+        <MudPaper Class="pa-3 designer-tools" Elevation="1">
+            <MudText Typo="Typo.subtitle2" Class="mb-1">افزودن فیلد</MudText>
+            @foreach (var g in FieldTypeInfo.All.GroupBy(t => t.Group))
+            {
+                <div class="designer-group">@g.Key</div>
+                @foreach (var t in g)
+                {
+                    <button type="button" class="designer-tool" draggable="true" title="@t.Hint" @ondragstart="() => (_dragType, _dragField) = (t.Type, null)" @ondragend="EndDrag" @onclick="() => AddField(t.Type, null)">
+                        <MudIcon Icon="@t.Icon" Size="Size.Small" /><span>@t.Title</span>
+                    </button>
+                }
+            }
+        </MudPaper>
+
+        <MudPaper Class="pa-3 designer-canvas" Elevation="1">
+            @if (_def.Fields.Count == 0)
+            {
+                <div class="designer-empty" @ondragover:preventDefault="true" @ondragover="() => { }" @ondrop="() => Drop(0)">یکی از فیلدهای کنار صفحه را بزنید یا اینجا بکشید.</div>
+            }
+            <div class="designer-grid">
+                @foreach (var (f, i) in _def.Fields.Select((f, i) => (f, i)))
+                {
+                    var info = FieldTypeInfo.Of(f.Type);
+                    <div @key="f.Key" class="@CardCss(f, i)" style="grid-column: span @f.Width" role="button" tabindex="0" data-click draggable="true"
+                         @ondragstart="() => (_dragField, _dragType) = (f, null)" @ondragend="EndDrag" @ondragover="() => { }" @ondragover:preventDefault="true" @ondragenter="() => _over = i" @ondrop="() => Drop(i)" @onclick="() => Select(f, null)">
+                        <div class="designer-card-head">
+                            <MudIcon Icon="@info.Icon" Size="Size.Small" />
+                            <span class="@(f.Type == FieldType.Heading ? "designer-heading" : null)">@Name(f)</span>
+                            @if (f.ShowIf is not null) { <MudIcon Icon="@Icons.Material.Outlined.VisibilityOff" Size="Size.Small" Title="نمایش شرطی" /> }
+                            <MudSpacer />
+                            <span class="muted">@info.Title</span>
+                        </div>
+                        @if (f.IsTable)
+                        {
+                            <div class="designer-columns">
+                                @foreach (var c in f.Columns)
+                                {
+                                    <button type="button" class="@(_selected == c ? "selected" : null)" @onclick="() => Select(c, f)" @onclick:stopPropagation="true">@Name(c)</button>
+                                }
+                                @if (f.Columns.Count == 0) { <span class="muted">هنوز ستونی ندارد؛ از تنظیمات کنار صفحه ستون اضافه کنید.</span> }
+                            </div>
+                        }
+                        else if (f.Type == FieldType.Computed) { <div class="muted">= @(f.Formula is null ? "فرمول ندارد" : Persian(f.Formula, null))</div> }
+                        else if (f.Type == FieldType.Choice) { <div class="muted">@string.Join("، ", f.Options)</div> }
+                    </div>
+                }
+            </div>
+            @if (_def.Fields.Count > 0) { <div class="designer-end" @ondragover="() => { }" @ondragover:preventDefault="true" @ondrop="() => Drop(_def.Fields.Count)"></div> }
+        </MudPaper>
+
+        <MudPaper Class="pa-3 designer-settings" Elevation="1">
+            @if (_selected is { } sel)
+            {
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="0" Class="mb-2">
+                    <MudText Typo="Typo.subtitle2">@FieldTypeInfo.Of(sel.Type).Title @if (_table is not null) { <span class="muted ms-1">در «@_table.Title»</span> }</MudText>
+                    <MudSpacer />
+                    <MudIconButton Icon="@Icons.Material.Outlined.ArrowUpward" Size="Size.Small" OnClick="() => Move(-1)" Disabled="Siblings.IndexOf(sel) == 0" aria-label="جابه‌جایی به قبل" />
+                    <MudIconButton Icon="@Icons.Material.Outlined.ArrowDownward" Size="Size.Small" OnClick="() => Move(1)" Disabled="Siblings.IndexOf(sel) == Siblings.Count - 1" aria-label="جابه‌جایی به بعد" />
+                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="RemoveAsync" aria-label="حذف فیلد" />
+                </MudStack>
+                <FieldSettings @key="sel.Key" Field="sel" Table="_table" Definition="_def" Forms="_forms" Changed="Touch" EditFormula="() => OpenFormula(sel, _table)" AddColumn="AddColumn" SelectColumn="c => Select(c, sel)" />
+            }
+            else { <MudText Typo="Typo.body2" Color="Color.Secondary">برای تنظیم، روی یک فیلد بزنید. جای فیلدها را با کشیدن یا فلش‌ها عوض کنید.</MudText> }
+        </MudPaper>
+    </div>
+}
+else if (_step == 2)
+{
+    <MudPaper Class="pa-4 mb-3" Elevation="1">
+        <MudText Typo="Typo.subtitle1" Class="mb-1"><b>فیلدهای محاسباتی</b></MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">کاربر این فیلدها را پر نمی‌کند؛ از فیلدهای دیگر حساب می‌شوند. تفاضل دو تاریخ، تعداد روز است.</MudText>
+        @if (!Computed.Any()) { <MudText Typo="Typo.body2" Class="mb-2">فیلد محاسباتی ندارد.</MudText> }
+        @foreach (var (f, table) in Computed)
+        {
+            <div class="org-holder">
+                <span><b>@f.Title</b> @if (table is not null) { <span class="muted ms-1">ستون «@table.Title»</span> }</span>
+                <span>= @(f.Formula is null ? "؟" : Persian(f.Formula, table))</span>
+                <MudSpacer />
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => OpenFormula(f, table)">فرمول</MudButton>
+            </div>
+        }
+        <MudButton Size="Size.Small" Class="mt-2" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => { AddField(FieldType.Computed, null); _step = 1; })">فیلد محاسباتی جدید</MudButton>
+    </MudPaper>
+    <MudPaper Class="pa-4 mb-3" Elevation="1">
+        <MudText Typo="Typo.subtitle1" Class="mb-1"><b>کنترل پیش از ذخیره</b></MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">شرط‌هایی که باید درست باشند وگرنه فرم ذخیره نمی‌شود و پیام شما نشان داده می‌شود. اجباری بودن و حداقل و حداکثر در تنظیمات خود فیلد است.</MudText>
+        @foreach (var rule in _def.Rules)
+        {
+            <RuleRow @key="rule" Rule="rule" Definition="_def" Changed="Touch" Remove="() => { _def.Rules.Remove(rule); Touch(); }" Advanced="() => OpenRule(rule)" />
+        }
+        <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="() => { _def.Rules.Add(new FormRule()); Touch(); }">شرط جدید</MudButton>
+    </MudPaper>
+}
+else
+{
+    <MudPaper Class="pa-4 mb-3" Elevation="1">
+        @if (_def.Errors() is { Count: > 0 } errors)
+        {
+            <MudText Typo="Typo.subtitle1" Class="mb-1"><b>پیش از انتشار این‌ها را درست کنید</b></MudText>
+            <ul class="guide-list">@foreach (var e in errors) { <li>@e</li> }</ul>
+        }
+        else
+        {
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
+                <div style="flex:1; min-width:260px">
+                    <MudText Typo="Typo.subtitle1"><b>@(dto.CurrentVersion is null ? "فرم آماده انتشار است" : Unpublished ? $"نسخه {dto.CurrentVersion + 1} آماده انتشار است" : $"نسخه {dto.CurrentVersion} منتشر شده است")</b></MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        @(dto.RecordCount > 0 && Unpublished ? $"{dto.RecordCount} رکورد قبلی با همان طرح قبلی خودشان می‌مانند؛ رکوردهای تازه با نسخه جدید ثبت می‌شوند." : "بعد از انتشار، مدیر سیستم در «نقش‌ها» مشخص می‌کند چه کسانی این فرم را ببینند یا ثبت کنند.")
+                    </MudText>
+                </div>
+                @if (dto.CurrentVersion is not null) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.OpenInNew" OnClick="@(() => Tabs.Go($"/f/{dto.Code}"))">باز کردن فرم</MudButton> }
+                <IfAllowed Url="/admin/roles"><MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.AdminPanelSettings" OnClick="@(() => Tabs.Go("/admin/roles"))">دسترسی‌ها</MudButton></IfAllowed>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Publish" OnClick="PublishAsync" Disabled="_busy || !Unpublished">انتشار</MudButton>
+            </MudStack>
+        }
+    </MudPaper>
+    <MudText Typo="Typo.subtitle2" Class="mb-2">پیش‌نمایش: فرم را امتحان کنید؛ چیزی ذخیره نمی‌شود. <MudLink OnClick="Check" Typo="Typo.body2">کنترل ذخیره را امتحان کن</MudLink></MudText>
+    @if (_previewErrors is { } found)
+    {
+        <MudAlert Severity="@(found.Count == 0 ? Severity.Success : Severity.Warning)" Class="mb-3" Style="white-space:pre-line">@(found.Count == 0 ? "با این اطلاعات ذخیره می‌شود." : string.Join("\n", found))</MudAlert>
+    }
+    <div data-no-draft>
+        <FormBody Definition="_def" Values="_preview" Changed="() => _previewErrors = null">
+            <Header><MudItem xs="12" sm="6"><PersianDateField Value="@Format.Today()" Label="تاریخ" /></MudItem></Header>
+        </FormBody>
+    </div>
+}
+
+<MudStack Row="true" Spacing="2" Class="mt-2">
+    @if (_step > 0) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowForward" OnClick="() => GoAsync(_step - 1)" Disabled="_busy">مرحله قبل</MudButton> }
+    <MudSpacer />
+    @if (_step < Steps.Length - 1) { <MudButton Variant="Variant.Filled" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowBack" OnClick="() => GoAsync(_step + 1)" Disabled="_busy">مرحله بعد: @Steps[_step + 1]</MudButton> }
+</MudStack>
+
+<MudDialog @bind-Visible="_formulaOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@_formulaTitle</MudText></TitleContent>
+    <DialogContent>
+        @if (_formulaOpen) { <FormulaBuilder Value="@_formula" ValueChanged="v => _formula = v" Catalog="Catalog(_formulaTable).Where(v => v.Code != _formulaKey).ToList()" EmployeeSample="false" /> }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _formulaOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyFormula">تأیید</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly string[] Steps = ["مشخصات", "فیلدها", "محاسبه و کنترل", "پیش‌نمایش و انتشار"];
+
+    [Parameter] public int Id { get; set; }
+    [CascadingParameter] public TabContext? Context { get; set; }
+
+    private FormDesignDto? _dto;
+    private FormDefinition _def = new();
+    private List<MenuFormDto> _forms = [];
+    private string? _title, _group, _description, _error;
+    private RecordVersion? _version;
+    private int _step, _loadedFor;
+    private bool _dirty, _busy;
+
+    private bool Unpublished => _dirty || _dto?.HasChanges == true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == Id) return;
+        _loadedFor = Id;
+        await LoadAsync();
+        // فرم تازه از فیلدها شروع می‌شود؛ عنوانش را همین الان داده است
+        _step = _dto?.CurrentVersion is null ? 1 : 0;
+        _forms = (await Backend.Run<FormCatalogService, List<MenuFormDto>>(s => s.MenuAsync(default))).Value ?? [];
+    }
+
+    private async Task LoadAsync()
+    {
+        _version = await Backend.VersionAsync("CustomForm", Id);
+        var r = await Backend.Run<FormDesignService, FormDesignDto>(s => s.GetAsync(Id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        _dto = r.Value!;
+        (_title, _group, _description, _def, _dirty) = (_dto.Title, _dto.MenuGroup, _dto.Description, _dto.Definition, false);
+        (_selected, _table) = (_def.Find(_selected?.Key), _def.Find(_table?.Key));
+        Tabs.MarkClean(Context?.Key);
+    }
+
+    private void Touch()
+    {
+        _dirty = true;
+        _previewErrors = null;
+        Tabs.MarkDirty(Context?.Key);
+    }
+
+    private void Restored() => (_dirty, _selected, _table) = (true, null, null);
+
+    private async Task<bool> SaveAsync()
+    {
+        _error = null;
+        _busy = true;
+        var request = new SaveFormDraftRequest(_title ?? "", _group, _description, _def);
+        var r = await Backend.Run<FormDesignService>(s => s.SaveDraftAsync(Id, request, default), _version);
+        if (r.Success) await LoadAsync();
+        _busy = false;
+        if (!r.Success) _error = r.Error;
+        return r.Success;
+    }
+
+    private async Task GoAsync(int step)
+    {
+        if (step == _step || (_dirty && !await SaveAsync())) return;
+        _step = step;
+        if (step == 3) (_preview, _previewErrors) = (new FormValues(), null);
+    }
+
+    private async Task PublishAsync()
+    {
+        if (_dirty && !await SaveAsync()) return;
+        _busy = true;
+        var r = await Backend.Run<FormDesignService, int>(s => s.PublishAsync(Id, default), _version);
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add($"نسخه {r.Value} منتشر شد و در منوی «فرم‌های شرکت» است.", Severity.Success);
+        await FormMenu.ReloadAsync();
+        await LoadAsync();
+    }
+
+    // ---------- فیلدها ----------
+
+    private FormField? _selected, _table, _dragField;
+    private FieldType? _dragType;
+    private int? _over;
+
+    private List<FormField> Siblings => _table?.Columns ?? _def.Fields;
+
+    private static string Name(FormField f) => (string.IsNullOrWhiteSpace(f.Title) ? "بی‌عنوان" : f.Title) + (f.Required ? " *" : "");
+
+    private string CardCss(FormField f, int i) => "designer-card" + (_selected == f ? " selected" : "") + (_over == i && (_dragType is not null || (_dragField is not null && _dragField != f)) ? " drop" : "");
+
+    private void Select(FormField? f, FormField? table) => (_selected, _table) = (f, table);
+
+    private void AddField(FieldType type, int? index)
+    {
+        var info = FieldTypeInfo.Of(type);
+        var number = _def.Fields.Count(f => f.Title.StartsWith(info.Title, StringComparison.Ordinal));
+        var f = _def.Add(type, number == 0 ? info.Title : $"{info.Title} {number + 1}");
+        if (type == FieldType.Choice) f.Options = ["گزینه اول", "گزینه دوم"];
+        // سه فیلد اول معمولاً همان‌هایی‌اند که در فهرست لازم‌اند
+        if (type is not (FieldType.LongText or FieldType.Heading or FieldType.Table) && _def.Fields.Count(x => x.InList) < 3) f.InList = true;
+        if (index is int at && at < _def.Fields.Count - 1)
+        {
+            _def.Fields.RemoveAt(_def.Fields.Count - 1);
+            _def.Fields.Insert(at, f);
+        }
+        Select(f, null);
+        Touch();
+    }
+
+    private void AddColumn(FieldType type)
+    {
+        var table = _table ?? _selected!;
+        var f = _def.AddTo(table.Columns, type, FieldTypeInfo.Of(type).Title);
+        if (type == FieldType.Choice) f.Options = ["گزینه اول", "گزینه دوم"];
+        f.Total = type is FieldType.Amount or FieldType.Computed;
+        Select(f, table);
+        Touch();
+    }
+
+    private void Drop(int index)
+    {
+        if (_dragType is { } type) AddField(type, index);
+        else if (_dragField is { } f && _def.Fields.IndexOf(f) is >= 0 and var from && from != index)
+        {
+            _def.Fields.RemoveAt(from);
+            _def.Fields.Insert(Math.Min(index > from ? index - 1 : index, _def.Fields.Count), f);
+            Select(f, null);
+            Touch();
+        }
+        EndDrag();
+    }
+
+    private void EndDrag() => (_dragField, _dragType, _over) = (null, null, null);
+
+    private void Move(int by)
+    {
+        var (list, i) = (Siblings, Siblings.IndexOf(_selected!));
+        if (i + by < 0 || i + by >= list.Count) return;
+        (list[i], list[i + by]) = (list[i + by], list[i]);
+        Touch();
+    }
+
+    private async Task RemoveAsync()
+    {
+        var f = _selected!;
+        if (_dto!.CurrentVersion is not null && !await Dialogs.AskAsync("حذف فیلد", $"«{f.Title}» از طرح برداشته شود؟ رکوردهای قبلی مقدارش را نگه می‌دارند.", "برداشته شود")) return;
+        Siblings.Remove(f);
+        Select(_table, null);
+        Touch();
+    }
+
+    // ---------- فرمول ----------
+
+    private bool _formulaOpen;
+    private string? _formula, _formulaTitle, _formulaKey;
+    private FormField? _formulaTable;
+    private Action<string?>? _setFormula;
+
+    private IEnumerable<(FormField Field, FormField? Table)> Computed => _def.Fields.Where(f => f.Type == FieldType.Computed).Select(f => (f, (FormField?)null))
+        .Concat(_def.Fields.SelectMany(t => t.Columns.Where(c => c.Type == FieldType.Computed).Select(c => (c, (FormField?)t))));
+
+    private List<FormulaVariableDto> Catalog(FormField? table) => _def.Variables(table).Select(v => new FormulaVariableDto(v.Code, v.Title, v.Group)).ToList();
+
+    private string Persian(string formula, FormField? table) => FormulaText.Persian(formula, Catalog(table));
+
+    private void OpenFormula(FormField f, FormField? table) => (_formulaKey, _formula, _formulaTable, _formulaTitle, _setFormula, _formulaOpen) = (f.Key, f.Formula, table, $"فرمول «{f.Title}»", v => f.Formula = v, true);
+
+    private void OpenRule(FormRule r) => (_formulaKey, _formula, _formulaTable, _formulaTitle, _setFormula, _formulaOpen) = (null, r.Formula, null, "شرط ذخیره (نتیجه باید درست باشد)", v => r.Formula = v ?? "", true);
+
+    private void ApplyFormula()
+    {
+        _setFormula?.Invoke(_formula);
+        _formulaOpen = false;
+        Touch();
+    }
+
+    // ---------- پیش‌نمایش ----------
+
+    private FormValues _preview = new();
+    private List<string>? _previewErrors;
+
+    private void Check() => _previewErrors = FormEngine.Check(_def, FormEngine.Clean(_def, _preview));
+}

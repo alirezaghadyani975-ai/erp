@@ -1,0 +1,79 @@
+@* یک شرط ذخیره. شرط ساده «فیلد، مقایسه، فیلد یا عدد» همین‌جا ساخته می‌شود؛ شرط پیچیده با فرمول‌ساز. *@
+@using System.Globalization
+@using System.Text.RegularExpressions
+
+<div class="rule-row">
+    @if (_advanced)
+    {
+        <div class="rule-formula">@(string.IsNullOrWhiteSpace(Rule.Formula) ? "شرط ساخته نشده" : FormulaText.Persian(Rule.Formula, Catalog))</div>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="Advanced">فرمول</MudButton>
+    }
+    else
+    {
+        <MudSelect T="string" Value="_left" ValueChanged="v => Build(() => _left = v)" Label="فیلد" ToStringFunc="Title" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width:170px">
+            @foreach (var v in Catalog) { <MudSelectItem T="string" Value="v.Code">@v.Title</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="string" Value="_op" ValueChanged="v => Build(() => _op = v!)" Label="باید" ToStringFunc="@(o => Ops.FirstOrDefault(x => x.Op == o).Title)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width:150px">
+            @foreach (var (op, title) in Ops) { <MudSelectItem T="string" Value="op">@title</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="string" Value="_right" ValueChanged="v => Build(() => _right = v!)" Label="نسبت به" ToStringFunc="Title" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width:170px">
+            <MudSelectItem T="string" Value="Constant">یک عدد ثابت</MudSelectItem>
+            @foreach (var v in Catalog.Where(v => v.Code != _left)) { <MudSelectItem T="string" Value="v.Code">@v.Title</MudSelectItem> }
+        </MudSelect>
+        @if (_right == Constant) { <MudNumericField T="decimal" Value="_number" ValueChanged="v => Build(() => _number = v)" Label="عدد" Format="#,0.######" HideSpinButtons="true" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:130px" /> }
+    }
+    <MudTextField T="string" Value="Rule.Message" ValueChanged="SetMessage" Label="پیام اگر درست نبود" MaxLength="300" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:240px; flex:1" />
+    @if (!_advanced) { <MudIconButton Icon="@Icons.Material.Outlined.Functions" Size="Size.Small" OnClick="ToAdvanced" aria-label="شرط پیچیده با فرمول" /> }
+    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="Remove" aria-label="حذف شرط" />
+</div>
+
+@code {
+    private const string Constant = "#";
+
+    private static readonly (string Op, string Title)[] Ops =
+        [(">=", "بزرگ‌تر یا مساوی"), (">", "بزرگ‌تر"), ("<=", "کوچک‌تر یا مساوی"), ("<", "کوچک‌تر"), ("=", "مساوی"), ("<>", "نامساوی")];
+
+    [Parameter, EditorRequired] public FormRule Rule { get; set; } = null!;
+    [Parameter, EditorRequired] public FormDefinition Definition { get; set; } = null!;
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public EventCallback Remove { get; set; }
+    [Parameter] public EventCallback Advanced { get; set; }
+
+    private string? _left;
+    private string _op = ">=", _right = Constant;
+    private decimal _number;
+    private bool _advanced;
+
+    private List<FormulaVariableDto> Catalog => Definition.Variables(null).Select(v => new FormulaVariableDto(v.Code, v.Title, v.Group)).ToList();
+
+    // عنوان از خود طرح می‌آید تا با عوض شدن فهرست فیلدها، کد فیلد دیده نشود
+    private string? Title(string? code) => code == Constant ? "یک عدد ثابت" : Catalog.FirstOrDefault(v => v.Code == code)?.Title;
+
+    protected override void OnInitialized()
+    {
+        if (string.IsNullOrWhiteSpace(Rule.Formula)) return;
+        var m = Regex.Match(Rule.Formula, @"^\s*([A-Z_]*F\d+)\s*(>=|<=|<>|=|>|<)\s*([A-Z_]*F\d+|\d+(?:\.\d+)?)\s*$");
+        if (!m.Success) { _advanced = true; return; }
+        (_left, _op) = (m.Groups[1].Value, m.Groups[2].Value);
+        if (decimal.TryParse(m.Groups[3].Value, CultureInfo.InvariantCulture, out var n)) _number = n; else _right = m.Groups[3].Value;
+    }
+
+    private Task Build(Action set)
+    {
+        set();
+        Rule.Formula = _left is null ? "" : $"{_left} {_op} {(_right == Constant ? _number.ToString(CultureInfo.InvariantCulture) : _right)}";
+        return Changed.InvokeAsync();
+    }
+
+    private Task SetMessage(string? text)
+    {
+        Rule.Message = text ?? "";
+        return Changed.InvokeAsync();
+    }
+
+    private Task ToAdvanced()
+    {
+        _advanced = true;
+        return Advanced.InvokeAsync();
+    }
+}

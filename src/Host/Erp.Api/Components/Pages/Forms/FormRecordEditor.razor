@@ -1,0 +1,129 @@
+@page "/f/{Code}/new"
+@page "/f/{Code}/{Id:long}"
+@* پر کردن، دیدن و اصلاح یک فرم شرکت. رکورد همیشه با نسخه‌ای از طرح باز می‌شود که با آن ثبت شده است. *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="@Heading" />
+
+@if (_form is not { } form)
+{
+    @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+    else { <MudProgressLinear Indeterminate="true" /> }
+    return;
+}
+
+<FormWithList Title="@form.Title" Find="LoadSideAsync" NewUrl="@($"/f/{Code}/new")" CurrentUrl="@(Id is long self ? $"/f/{Code}/{self}" : null)" Version="_listVersion">
+<FormToolbar Title="@Heading" Permission="@($"ff.{Code}")" AuditEntity="FormRecord" AuditId="Id" IsNew="IsNew" Editing="_editing" Busy="_saving" Version="_version"
+             OnNew="@(() => Tabs.Go($"/f/{Code}/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+    <Chips>@if (_record is { } r) { <span class="muted">@r.CreatedByName</span> }</Chips>
+</FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true" Fields="@([nameof(_version), nameof(_date), nameof(_values)])" />
+
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert> }
+@if (IsNew && form.Description is not null) { <PageHelp>@form.Description</PageHelp> }
+
+<div class="@(_editing ? null : "view-mode")">
+    <FormBody Definition="form.Definition" Values="_values" ReadOnly="!_editing">
+        <Header><MudItem xs="12" sm="6"><PersianDateField @bind-Value="_date" Label="تاریخ" Required="true" Disabled="!_editing" /></MudItem></Header>
+    </FormBody>
+</div>
+</FormWithList>
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+    [Parameter] public long? Id { get; set; }
+
+    private FormViewDto? _form;
+    private FormRecordDto? _record;
+    private FormValues _values = new();
+    private string? _date, _error;
+    private RecordVersion? _version;
+    private bool _editing, _saving;
+    private int _listVersion;
+    private (string, long?)? _loaded;
+
+    private bool IsNew => Id is null;
+    private string Heading => _form is null ? "فرم شرکت" : IsNew ? $"{_form.Title} جدید" : $"{_form.Title} {Format.No(_record?.RecordNo ?? 0)}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == (Code, Id)) return;
+        _loaded = (Code, Id);
+        await LoadAsync();
+        _editing = IsNew;
+    }
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        if (Id is long id)
+        {
+            _version = await Backend.VersionAsync("FormRecord", id);
+            var r = await Backend.Run<FormRecordService, FormRecordDto>(s => s.GetAsync(id, default));
+            if (!r.Success) { _error = r.Error; return; }
+            (_record, _form, _values, _date) = (r.Value, r.Value!.Form, r.Value.Values, r.Value.Date);
+        }
+        else
+        {
+            var code = Code;
+            var r = await Backend.Run<FormRecordService, (FormViewDto Form, FormValues Values)>(s => s.NewAsync(code, default));
+            if (!r.Success) { _error = r.Error; return; }
+            (_form, _values, _date) = (r.Value.Form, r.Value.Values, Format.Today());
+        }
+    }
+
+    private async Task<List<SideItem>> LoadSideAsync(string? term)
+    {
+        var code = Code;
+        var r = await Backend.Run<FormRecordService, FormRecordListDto>(s => s.ListAsync(code, term, null, null, default, FormWithList.Latest(term) ?? FormRecordService.ListLimit));
+        if (r.Value is not { } list) return [];
+        // زیرنویس = اولین ستون متنی یا مرجع فهرست، تا رکوردها از هم شناخته شوند
+        var name = list.Columns.FirstOrDefault(c => !c.Type.IsNumeric() && c.Type is not (FieldType.YesNo or FieldType.Date));
+        return list.Rows.Select(x => new SideItem($"/f/{Code}/{x.Id}", $"{Format.No(x.RecordNo)} — {(name is null ? x.CreatedByName : FormRecordList.Show(name, x.Cells.GetValueOrDefault(name.Key)) ?? x.CreatedByName)}", x.Date, null)).ToList();
+    }
+
+    private async Task CancelAsync()
+    {
+        await LoadAsync();
+        _editing = IsNew;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        if (_date is null) { _error = "تاریخ الزامی است."; return; }
+        var request = new SaveFormRecordRequest(_date, _values);
+        var code = Code;
+        _saving = true;
+        if (Id is long id)
+        {
+            var r = await Backend.Run<FormRecordService>(s => s.UpdateAsync(id, request, default), _version);
+            _saving = false;
+            if (!r.Success) { _error = r.Error; return; }
+            _listVersion++;
+            await LoadAsync();
+            _editing = false;
+            Snackbar.Add("ذخیره شد.", Severity.Success);
+        }
+        else
+        {
+            var r = await Backend.Run<FormRecordService, long>(s => s.CreateAsync(code, request, default));
+            _saving = false;
+            if (!r.Success) { _error = r.Error; return; }
+            Snackbar.Add($"{_form!.Title} ثبت شد.", Severity.Success);
+            Tabs.Go($"/f/{Code}/{r.Value}");
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Id is not long id || !await Dialogs.DeleteAsync(Heading)) return;
+        var r = await Backend.Run<FormRecordService>(s => s.DeleteAsync(id, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("حذف شد.", Severity.Success);
+        Tabs.CloseCurrentAndGo($"/f/{Code}");
+    }
+}

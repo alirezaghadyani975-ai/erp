@@ -9,7 +9,7 @@
         @if (_tokens.Count == 0 && _cursor == 0)
         {
             <span class="formula-cursor"></span>
-            <span class="formula-placeholder">پارامتر و دکمه‌ها را بزنید؛ مثلاً [مزد روزانه] × [روز کارکرد]</span>
+            <span class="formula-placeholder">@(EmployeeSample ? "پارامتر و دکمه‌ها را بزنید؛ مثلاً [مزد روزانه] × [روز کارکرد]" : "فیلدها و دکمه‌ها را بزنید؛ مثلاً [مقدار] × [فی]")</span>
         }
         @for (var i = 0; i < _tokens.Count; i++)
         {
@@ -85,6 +85,8 @@
                               HelperText="برای کاربر حرفه‌ای: کد پارامترها، + - * /، پرانتز، مقایسه و MIN، MAX، ROUND، IF" />
             </MudExpansionPanel>
             <MudExpansionPanel Text="آزمایش فرمول">
+                @if (EmployeeSample)
+                {
                 <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
                     <MudSelect T="int?" @bind-Value="_employee" Label="مقدار نمونه از کارمند" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense"
                                Dense="true" Style="min-width:220px" ToStringFunc="@(id => _employees.FirstOrDefault(e => e.Id == id)?.Name)">
@@ -93,6 +95,7 @@
                     <MudButton Variant="Variant.Outlined" OnClick="LoadSampleAsync">بارگذاری مقدارها</MudButton>
                     <MudText Typo="Typo.caption" Color="Color.Secondary">@_sampleSource</MudText>
                 </MudStack>
+                }
                 @if (Parsed is { } f)
                 {
                     <MudSimpleTable Dense="true" Class="mt-2">
@@ -122,6 +125,8 @@
     /// <summary>الگو برای مقدار نمونه قواعد گروه (اختیاری).</summary>
     [Parameter] public int? TemplateId { get; set; }
     [Parameter] public bool Disabled { get; set; }
+    /// <summary>آزمایش با مقدار آخرین حقوق کارمند؛ در فرم‌ساز نه (مقدارها دستی وارد می‌شوند).</summary>
+    [Parameter] public bool EmployeeSample { get; set; } = true;
 
     private static readonly (string Op, string Label)[] Ops =
         [("+", "+"), ("-", "−"), ("*", "×"), ("/", "÷"), ("=", "="), ("<>", "≠"), ("<", "<"), ("<=", "≤"), (">", ">"), (">=", "≥")];
@@ -162,7 +167,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || _employeesLoaded || Disabled) return;
+        if (!firstRender || _employeesLoaded || Disabled || !EmployeeSample) return;
         _employeesLoaded = true;
         _employees = (await Backend.Run<PayTemplateService, List<TemplateEmployeeDto>>(s => s.EmployeesAsync(default))).Value ?? [];
     }

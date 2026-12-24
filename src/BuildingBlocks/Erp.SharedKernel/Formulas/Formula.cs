@@ -1,10 +1,10 @@
 using System.Globalization;
 using Erp.SharedKernel.Domain;
 
-namespace Erp.Payroll.Domain;
+namespace Erp.SharedKernel.Formulas;
 
 /// <summary>
-/// فرمول اقلام حقوق: عدد، متغیر (کد با حروف بزرگ لاتین)، + - * /، پرانتز، مقایسه (&lt; &lt;= &gt; &gt;= = &lt;&gt; نتیجه ۱ یا ۰)
+/// فرمول اقلام حقوق و فرم‌های شرکت: عدد، متغیر (کد با حروف بزرگ لاتین)، + - * /، پرانتز، مقایسه (&lt; &lt;= &gt; &gt;= = &lt;&gt; نتیجه ۱ یا ۰)
 /// و تابع‌های MIN، MAX، ROUND(x, n)، FLOOR، CEILING، ABS، IF(شرط, بله, نه). بدون اجرای کد؛ فقط درخت محاسبه.
 /// </summary>
 public sealed class Formula
@@ -338,7 +338,7 @@ public static class FormulaOrder
             {
                 if (s == 2) return;
                 var cycle = path.SkipWhile(p => p != code).Append(code);
-                throw new DomainException($"فرمول اقلام دور دارد: {string.Join(" ← ", cycle)}");
+                throw new DomainException($"فرمول‌ها دور دارند: {string.Join(" ← ", cycle)}");
             }
             state[code] = 1;
             path.Add(code);

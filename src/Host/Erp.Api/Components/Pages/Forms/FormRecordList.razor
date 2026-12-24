@@ -1,0 +1,92 @@
+@page "/f/{Code}"
+@* فهرست رکوردهای یک فرم شرکت با ستون‌هایی که در فرم‌ساز «در فهرست بیاید» خورده‌اند. *@
+@inject Backend Backend
+@inject TabService Tabs
+@inject AppSession Session
+
+<TabTitle Text="@(_list?.Form.Title ?? "فرم شرکت")" />
+
+@if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+else if (_list is { } list)
+{
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2" Wrap="Wrap.Wrap">
+        <MudText Typo="Typo.h5">@list.Form.Title</MudText>
+        <MudSpacer />
+        <ColumnPicks />
+        <ExcelButton Build="Excel" Disabled="list.Rows.Count == 0" />
+        @if (list.Form.IsActive && Session.Has(Erp.SharedKernel.Security.FormPermission.Of(Code, "create")))
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go($"/f/{Code}/new"))">ثبت جدید</MudButton>
+        }
+    </MudStack>
+    @if (list.Form.Description is not null) { <PageHelp>@list.Form.Description</PageHelp> }
+
+    <MudPaper Class="pa-3" Elevation="1">
+        <MudGrid Spacing="2" Class="align-center mb-1">
+            <MudItem xs="12" sm="4"><MudTextField T="string" Value="_term" ValueChanged="async t => { _term = t; await LoadAsync(); }" DebounceInterval="400" Immediate="true" Placeholder="شماره، متن یا نام" Clearable="true" Adornment="Adornment.Start"
+                                                  AdornmentIcon="@Icons.Material.Outlined.Search" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6" sm="3" md="2"><PersianDateField Value="@_from" ValueChanged="async d => { _from = d; await LoadAsync(); }" Label="از تاریخ" /></MudItem>
+            <MudItem xs="6" sm="3" md="2"><PersianDateField Value="@_to" ValueChanged="async d => { _to = d; await LoadAsync(); }" Label="تا تاریخ" /></MudItem>
+        </MudGrid>
+        @if (list.More) { <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">فقط @FormRecordService.ListLimit.ToString("#,0") مورد آخر آمده است؛ برای بقیه جستجو یا بازه تاریخ بدهید.</MudAlert> }
+        <MudTable T="FormRecordRowDto" Items="list.Rows" RowsPerPage="ListPager.PageSize" SortLabel="مرتب‌سازی" Dense="true" Hover="true" Elevation="0" OnRowClick="@(a => Tabs.Go($"/f/{Code}/{a.Item!.Id}"))" RowStyle="cursor:pointer">
+            <HeaderContent>
+                <MudTh><MudTableSortLabel T="FormRecordRowDto" SortBy="@(x => x.RecordNo)">شماره</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="FormRecordRowDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+                @foreach (var c in list.Columns) { <MudTh Class="@(c.Type.IsNumeric() ? "num" : null)"><MudTableSortLabel T="FormRecordRowDto" SortBy="@(x => SortKey(c, x))">@c.Title</MudTableSortLabel></MudTh> }
+                <MudTh><MudTableSortLabel T="FormRecordRowDto" SortBy="@(x => x.CreatedByName ?? "")">ثبت‌کننده</MudTableSortLabel></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd><span class="code">@Format.No(context.RecordNo)</span></MudTd>
+                <MudTd><span class="code">@context.Date</span></MudTd>
+                @foreach (var c in list.Columns) { <MudTd Class="@(c.Type.IsNumeric() ? "num" : null)">@Show(c, context.Cells.GetValueOrDefault(c.Key))</MudTd> }
+                <MudTd>@context.CreatedByName</MudTd>
+            </RowTemplate>
+            <NoRecordsContent><MudText Class="pa-4">چیزی ثبت نشده است.</MudText></NoRecordsContent>
+            <PagerContent><ListPager Count="list.Rows.Count" /></PagerContent>
+        </MudTable>
+    </MudPaper>
+}
+else { <MudProgressLinear Indeterminate="true" Color="Color.Primary" /> }
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+
+    private FormRecordListDto? _list;
+    private string? _term, _from, _to, _error, _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == Code) return;
+        (_loaded, _list, _term, _from, _to) = (Code, null, null, null, null);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var (code, term, from, to) = (Code, _term, _from, _to);
+        var r = await Backend.Run<FormRecordService, FormRecordListDto>(s => s.ListAsync(code, term, from, to, default));
+        if (r.Success) (_list, _error) = (r.Value, null); else _error = r.Error;
+    }
+
+    /// <summary>متن یک مقدار برای فهرست، چاپ و اکسل.</summary>
+    public static string? Show(FormField f, FieldValue? v) => v is null ? (f.Type == FieldType.YesNo ? "خیر" : null) : f.Type switch
+    {
+        FieldType.Number or FieldType.Amount or FieldType.Computed => v.Number?.ToString("#,0.######", System.Globalization.CultureInfo.InvariantCulture),
+        FieldType.Date => v.Date is { } d ? PersianDate.ToPersian(d) : null,
+        FieldType.YesNo => v.Number == 1 ? "بله" : "خیر",
+        _ when f.Type.IsReference() => v.Title,
+        _ => v.Text,
+    };
+
+    private static object SortKey(FormField f, FormRecordRowDto r) => f.Type.IsNumeric() ? r.Cells.GetValueOrDefault(f.Key)?.Number ?? decimal.MinValue : Show(f, r.Cells.GetValueOrDefault(f.Key)) ?? "";
+
+    private ExcelFile? Excel()
+    {
+        if (_list is not { } list) return null;
+        List<ExcelColumn<FormRecordRowDto>> columns = [new("شماره", r => r.RecordNo), new("تاریخ", r => r.Date)];
+        columns.AddRange(list.Columns.Select(c => new ExcelColumn<FormRecordRowDto>(c.Title, r => c.Type.IsNumeric() ? r.Cells.GetValueOrDefault(c.Key)?.Number : Show(c, r.Cells.GetValueOrDefault(c.Key)), c.Type == FieldType.Amount ? ExcelKind.Amount : c.Type.IsNumeric() ? ExcelKind.Number : ExcelKind.Text)));
+        columns.Add(new("ثبت‌کننده", r => r.CreatedByName));
+        return ExcelExport.Build(list.Form.Title, [_from is null && _to is null ? null : $"از {_from ?? "ابتدا"} تا {_to ?? "امروز"}"], columns, list.Rows);
+    }
+}

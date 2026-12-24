@@ -1,0 +1,71 @@
+@page "/forms/new"
+@inject Backend Backend
+@inject TabService Tabs
+
+<TabTitle Text="فرم جدید" />
+
+<MudText Typo="Typo.h5" Class="mb-1">فرم جدید</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">از یک فرم آماده شروع کنید یا فرم خالی بسازید؛ همه چیزش بعداً قابل تغییر است.</MudText>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+
+<div class="template-cards mb-4">
+    <button type="button" class="@Css(null)" @onclick="() => Select(null)" aria-pressed="@(_template is null && _copy is null ? "true" : "false")">
+        <MudIcon Icon="@Icons.Material.Outlined.NoteAdd" /><b>فرم خالی</b><span>خودتان فیلدها را بچینید.</span>
+    </button>
+    @foreach (var t in FormTemplates.All)
+    {
+        <button type="button" class="@Css(t.Key)" @onclick="() => Select(t.Key)" aria-pressed="@(_template == t.Key ? "true" : "false")">
+            <MudIcon Icon="@Icons.Material.Outlined.Description" /><b>@t.Title</b><span>@t.Description</span>
+        </button>
+    }
+</div>
+
+<MudPaper Class="pa-4" Elevation="1" Style="max-width:720px">
+    @if (_copy is { } c) { <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">کپی از طرح «@c.Title»</MudAlert> }
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="7"><MudTextField T="string" @bind-Value="_title" Immediate="true" Label="عنوان فرم" Required="true" RequiredError="عنوان فرم الزامی است." MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" sm="5"><MudTextField T="string" @bind-Value="_group" Label="گروه منو (اختیاری)" MaxLength="60" HelperText="مثلاً «درخواست‌ها»" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    </MudGrid>
+    <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-2">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowBack" OnClick="CreateAsync" Disabled="_busy || string.IsNullOrWhiteSpace(_title)">ساخت و طراحی</MudButton>
+    </MudStack>
+</MudPaper>
+
+@code {
+    [SupplyParameterFromQuery(Name = "copy")] public int? CopyId { get; set; }
+
+    private string? _template, _title, _group, _error;
+    private FormListItemDto? _copy;
+    private bool _busy, _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded) return;
+        _loaded = true;
+        if (CopyId is not int id) return;
+        _copy = (await Backend.Run<FormDesignService, List<FormListItemDto>>(s => s.ListAsync(default))).Value?.FirstOrDefault(f => f.Id == id);
+        if (_copy is not null) (_title, _group) = ($"{_copy.Title} (کپی)", _copy.MenuGroup);
+    }
+
+    private string Css(string? key) => "template-card" + (_copy is null && _template == key ? " selected" : "");
+
+    private void Select(string? key)
+    {
+        // عنوانی که کاربر خودش نوشته عوض نمی‌شود
+        var auto = string.IsNullOrWhiteSpace(_title) || _copy is not null || _title == FormTemplates.All.FirstOrDefault(t => t.Key == _template)?.Title;
+        (_template, _copy) = (key, null);
+        var picked = FormTemplates.All.FirstOrDefault(x => x.Key == key);
+        if (auto) (_title, _group) = (picked?.Title, picked?.MenuGroup);
+    }
+
+    private async Task CreateAsync()
+    {
+        _busy = true;
+        var (title, group, template, copy) = (_title!, _group, _template, _copy?.Id);
+        var r = await Backend.Run<FormDesignService, int>(s => s.CreateAsync(title, group, template, copy, default));
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Tabs.CloseCurrentAndGo($"/forms/{r.Value}/design");
+    }
+}

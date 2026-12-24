@@ -1,0 +1,11 @@
+@* وضعیت انتشار یک فرم شرکت *@
+@if (Version is null) { <MudChip T="string" Size="Size.Small">پیش‌نویس</MudChip> }
+else if (!IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }
+else { <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">منتشرشده، نسخه @Version</MudChip> }
+@if (Version is not null && HasChanges) { <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">تغییر منتشرنشده دارد</MudChip> }
+
+@code {
+    [Parameter] public int? Version { get; set; }
+    [Parameter] public bool HasChanges { get; set; }
+    [Parameter] public bool IsActive { get; set; } = true;
+}

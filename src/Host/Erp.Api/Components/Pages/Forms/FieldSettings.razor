@@ -1,0 +1,180 @@
+@* تنظیمات یک فیلد یا ستون جدول در فرم‌ساز؛ فقط چیزهایی که به نوع همان فیلد مربوط است. *@
+@inject Backend Backend
+
+<MudStack Spacing="2">
+    <MudTextField T="string" Value="Field.Title" ValueChanged="@(v => Set(() => Field.Title = v ?? ""))" Immediate="true" Label="عنوان" MaxLength="150" Variant="Variant.Outlined" Margin="Margin.Dense" />
+
+    @if (Field.Type == FieldType.Choice)
+    {
+        <MudTextField T="string" Value="_options" ValueChanged="SetOptions" Label="گزینه‌ها (هر سطر یکی)" Lines="4" Sizing="InputSizing.Auto" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    }
+    @if (Field.Type == FieldType.Lookup)
+    {
+        <MudSelect T="string" Value="Field.Source" ValueChanged="v => Set(() => Field.Source = v)" Label="کدام جدول پایه" ToStringFunc="@(c => _categories.FirstOrDefault(x => x.Code == c)?.Title)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+            @foreach (var c in _categories) { <MudSelectItem T="string" Value="c.Code">@c.Title</MudSelectItem> }
+        </MudSelect>
+    }
+    @if (Field.Type == FieldType.AppDocument)
+    {
+        <MudSelect T="string" Value="Field.Source" ValueChanged="v => Set(() => Field.Source = v)" Label="فقط این فرم (خالی = هر فرم برنامه)" ToStringFunc="@(e => FieldTypeInfo.Documents.FirstOrDefault(d => d.Entity == e).Title)" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+            @foreach (var (entity, title) in FieldTypeInfo.Documents) { <MudSelectItem T="string" Value="entity">@title</MudSelectItem> }
+        </MudSelect>
+    }
+    @if (Field.Type == FieldType.CustomForm)
+    {
+        <MudSelect T="string" Value="Field.Source" ValueChanged="v => Set(() => Field.Source = v)" Label="کدام فرم شرکت" ToStringFunc="@(c => Forms.FirstOrDefault(x => x.Code == c)?.Title)" HelperText="@(Forms.Count == 0 ? "هنوز فرم منتشرشده‌ای نیست." : null)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+            @foreach (var f in Forms) { <MudSelectItem T="string" Value="f.Code">@f.Title</MudSelectItem> }
+        </MudSelect>
+    }
+    @if (Field.Type == FieldType.Computed)
+    {
+        <div class="rule-formula">@(string.IsNullOrWhiteSpace(Field.Formula) ? "هنوز فرمول ندارد" : FormulaText.Persian(Field.Formula, Definition.Variables(Table).Select(v => new FormulaVariableDto(v.Code, v.Title, v.Group)).ToList()))</div>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Functions" OnClick="EditFormula">ساخت فرمول</MudButton>
+    }
+    @if (Field.IsTable)
+    {
+        <div>
+            @foreach (var c in Field.Columns)
+            {
+                <div class="org-holder org-link" data-click role="button" tabindex="0" @onclick="() => SelectColumn.InvokeAsync(c)">
+                    <MudIcon Icon="@FieldTypeInfo.Of(c.Type).Icon" Size="Size.Small" /><span>@c.Title</span>
+                </div>
+            }
+        </div>
+        <MudMenu Label="ستون جدید" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" Dense="true" MaxHeight="360">
+            @foreach (var t in FieldTypeInfo.All.Where(t => t.Type.AllowedInTable())) { <MudMenuItem Icon="@t.Icon" OnClick="() => AddColumn.InvokeAsync(t.Type)">@t.Title</MudMenuItem> }
+        </MudMenu>
+    }
+    @if (Field.Type is FieldType.Number or FieldType.Computed)
+    {
+        <MudNumericField T="int" Value="Field.Decimals" ValueChanged="v => Set(() => Field.Decimals = v)" Label="تعداد رقم اعشار" Min="0" Max="6" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    }
+    @if (Field.Type is FieldType.Number or FieldType.Amount)
+    {
+        <MudStack Row="true" Spacing="2">
+            <MudNumericField T="decimal?" Value="Field.Min" ValueChanged="v => Set(() => Field.Min = v)" Label="حداقل" Format="#,0.######" HideSpinButtons="true" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudNumericField T="decimal?" Value="Field.Max" ValueChanged="v => Set(() => Field.Max = v)" Label="حداکثر" Format="#,0.######" HideSpinButtons="true" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudStack>
+    }
+    @if (Field.Type == FieldType.Date)
+    {
+        <MudSwitch T="bool" Value="@(Field.Default == "today")" ValueChanged="@(v => Set(() => Field.Default = v ? "today" : null))" Label="مقدار اولیه: امروز" Color="Color.Primary" />
+    }
+    else if (Field.Type == FieldType.Employee && Table is null)
+    {
+        <MudSwitch T="bool" Value="@(Field.Default == "me")" ValueChanged="@(v => Set(() => Field.Default = v ? "me" : null))" Label="مقدار اولیه: خود کاربر" Color="Color.Primary" />
+    }
+    else if (Field.Type == FieldType.YesNo)
+    {
+        <MudSwitch T="bool" Value="@(Field.Default == "1")" ValueChanged="@(v => Set(() => Field.Default = v ? "1" : null))" Label="از اول روشن باشد" Color="Color.Primary" />
+    }
+    else if (Field.Type == FieldType.Choice)
+    {
+        <MudSelect T="string" Value="Field.Default" ValueChanged="v => Set(() => Field.Default = v)" Label="گزینه اولیه" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+            @foreach (var o in Field.Options) { <MudSelectItem T="string" Value="o">@o</MudSelectItem> }
+        </MudSelect>
+    }
+    else if (Field.Type == FieldType.Text)
+    {
+        <MudTextField T="string" Value="Field.Default" ValueChanged="v => Set(() => Field.Default = PersianText.NormalizeOrNull(v))" Label="مقدار اولیه" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    }
+    else if (Field.Type is FieldType.Number or FieldType.Amount)
+    {
+        <MudNumericField T="decimal?" Value="@(decimal.TryParse(Field.Default, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null)" Format="#,0.######" HideSpinButtons="true" Class="num" Label="مقدار اولیه"
+                         ValueChanged="v => Set(() => Field.Default = v?.ToString(System.Globalization.CultureInfo.InvariantCulture))" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    }
+    @if (Field.Type != FieldType.Heading)
+    {
+        <MudTextField T="string" Value="Field.Help" ValueChanged="v => Set(() => Field.Help = v)" Label="راهنمای زیر فیلد" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    }
+    @if (Field.Type is not (FieldType.Heading or FieldType.Computed or FieldType.YesNo))
+    {
+        <MudSwitch T="bool" Value="Field.Required" ValueChanged="v => Set(() => Field.Required = v)" Label="@(Field.IsTable ? "حداقل یک ردیف لازم است" : "اجباری")" Color="Color.Primary" />
+    }
+    @if (Table is not null && Field.Type.IsNumeric())
+    {
+        <MudSwitch T="bool" Value="Field.Total" ValueChanged="v => Set(() => Field.Total = v)" Label="جمع ستون پایین جدول" Color="Color.Primary" />
+    }
+    @if (Table is null && Field.Type is not (FieldType.Heading or FieldType.Table))
+    {
+        <MudSwitch T="bool" Value="Field.InList" ValueChanged="v => Set(() => Field.InList = v)" Label="در فهرست بیاید" Color="Color.Primary" />
+        <MudSelect T="int" Value="Field.Width" ValueChanged="v => Set(() => Field.Width = v)" Label="پهنا" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+            <MudSelectItem T="int" Value="12">تمام سطر</MudSelectItem>
+            <MudSelectItem T="int" Value="6">نصف سطر</MudSelectItem>
+            <MudSelectItem T="int" Value="4">یک‌سوم سطر</MudSelectItem>
+            <MudSelectItem T="int" Value="3">یک‌چهارم سطر</MudSelectItem>
+        </MudSelect>
+    }
+    @if (Table is null && Sources.Count > 0)
+    {
+        <MudSelect T="string" Value="ShowKey" ValueChanged="SetShow" Label="چه وقت دیده شود" ToStringFunc="@(k => Sources.FirstOrDefault(s => KeyOf(s.Rule) == k).Title ?? "همیشه")" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+            <MudSelectItem T="string" Value="Always">همیشه</MudSelectItem>
+            @foreach (var (rule, title) in Sources) { <MudSelectItem T="string" Value="KeyOf(rule)">@title</MudSelectItem> }
+        </MudSelect>
+    }
+</MudStack>
+
+@code {
+    private const string Always = "*";
+
+    [Parameter, EditorRequired] public FormField Field { get; set; } = null!;
+    /// <summary>جدولی که این فیلد ستون آن است.</summary>
+    [Parameter] public FormField? Table { get; set; }
+    [Parameter, EditorRequired] public FormDefinition Definition { get; set; } = null!;
+    [Parameter] public List<MenuFormDto> Forms { get; set; } = [];
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public EventCallback EditFormula { get; set; }
+    [Parameter] public EventCallback<FieldType> AddColumn { get; set; }
+    [Parameter] public EventCallback<FormField> SelectColumn { get; set; }
+
+    private string? _options;
+    private List<LookupCategoryDto> _categories = [];
+
+    /// <summary>فیلدهایی که نمایش این فیلد می‌تواند به آن‌ها بسته باشد: بله/خیر و انتخاب، به شرطی که خودشان شرطی نباشند.</summary>
+    private List<(ShowRule Rule, string Title)> Sources
+    {
+        get
+        {
+            var list = new List<(ShowRule, string)>();
+            foreach (var f in Definition.Fields.Where(f => f != Field && f.ShowIf is null))
+            {
+                if (f.Type == FieldType.YesNo) list.AddRange([(new(f.Key, "1"), $"وقتی «{f.Title}» بله است"), (new(f.Key, "0"), $"وقتی «{f.Title}» خیر است")]);
+                if (f.Type == FieldType.Choice) list.AddRange(f.Options.Select(o => (new ShowRule(f.Key, o), $"وقتی «{f.Title}» = {o}")));
+            }
+            return list;
+        }
+    }
+
+    private static string KeyOf(ShowRule r) => $"{r.Key}|{r.Value}";
+
+    private string ShowKey => Field.ShowIf is { } s ? KeyOf(s) : Always;
+
+    private Task SetShow(string? key) => Set(() => Field.ShowIf = Sources.Select(s => s.Rule).FirstOrDefault(r => KeyOf(r) == key));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _options = string.Join("\n", Field.Options);
+        if (Field.Type == FieldType.Lookup) _categories = (await Backend.Run<LookupService, List<LookupCategoryDto>>(s => s.GetCategoriesAsync(default))).Value ?? [];
+    }
+
+    private Task Set(Action set)
+    {
+        set();
+        return Changed.InvokeAsync();
+    }
+
+    private Task SetOptions(string? text)
+    {
+        _options = text;
+        var next = (text ?? "").Split('\n').Select(PersianText.NormalizeOrNull).OfType<string>().Distinct().ToList();
+        // گزینه‌ای که فقط متنش عوض شده: شرط‌های نمایش وابسته به آن هم عوض می‌شوند
+        if (next.Count == Field.Options.Count)
+            for (var i = 0; i < next.Count; i++)
+                foreach (var f in Definition.Fields.Where(f => f.ShowIf?.Key == Field.Key && f.ShowIf.Value == Field.Options[i])) f.ShowIf = new ShowRule(Field.Key, next[i]);
+        return Set(() =>
+        {
+            Field.Options = next;
+            if (Field.Default is not null && !next.Contains(Field.Default)) Field.Default = null;
+        });
+    }
+}

@@ -3,6 +3,7 @@
 @inject NavigationManager Nav
 @inject Erp.Api.Infrastructure.AppSession Session
 @inject RecentForms Recent
+@inject CustomFormMenu FormMenu
 
 <div id="global-search" class="global-search">
     <MudAutocomplete T="SearchHit" @ref="_box" Value="_value" ValueChanged="Go" SearchFunc="Search"
@@ -35,6 +36,8 @@
                 .Concat(AppForms.Visible(Session).Take(10).Select(Form));
 
         var hits = AppForms.Visible(Session).Where(f => f.Title.Contains(term) || f.Keywords.Contains(term)).Select(Form).ToList();
+        hits.AddRange((await FormMenu.ItemsAsync()).Where(f => f.Title.Contains(term) || f.MenuGroup?.Contains(term) == true)
+            .Select(f => new SearchHit(f.Title, "فرم‌های شرکت", $"/f/{f.Code}", Icons.Material.Outlined.Description)));
 
         // عدد (شماره فرم، سند یا چک) یا متنی که رقم دارد (شماره فاکتور فروشنده)
         if (term.Any(char.IsAsciiDigit))

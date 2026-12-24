@@ -171,7 +171,9 @@ public sealed class AuditLogService(CompanyConnection connection, IAccessControl
         (e.Entity == "Attachment" && field is "EntityName" or "EntityId" or "UploadedBy" or "UploadedAt")
         || field == "Id" || field.EndsWith("LineId", StringComparison.Ordinal) || field is "SourceEntityId" or "OperationId"
             or "InvoiceId" or "PaymentId" or "ReceiptId" or "SettlementId"
-        || (e.ParentEntity is not null && field == e.ParentEntity + "Id");
+        || (e.ParentEntity is not null && field == e.ParentEntity + "Id")
+        || (e.Entity == "FormRecordValue" && field == "RowNo" && (e.Action == 'D' ? e.Old : e.New).TryGetValue(field, out var row) && row.ValueKind == JsonValueKind.Number && row.GetInt32() == 0)
+        || (e.Entity == "FormRecordValue" && field is "RecordId" or "TableKey" or "FieldKey" or "RefKind" or "RefId") || (e.Entity is "FormRecord" or "CustomFormVersion" && field == "FormId");
 
     // عنوانی که در خود جدول نیست: آخرین عنوان واحد و پست، نام شخصِ پرونده
     private const string OrgUnits = "(SELECT u.Id, u.Code + N' - ' + s.Title AS Title FROM hr.OrgUnits u CROSS APPLY (SELECT TOP 1 Title FROM hr.OrgUnitStates WHERE OrgUnitId = u.Id ORDER BY FromDate DESC) s) x",
@@ -324,7 +326,7 @@ public static class AuditLabels
         ["ProductionReport"] = "گزارش تولید", ["ProductionMaterial"] = "مواد گزارش تولید", ["ProductionOperation"] = "عملیات گزارش تولید", ["ProductionOperator"] = "اپراتور گزارش تولید",
         ["ProductionScrap"] = "ضایعات گزارش تولید", ["ProductionStockDoc"] = "سند انبار گزارش تولید",
         ["Workshop"] = "کارگاه بیمه", ["Job"] = "شغل", ["Employee"] = "پرونده پرسنلی", ["OrgUnit"] = "واحد سازمانی", ["OrgUnitState"] = "وضعیت واحد", ["Position"] = "پست سازمانی", ["PositionState"] = "وضعیت پست",
-        ["Assignment"] = "انتصاب", ["Substitute"] = "جانشین", ["Decree"] = "حکم", ["DecreeItem"] = "قلم حکم", ["PayItem"] = "قلم حقوق", ["PaySettings"] = "تنظیمات حقوق",
+        ["Assignment"] = "انتصاب", ["CustomForm"] = "طرح فرم", ["CustomFormVersion"] = "نسخه فرم", ["FormRecord"] = "فرم شرکت", ["FormRecordValue"] = "مقدار فرم", ["Substitute"] = "جانشین", ["Decree"] = "حکم", ["DecreeItem"] = "قلم حکم", ["PayItem"] = "قلم حقوق", ["PaySettings"] = "تنظیمات حقوق",
         ["YearParam"] = "پارامتر سال حقوق", ["EmploymentGroup"] = "گروه استخدامی", ["GroupParam"] = "پارامتر گروه استخدامی", ["CalcTemplate"] = "الگوی محاسبه", ["TemplateItem"] = "قلم الگوی محاسبه",
         ["EmployeeTemplate"] = "الگوی کارمند", ["PayRun"] = "حقوق ماه", ["RunLine"] = "قلم فیش حقوق", ["RunLoanDeduction"] = "کسر قسط", ["Attendance"] = "کارکرد", ["AttendanceCenter"] = "کارکرد مرکز هزینه",
         ["AttendanceInput"] = "مقدار ورودی کارکرد", ["Loan"] = "وام و مساعده", ["SalaryPayment"] = "پرداخت حقوق", ["SalaryPaymentLine"] = "ردیف پرداخت حقوق",
@@ -395,6 +397,8 @@ public static class AuditLabels
         ["VatExempt"] = "معاف از ارزش افزوده", ["KeeperId"] = "انباردار",
         ["FromDate"] = "از تاریخ", ["OrgUnitId"] = "واحد سازمانی", ["ParentUnitId"] = "واحد بالاتر", ["UnitTypeId"] = "نوع واحد", ["PositionId"] = "پست", ["ParentPositionId"] = "پست بالاتر",
         ["RankId"] = "رده سازمانی", ["JobId"] = "شغل", ["IsHead"] = "رئیس واحد", ["Headcount"] = "ظرفیت", ["Duties"] = "شرح وظایف", ["EmployeeId"] = "کارمند", ["SubstituteId"] = "جانشین",
+        ["FieldTitle"] = "فیلد", ["TextValue"] = "متن", ["NumberValue"] = "عدد", ["DateValue"] = "تاریخ", ["RefTitle"] = "مقدار", ["RecordDate"] = "تاریخ", ["RecordNo"] = "شماره", ["CreatedByName"] = "ثبت‌کننده",
+        ["MenuGroup"] = "گروه منو", ["Revision"] = "ویرایش طرح", ["CurrentVersion"] = "نسخه منتشرشده", ["VersionNo"] = "نسخه", ["PublishedAt"] = "زمان انتشار", ["PublishedBy"] = "منتشرکننده",
         ["Reason"] = "علت", ["UserId"] = "کاربر برنامه",
     };
 
@@ -430,7 +434,7 @@ public static class AuditLabels
         "Person", "Account", "DetailType", "DetailAccount", "FiscalYear", "PostingTemplate", "CostCenter", "CostFactor",
         "CostCenterType", "CashBox", "BankAccount", "ImprestFund", "TransactionType", "InstrumentBook", "BankGuarantee",
         "Bank", "LookupItem", "PersonRoleType", "VatRate", "CompanyProfile",
-        "SalesInvoice", "SalesReturn", "Quote", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "Warehouse", "StockDoc", "StockCount", "Asset", "AssetGroup", "Employee", "OrgUnit", "Position", "Assignment", "Substitute",
+        "SalesInvoice", "SalesReturn", "Quote", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "Warehouse", "StockDoc", "StockCount", "Asset", "AssetGroup", "Employee", "OrgUnit", "Position", "Assignment", "Substitute", "CustomForm", "FormRecord",
     ];
 
     public static string Field(string name) => Fields.GetValueOrDefault(name, name);

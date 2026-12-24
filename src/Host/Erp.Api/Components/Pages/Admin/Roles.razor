@@ -51,7 +51,7 @@
             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-2 mb-1">
                 <MudTextField @bind-Value="_filter" Immediate="true" Placeholder="جستجوی مجوز" Clearable="true" Variant="Variant.Outlined"
                               Margin="Margin.Dense" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Style="max-width:260px" />
-                <MudText Typo="Typo.body2" Color="Color.Secondary">@_selected.Count از @Catalog.All.Count مجوز</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@_selected.Count از @All.Count مجوز</MudText>
                 <MudSpacer />
                 <MudButton Size="Size.Small" OnClick="() => SetAll(true)">انتخاب همه</MudButton>
                 <MudButton Size="Size.Small" OnClick="() => SetAll(false)">هیچ‌کدام</MudButton>
@@ -106,15 +106,24 @@
     private sealed record PermGroup(string Title, List<PermissionDef> Items);
     private sealed record PermModule(string Title, List<PermGroup> Groups);
 
+    /// <summary>مجوز فرم‌هایی که همین شرکت با فرم‌ساز ساخته؛ مجوز فرم‌های شرکت‌های دیگر در نقش دست نمی‌خورد.</summary>
+    private List<PermissionDef> _forms = [];
+
+    private IReadOnlyList<PermissionDef> All => _forms.Count == 0 ? Catalog.All : [.. Catalog.All, .. _forms];
+
     private List<PermModule> Modules =>
-        Catalog.All
+        All
             .Where(p => string.IsNullOrWhiteSpace(_filter) || p.Title.Contains(_filter.Trim()) || p.Module.Contains(_filter.Trim())
                         || p.Key.Contains(_filter.Trim()))
             .GroupBy(p => p.Module)
             .Select(m => new PermModule(m.Key, m.GroupBy(p => p.Group).Select(g => new PermGroup(g.Key, g.ToList())).ToList()))
             .ToList();
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _forms = (await Backend.Run<Erp.Forms.Application.FormCatalogService, List<PermissionDef>>(s => s.PermissionsAsync(default))).Value ?? [];
+    }
 
     private async Task LoadAsync()
     {
@@ -169,11 +178,12 @@
 
     private void Toggle(string key, bool on) => Set([key], on);
 
-    private void SetAll(bool on) => Set(Catalog.All.Select(p => p.Key), on);
+    private void SetAll(bool on) => Set(All.Select(p => p.Key), on);
 
     private void ViewOnly()
     {
-        _selected = Catalog.All.Where(p => p.Key.EndsWith(".view") || p.Key.StartsWith("acc.report.")).Select(p => p.Key).ToHashSet();
+        _selected = All.Where(p => p.Key.EndsWith(".view") || p.Key.StartsWith("acc.report.")).Select(p => p.Key)
+            .Concat(_selected.Where(k => FormPermission.IsKey(k) && _forms.All(f => f.Key != k))).ToHashSet();
     }
 
     private async Task SaveAsync()

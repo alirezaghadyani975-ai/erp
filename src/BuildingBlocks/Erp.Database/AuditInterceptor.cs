@@ -30,6 +30,9 @@ public sealed class AuditScope
 /// </summary>
 public sealed class AuditInterceptor(ICurrentUser user, AuditScope scope, RecordVersions versions, IServiceProvider services) : SaveChangesInterceptor
 {
+    /// <summary>ستونی که مقدارش در لاگ نمی‌آید (متن فنی بلند): HasAnnotation(AuditInterceptor.NoAudit, true).</summary>
+    public const string NoAudit = "Erp:NoAudit";
+
     private const int RowsPerBatch = 150;
 
     private static readonly JsonSerializerOptions Json = new()
@@ -239,7 +242,8 @@ public sealed class AuditInterceptor(ICurrentUser user, AuditScope scope, Record
 
     /// <summary>فیلدهای قابل ثبت: نه کلید، نه فایل/باینری، نه نسخه ردیف.</summary>
     private static bool Auditable(IProperty p) =>
-        !p.IsPrimaryKey() && !p.IsConcurrencyToken && p.ClrType != typeof(byte[]) && p.ValueGenerated != ValueGenerated.OnAddOrUpdate;
+        !p.IsPrimaryKey() && !p.IsConcurrencyToken && p.ClrType != typeof(byte[]) && p.ValueGenerated != ValueGenerated.OnAddOrUpdate
+        && p.FindAnnotation(NoAudit) is null;
 
     private static long KeyOf(EntityEntry e, bool original)
     {

@@ -2,6 +2,7 @@ using Erp.Accounting.Application;
 using Erp.BaseData.Application;
 using Erp.Costing.Application;
 using Erp.Expenses.Application;
+using Erp.Forms.Application;
 using Erp.Security.Application;
 using Erp.SharedKernel.Security;
 using Erp.Treasury.Application;
@@ -38,7 +39,19 @@ public static class AppMenu
                 : Permissions is null || Permissions.Any(access.Has);
     }
 
+    private const string FormsModule = "فرم‌های شرکت";
+
     private static string[] P(params string[] keys) => keys;
+
+    /// <summary>منو با فرم‌هایی که شرکت با فرم‌ساز ساخته است: هم‌گروه‌ها کنار هم، بی‌گروه‌ها اول.</summary>
+    public static Node[] WithForms(IReadOnlyList<MenuFormDto> forms)
+    {
+        if (forms.Count == 0) return Tree;
+        static Node Link(MenuFormDto f) => new(f.Title, Icons.Material.Outlined.Description, $"/f/{f.Code}", P(FormPermission.Of(f.Code, "view")));
+        Node[] own = [.. forms.Where(f => f.MenuGroup is null).Select(Link),
+            .. forms.Where(f => f.MenuGroup is not null).GroupBy(f => f.MenuGroup!).Select(g => new Node(g.Key, Icons.Material.Outlined.Folder, Children: [.. g.Select(Link)]))];
+        return [.. Tree.Select(n => n.Title == FormsModule ? n with { Children = [.. own, .. n.Children!] } : n)];
+    }
 
     public static readonly Node[] Tree =
     [
@@ -194,6 +207,8 @@ public static class AppMenu
                 new("تعاریف خزانه‌داری", Icons.Material.Outlined.Tune, "/treasury/setup", P(T.Setup)),
             ]),
         ]),
+        // فرم‌های منتشرشده خود شرکت با WithForms بالای این می‌آیند
+        new(FormsModule, Icons.Material.Outlined.DynamicForm, Children: [new("فرم‌ساز", Icons.Material.Outlined.DesignServices, "/forms", P(FormsPermissions.Design))]),
         new("اطلاعات پایه", Icons.Material.Outlined.Storage, Children:
         [
             new("مشخصات شرکت", Icons.Material.Outlined.Business, "/base/company", P(B.Company)),
@@ -335,6 +350,7 @@ public static class AppMenu
         ("/base/banks", P(B.Banks)),
         ("/base/year-settings", P(B.VatRates, AS.Groups)),
         ("/base/company", P(B.Company)),
+        ("/forms", P(FormsPermissions.Design)),
         ("/admin/users", P(S.Users)),
         ("/admin/roles", P(S.Roles)),
         ("/admin/companies", P(S.Companies)),

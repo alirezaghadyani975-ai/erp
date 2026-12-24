@@ -41,7 +41,13 @@ public sealed class PrintDoc
     public string? Note { get; set; }
     public required string[] Signs { get; init; }
     public bool Landscape { get; init; }
+    /// <summary>جدول‌های دیگر فرم با عنوان (فرم‌های شرکت چند جدول دارند).</summary>
+    public List<PrintTable> Tables { get; init; } = [];
+    /// <summary>متن‌های بلند با عنوان، بعد از جدول‌ها.</summary>
+    public List<(string Label, string Value)> Texts { get; init; } = [];
 }
+
+public sealed record PrintTable(string Title, List<PrintColumn> Columns, List<string?[]> Rows, string?[]? Footer);
 
 /// <summary>
 /// ساخت نسخه چاپی فرم‌ها. خود فرم از سرویسش خوانده می‌شود، پس مجوز مشاهده و محدوده داده همان‌جا کنترل می‌شود؛
@@ -51,7 +57,7 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
 {
     public static readonly IReadOnlySet<string> Entities = new HashSet<string>
     {
-        "Quote", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice", "Asset",
+        "Quote", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice", "Asset", "FormRecord",
     };
 
     private T S<T>() where T : notnull => services.GetRequiredService<T>();
@@ -171,6 +177,24 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                         return (string?[])[$"{i + 1}", l.ItemCode, l.ItemTitle, l.UnitTitle, Q(l.Book), final is { } x ? Q(x) : "شمرده نشد", d < 0 ? Q(-d.Value) : null, d > 0 ? Q(d.Value) : null, l.Note];
                     }).ToList(),
                     Description = f.Description, Signs = ["انباردار", "نماینده مالی", "تأیید مدیریت"],
+                };
+            }
+            case "FormRecord":
+            {
+                var f = await S<Erp.Forms.Application.FormRecordService>().GetAsync(id, ct);
+                var fields = f.Form.Definition.Fields.Where(x => Erp.Forms.Domain.FormEngine.IsVisible(x, f.Values)).ToList();
+                string? Text(Erp.Forms.Domain.FormField x, Erp.Forms.Domain.FieldValue v) => Erp.Api.Components.Pages.Forms.FormRecordList.Show(x, v);
+                bool Number(Erp.Forms.Domain.FormField x) => Erp.Forms.Domain.FieldTypes.IsNumeric(x.Type);
+                return new PrintDoc
+                {
+                    Title = f.Form.Title, No = Format.No(f.RecordNo), Date = f.Date, Columns = [], Rows = [],
+                    Info = [.. fields.Where(x => !x.IsTable && x.Type is not (Erp.Forms.Domain.FieldType.Heading or Erp.Forms.Domain.FieldType.LongText)).Select(x => (x.Title, Text(x, f.Values[x.Key])))],
+                    Texts = [.. fields.Where(x => x.Type == Erp.Forms.Domain.FieldType.LongText && !string.IsNullOrWhiteSpace(f.Values[x.Key].Text)).Select(x => (x.Title, f.Values[x.Key].Text!))],
+                    Tables = [.. fields.Where(x => x.IsTable && f.Values.Rows(x.Key).Count > 0).Select(t => new PrintTable(t.Title, [RowNo, .. t.Columns.Select(c => new PrintColumn(c.Title, Number(c) ? "num" : null))],
+                        [.. f.Values.Rows(t.Key).Select((r, i) => (string?[])[(i + 1).ToString(), .. t.Columns.Select(c => Text(c, r[c.Key]))])],
+                        t.Columns.Any(c => c.Total)
+                            ? ["جمع", .. t.Columns.Select(c => c.Total ? Q(f.Values.Rows(t.Key).Sum(r => r[c.Key].Number ?? 0)) : null)] : null))],
+                    Landscape = fields.Any(x => x.Columns.Count > 6), Signs = ["ثبت‌کننده", "تأییدکننده"],
                 };
             }
             case "Asset":

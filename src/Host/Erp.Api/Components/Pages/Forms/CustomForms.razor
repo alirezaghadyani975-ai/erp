@@ -1,0 +1,83 @@
+@page "/forms"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+@inject CustomFormMenu FormMenu
+
+<TabTitle Text="فرم‌ساز" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">فرم‌ساز</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/forms/new"))">فرم جدید</MudButton>
+</MudStack>
+<PageHelp>
+    فرم‌هایی که خود شرکت لازم دارد (درخواست خرید، مرخصی، مأموریت و ...) اینجا طراحی و منتشر می‌شوند و بعد در منوی «فرم‌های شرکت» می‌آیند.
+    تا «انتشار» نزنید، تغییر طرح روی کاربران اثری ندارد.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable T="FormListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" SortLabel="مرتب‌سازی" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => Tabs.Go($"/forms/{a.Item!.Id}/design"))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="FormListItemDto" SortBy="@(x => x.Title)">فرم</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="FormListItemDto" SortBy="@(x => x.MenuGroup ?? "")">گروه منو</MudTableSortLabel></MudTh>
+            <MudTh>وضعیت</MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="FormListItemDto" SortBy="@(x => x.RecordCount)">رکورد</MudTableSortLabel></MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Title</MudTd>
+            <MudTd>@context.MenuGroup</MudTd>
+            <MudTd><FormStatus Version="context.CurrentVersion" HasChanges="context.HasChanges" IsActive="context.IsActive" /></MudTd>
+            <MudTd Class="num">@context.RecordCount</MudTd>
+            <MudTd>
+                <span @onclick:stopPropagation="true">
+                    <MudMenu Icon="@Icons.Material.Outlined.MoreVert" Dense="true" Size="Size.Small" AriaLabel="@($"کارهای {context.Title}")">
+                        @if (context.CurrentVersion is not null)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Outlined.OpenInNew" OnClick="@(() => Tabs.Go($"/f/{context.Code}"))">باز کردن فرم</MudMenuItem>
+                            <MudMenuItem Icon="@(context.IsActive ? Icons.Material.Outlined.VisibilityOff : Icons.Material.Outlined.Visibility)" OnClick="() => SetActiveAsync(context)">@(context.IsActive ? "غیرفعال کردن" : "فعال کردن")</MudMenuItem>
+                        }
+                        <MudMenuItem Icon="@Icons.Material.Outlined.ContentCopy" OnClick="@(() => Tabs.Go($"/forms/new?copy={context.Id}"))">کپی به فرم جدید</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Delete" Disabled="context.RecordCount > 0" OnClick="() => DeleteAsync(context)">حذف</MudMenuItem>
+                    </MudMenu>
+                </span>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">هنوز فرمی ساخته نشده است. «فرم جدید» را بزنید؛ چند فرم آماده هم هست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private List<FormListItemDto> _rows = [];
+    private bool _loading = true;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var r = await Backend.Run<FormDesignService, List<FormListItemDto>>(s => s.ListAsync(default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private async Task SetActiveAsync(FormListItemDto f)
+    {
+        var r = await Backend.Run<FormDesignService>(s => s.SetActiveAsync(f.Id, !f.IsActive, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        await FormMenu.ReloadAsync();
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(FormListItemDto f)
+    {
+        if (!await Dialogs.DeleteAsync($"فرم «{f.Title}»")) return;
+        var r = await Backend.Run<FormDesignService>(s => s.DeleteAsync(f.Id, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        await FormMenu.ReloadAsync();
+        await LoadAsync();
+    }
+}

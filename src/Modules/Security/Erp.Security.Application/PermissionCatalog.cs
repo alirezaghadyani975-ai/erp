@@ -42,9 +42,10 @@ public sealed class PermissionCatalog
 
     public IReadOnlyList<PermissionDef> All { get; }
 
-    public bool Contains(string key) => _byKey.ContainsKey(key);
+    /// <summary>مجوز ماژول‌ها یا مجوز فرم‌های خود شرکت‌ها.</summary>
+    public bool Contains(string key) => _byKey.ContainsKey(key) || FormPermission.IsKey(key);
 
-    public string Title(string key) => _byKey.TryGetValue(key, out var p) ? p.Title : key;
+    public string Title(string key) => _byKey.TryGetValue(key, out var p) ? p.Title : FormPermission.IsKey(key) ? $"فرم شرکت ({key})" : key;
 
     /// <summary>
     /// مجوز «مشاهده» لازمه هر کار دیگر روی همان فرم است (بدون آن فهرست و خود فرم باز نمی‌شود)؛
@@ -56,7 +57,7 @@ public sealed class PermissionCatalog
         foreach (var key in result.ToList())
         {
             var view = ViewOf(key);
-            if (view is not null && _byKey.ContainsKey(view)) result.Add(view);
+            if (view is not null && Contains(view)) result.Add(view);
         }
         return result;
     }

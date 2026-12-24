@@ -2,9 +2,10 @@
 @implements IDisposable
 @inject NavigationManager Nav
 @inject Erp.Api.Infrastructure.AppSession Session
+@inject CustomFormMenu FormMenu
 
 <nav class="side-nav" aria-label="منوی اصلی">
-    @foreach (var node in AppMenu.Tree.Where(n => n.IsVisible(Session)))
+    @foreach (var node in _tree.Where(n => n.IsVisible(Session)))
     {
         if (node.Children is { } children)
         {
@@ -35,15 +36,33 @@
     /// <summary>کاربر نشست: با بارگذاری یا عوض شدنش منو دوباره رندر می‌شود (مجوزها از نشست خوانده می‌شود).</summary>
     [Parameter] public object? User { get; set; }
 
+    /// <summary>منوی ثابت و فرم‌های خود شرکت.</summary>
+    private AppMenu.Node[] _tree = AppMenu.Tree;
     private AppMenu.Node? _module, _current;
     private HashSet<AppMenu.Node> _path = [];
     private readonly HashSet<AppMenu.Node> _groups = [];
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        foreach (var g in Flatten(AppMenu.Tree).Where(n => n.Children is not null && n.Expanded)) _groups.Add(g);
+        foreach (var g in Flatten(_tree).Where(n => n.Children is not null && n.Expanded)) _groups.Add(g);
         Nav.LocationChanged += OnLocation;
+        FormMenu.Changed += OnFormsChanged;
         Locate();
+        await LoadFormsAsync();
+    }
+
+    private void OnFormsChanged() => InvokeAsync(async () => { await LoadFormsAsync(); StateHasChanged(); });
+
+    private async Task LoadFormsAsync()
+    {
+        var next = AppMenu.WithForms(await FormMenu.ItemsAsync());
+        if (next == _tree) return;
+        var open = _module?.Title;
+        _tree = next;
+        foreach (var g in Flatten(_tree).Where(n => n.Children is not null && n.Expanded)) _groups.Add(g);
+        _current = null;
+        Locate();
+        _module = _tree.FirstOrDefault(n => n.Title == (_current is null ? open : _module?.Title ?? open));
     }
 
     private void OnLocation(object? sender, LocationChangedEventArgs e) => InvokeAsync(() => { Locate(); StateHasChanged(); });
@@ -61,7 +80,7 @@
                 && h.Length > (best.LastOrDefault()?.Href?.Length ?? 0)) best = here;
             foreach (var c in n.Children ?? []) Walk(c, here);
         }
-        foreach (var n in AppMenu.Tree) Walk(n, []);
+        foreach (var n in _tree) Walk(n, []);
 
         var changed = _current != best.LastOrDefault();
         _current = best.LastOrDefault();
@@ -98,5 +117,9 @@
         }
     };
 
-    public void Dispose() => Nav.LocationChanged -= OnLocation;
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocation;
+        FormMenu.Changed -= OnFormsChanged;
+    }
 }

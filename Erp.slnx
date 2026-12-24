@@ -22,6 +22,11 @@
     <Project Path="src/Modules/Expenses/Erp.Expenses.Domain/Erp.Expenses.Domain.csproj" />
     <Project Path="src/Modules/Expenses/Erp.Expenses.Infrastructure/Erp.Expenses.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Forms/">
+    <Project Path="src/Modules/Forms/Erp.Forms.Application/Erp.Forms.Application.csproj" />
+    <Project Path="src/Modules/Forms/Erp.Forms.Domain/Erp.Forms.Domain.csproj" />
+    <Project Path="src/Modules/Forms/Erp.Forms.Infrastructure/Erp.Forms.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Inventory/">
     <Project Path="src/Modules/Inventory/Erp.Inventory.Application/Erp.Inventory.Application.csproj" />
     <Project Path="src/Modules/Inventory/Erp.Inventory.Contracts/Erp.Inventory.Contracts.csproj" />

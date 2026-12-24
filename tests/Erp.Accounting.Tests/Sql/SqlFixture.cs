@@ -2,6 +2,7 @@ using Erp.Accounting.Infrastructure;
 using Erp.BaseData.Infrastructure;
 using Erp.Costing.Infrastructure;
 using Erp.Assets.Infrastructure;
+using Erp.Forms.Infrastructure;
 using Erp.Expenses.Infrastructure;
 using Erp.Inventory.Infrastructure.Persistence;
 using Erp.Payroll.Infrastructure;
@@ -58,6 +59,7 @@ public sealed class SqlFixture : IAsyncLifetime
         services.AddAccountingModule();
         services.AddExpensesModule();
         services.AddAssetsModule();
+        services.AddFormsModule();
         services.AddInventoryModule();
         services.AddPurchasesModule();
         services.AddSalesModule();
