@@ -54,6 +54,8 @@ public sealed class SqlFixture : IAsyncLifetime
         services.AddSingleton<IAccessControl>(TestAccess.Instance);
         services.AddSingleton<IRecordAccess, FakeRecordAccess>();
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<Erp.Forms.Application.IUserDirectory, FakeUserDirectory>();
+        services.AddSingleton<Erp.Forms.Application.IHttpCaller, FakeHttpCaller>();
         services.AddBaseDataModule();
         services.AddCostingModule();
         services.AddAccountingModule();

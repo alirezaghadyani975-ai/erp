@@ -20,7 +20,7 @@ namespace Erp.Accounting.Application.Posting;
 /// معین و طرف هر ردیف از الگوی همان نوع سند، تفصیلی‌ها از داده‌های سند منبع به ترتیب قاعده تفصیلی معین.
 /// همه کنترل‌های سند دستی (قاعده تفصیلی، ماهیت عامل، وظیفه مرکز، تراز، سال و دوره باز) این‌جا هم برقرار است.
 /// </summary>
-public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProvider clock, IUnitOfWork uow, FundGuard funds) : IVoucherPosting
+public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProvider clock, IUnitOfWork uow, FundGuard funds) : IVoucherPosting, IVoucherDrafts
 {
     public async Task<PostedVoucher> PostAsync(PostingRequest request, CancellationToken ct)
     {
@@ -124,6 +124,41 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
     }
 
     // ------------------------------------------------------------------
+
+    async Task<(long Id, int TempNo)> IVoucherDrafts.CreateAsync(DateOnly date, string description, IReadOnlyList<VoucherDraftLine> lines, CancellationToken ct)
+    {
+        var fiscalYear = await FiscalYearOfAsync(date, ct);
+        var candidates = await LoadDetailsAsync(lines.SelectMany(l => l.Details).Distinct().ToList(), ct);
+        var codes = lines.SelectMany(l => l.DetailCodes).Distinct().ToList();
+        var byCode = await db.DetailAccounts.AsNoTracking().Where(d => codes.Contains(d.Code)).ToDictionaryAsync(d => d.Code, ct);
+        var accountCodes = lines.Select(l => l.AccountCode).Distinct().ToList();
+        var accounts = await db.Accounts.Include(a => a.DetailLevels).ThenInclude(l => l.AllowedTypes).AsNoTracking()
+            .Where(a => a.Level == AccountLevel.Subsidiary && accountCodes.Contains(a.Code)).ToDictionaryAsync(a => a.Code, ct);
+
+        await using var tx = await uow.BeginAsync(ct);
+        await uow.LockAsync(VoucherLocks.TempNo(fiscalYear.Id), ct);
+        var tempNo = (await db.Vouchers.Where(v => v.FiscalYearId == fiscalYear.Id).MaxAsync(v => (int?)v.TempNo, ct) ?? 0) + 1;
+        var voucher = Voucher.Create(fiscalYear, tempNo, date, description, user.UserId, clock.GetUtcNow().UtcDateTime);
+        foreach (var line in lines)
+        {
+            var account = accounts.GetValueOrDefault(line.AccountCode) ?? throw new DomainException($"معین {line.AccountCode} پیدا نشد.");
+            var details = line.DetailCodes.Select(c => byCode.GetValueOrDefault(c) ?? throw new DomainException($"تفصیلی {c} پیدا نشد."))
+                .Concat(line.Details.SelectMany(d => candidates[d])).ToList();
+            var levels = new List<DetailAccount?>();
+            foreach (var level in account.DetailLevels.OrderBy(l => l.LevelNo))
+            {
+                var match = details.FirstOrDefault(d => !levels.Contains(d) && account.AcceptsDetail(level.LevelNo, d.DetailTypeId));
+                if (match is null && level.IsRequired) throw new DomainException($"معین «{account.Code} - {account.Title}» در سطح {level.LevelNo} تفصیلی لازم دارد که داده نشده است.");
+                if (match is null) break;
+                levels.Add(match);
+            }
+            voucher.AddLine(account, levels, line.Debit, line.Credit, new LineExtras(line.Description));
+        }
+        db.Vouchers.Add(voucher);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return (voucher.Id, tempNo);
+    }
 
     private sealed record ResolvedLine(string Title, Account Account, IReadOnlyList<DetailAccount?> Details,
         decimal Debit, decimal Credit, string? Description, string? FollowUpNo, DateOnly? FollowUpDate);

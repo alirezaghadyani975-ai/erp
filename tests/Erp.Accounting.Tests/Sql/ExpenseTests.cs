@@ -11,7 +11,12 @@ using Erp.Costing.Application.Setup;
 using Erp.Costing.Contracts;
 using Erp.Expenses.Application;
 using Erp.Expenses.Domain;
+using Erp.Forms.Application;
+using Erp.Forms.Domain;
 using Erp.SharedKernel.Domain;
+using Erp.Treasury.Application;
+using Erp.Treasury.Contracts;
+using Erp.Treasury.Domain;
 
 namespace Erp.Accounting.Tests.Sql;
 
@@ -116,6 +121,37 @@ public class ExpenseTests(SqlFixture db)
 
         await db.Run<ExpenseInvoiceService>(x => x.DeleteAsync(id, default));
         await Assert.ThrowsAsync<NotFoundException>(() => Voucher(after.VoucherId));
+    }
+
+    [Fact]
+    public async Task Unapproved_invoice_is_not_settled_even_automatically()
+    {
+        if (!db.Enabled) return;
+        var s = await SeedAsync();
+        var p = new ProcessDefinition { Start = StartMode.OnCreate, Gate = true, Owners = [new AssigneeRef(1, "کاربر یک")] };
+        var n = p.Add(NodeKind.Task, "تأیید هزینه", x => x.Assignee = new AssigneeRule { Kind = AssigneeKind.User, Refs = [new AssigneeRef(1, "کاربر یک")] });
+        ProcessDefinition.Outcome(n, "تأیید", OutcomeStyle.Approve, p.Add(NodeKind.End, "تأیید شد").Key);
+        var process = await db.Run<ProcessDesignService, int>(x => x.CreateAsync("تأیید هزینه تست", "ExpenseInvoice", null, null, default));
+        await db.Run<ProcessDesignService>(x => x.SaveDraftAsync(process, new SaveProcessDraftRequest("تأیید هزینه تست", null, p), default));
+        await db.Run<ProcessDesignService, int>(x => x.PublishAsync(process, default));
+        try
+        {
+            var roles = await db.Run<PersonService, List<PersonRoleTypeDto>>(x => x.GetRoleTypesAsync(false, default));
+            var supplier = await db.Run<PersonService, int>(x => x.CreateAsync(new SavePersonRequest { Kind = PersonKind.Natural, FirstName = "پیمانکار", LastName = "تأییدی", RoleIds = [roles.Single(r => r.Code == RoleCodes.Supplier).Id] }, default));
+            var invoice = await db.Run<ExpenseInvoiceService, long>(x => x.CreateAsync(Request(s with { Supplier = supplier }, "G-1", 0, PayableKind.Trade, new ExpenseLineRequest(s.Rent, s.Admin, 800)), default));
+            var box = await db.Run<TreasurySetupService, int>(x => x.SaveCashBoxAsync(null, new SaveCashBoxRequest("صندوق تأیید هزینه", true, null), default));
+            var type = await db.Run<SettlementService, short?>(x => x.TypeForAsync(InvoiceKind.Expense, invoice, default));
+            SaveReceiptPaymentRequest Pay(List<SettlementInput>? settle) => new("1407/02/20", supplier, type!.Value, null, [new TreasuryLineRequest(Instrument.Cash, box, null, 800)], Settlements: settle);
+
+            Assert.Contains("تأیید نشده", (await Assert.ThrowsAsync<DomainException>(() => db.Run<PaymentService, long>(x => x.CreateAsync(Pay([new SettlementInput(InvoiceKind.Expense, invoice, 800)]), default)))).Message);
+            await db.Run<PaymentService, long>(x => x.CreateAsync(Pay(null), default)); // علی‌الحساب آزاد است
+            Assert.Equal(0, await db.Run<SettlementService, int>(x => x.AutoAsync(SettlementSource.Payment, supplier, default)));
+
+            var task = (await db.Run<ProcessTaskService, ProcessStateDto?>(x => x.StateAsync("ExpenseInvoice", invoice, default)))!.Tasks.Single().Id;
+            await db.Run<ProcessTaskService, string>(x => x.DecideAsync(task, "O1", null, null, default));
+            Assert.Equal(1, await db.Run<SettlementService, int>(x => x.AutoAsync(SettlementSource.Payment, supplier, default)));
+        }
+        finally { await db.Run<ProcessDesignService>(x => x.SetActiveAsync(process, false, default)); }
     }
 
     [Fact]

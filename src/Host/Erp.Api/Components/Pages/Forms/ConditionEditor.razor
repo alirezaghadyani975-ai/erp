@@ -1,0 +1,107 @@
+@* شرط بدون کد: «فیلد، مقایسه، مقدار یا فیلد دیگر» با «همه» یا «یکی»؛ برای حالت پیچیده فرمول. در کارها، مسیر فرایند و شرط شروع همین به کار می‌رود. *@
+
+<div class="cond">
+    @if (Value.Formula is not null)
+    {
+        <div class="rule-formula">@(string.IsNullOrWhiteSpace(Value.Formula) ? "فرمول هنوز ساخته نشده" : FormulaText.Persian(Value.Formula, Variables))</div>
+        <MudStack Row="true" Spacing="1">
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => (_formula, _formulaOpen) = (Value.Formula, true)">ساخت فرمول</MudButton>
+            <MudButton Size="Size.Small" OnClick="() => Set(() => Value.Formula = null)">شرط ساده</MudButton>
+        </MudStack>
+    }
+    else
+    {
+        @foreach (var (c, i) in Value.Clauses.Select((c, i) => (c, i)))
+        {
+            var option = Options.FirstOrDefault(o => o.Key == c.Key);
+            <div class="cond-row" @key="c">
+                @if (i > 0) { <button type="button" class="cond-join" title="عوض کردن «و» و «یا»" @onclick="() => Set(() => Value.Any = !Value.Any)">@(Value.Any ? "یا" : "و")</button> }
+                <MudSelect T="string" Value="c.Key" ValueChanged="k => Pick(c, k!)" Label="فیلد" ToStringFunc="TitleOf" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="cond-field">
+                    @foreach (var o in Options) { <MudSelectItem T="string" Value="o.Key">@o.Title <span class="muted">@o.Group</span></MudSelectItem> }
+                </MudSelect>
+                @if (option is not null)
+                {
+                    <MudSelect T="ConditionOp" Value="c.Op" ValueChanged="v => Set(() => c.Op = v)" Label="مقایسه" ToStringFunc="@(o => Condition.TitleOf(o, option.Type))" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="cond-op">
+                        @foreach (var op in Condition.OpsOf(option.Type)) { <MudSelectItem T="ConditionOp" Value="op">@Condition.TitleOf(op, option.Type)</MudSelectItem> }
+                    </MudSelect>
+                    @if (c.Op is not (ConditionOp.Empty or ConditionOp.NotEmpty))
+                    {
+                        <div class="cond-value">
+                            @if (c.Other is not null)
+                            {
+                                <MudSelect T="string" Value="c.Other" ValueChanged="v => Set(() => c.Other = v)" Label="فیلد دیگر" ToStringFunc="TitleOf" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                    @foreach (var o in Same(option).Where(o => o.Key != c.Key)) { <MudSelectItem T="string" Value="o.Key">@o.Title</MudSelectItem> }
+                                </MudSelect>
+                            }
+                            else if (option.Type == FieldType.Date && c.Value.Text == "today") { <MudTextField T="string" Value="@("امروز")" ReadOnly="true" Label="مقدار" Variant="Variant.Outlined" Margin="Margin.Dense" /> }
+                            else { <FieldInput Field="Sample(option)" Value="c.Value" Changed="Changed" /> }
+                        </div>
+                        @if (option.Type != FieldType.YesNo)
+                        {
+                            <MudMenu Icon="@Icons.Material.Outlined.MoreVert" Size="Size.Small" Dense="true" AriaLabel="مقایسه با چه چیزی">
+                                <MudMenuItem OnClick="() => Set(() => (c.Other, c.Value) = (null, new FieldValue()))">مقدار ثابت</MudMenuItem>
+                                @if (option.Type == FieldType.Date) { <MudMenuItem OnClick="@(() => Set(() => (c.Other, c.Value) = (null, new FieldValue { Text = "today" })))">امروز</MudMenuItem> }
+                                <MudMenuItem Disabled="@(Same(option).Count < 2)" OnClick="() => Set(() => c.Other = Same(option).First(o => o.Key != c.Key).Key)">یک فیلد دیگر</MudMenuItem>
+                            </MudMenu>
+                        }
+                    }
+                }
+                <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="() => Set(() => Value.Clauses.RemoveAt(i))" aria-label="حذف این مقایسه" />
+            </div>
+        }
+        <MudStack Row="true" Spacing="1">
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="Add" Disabled="Options.Count == 0">@(Value.Clauses.Count == 0 ? "افزودن شرط" : "شرط دیگر")</MudButton>
+            @if (Value.Clauses.Count == 0) { <MudButton Size="Size.Small" StartIcon="@Icons.Material.Outlined.Functions" OnClick="@(() => Set(() => Value.Formula = ""))">با فرمول</MudButton> }
+        </MudStack>
+    }
+</div>
+
+<MudDialog @bind-Visible="_formulaOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">فرمول شرط (نتیجه باید درست باشد)</MudText></TitleContent>
+    <DialogContent>@if (_formulaOpen) { <FormulaBuilder Value="@_formula" ValueChanged="v => _formula = v" Catalog="Variables" EmployeeSample="false" /> }</DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _formulaOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => { _formulaOpen = false; return Set(() => Value.Formula = _formula ?? ""); })">تأیید</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter, EditorRequired] public Condition Value { get; set; } = null!;
+    [Parameter, EditorRequired] public FormDefinition Definition { get; set; } = null!;
+    [Parameter] public FormField? Table { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private bool _formulaOpen;
+    private string? _formula;
+
+    private List<FieldOption> Options => DesignCatalog.Options(Definition, Table);
+    private List<FormulaVariableDto> Variables => Definition.Variables(Table).Select(v => new FormulaVariableDto(v.Code, v.Title, v.Group)).ToList();
+
+    private string? TitleOf(string? key) => Options.FirstOrDefault(o => o.Key == key)?.Title ?? (string.IsNullOrEmpty(key) ? null : "فیلد حذف‌شده");
+
+    /// <summary>فیلدهای هم‌جنس برای مقایسه با هم.</summary>
+    private List<FieldOption> Same(FieldOption o) => Options.Where(x => x.Type == o.Type || (x.Type.IsNumeric() && o.Type.IsNumeric()) || (x.Type is FieldType.Text or FieldType.LongText or FieldType.Choice && o.Type is FieldType.Text or FieldType.LongText or FieldType.Choice)).ToList();
+
+    /// <summary>ورودی مقدار از جنس خود فیلد (گزینه‌هایش، فهرست اشخاص، ...).</summary>
+    private FormField Sample(FieldOption o)
+    {
+        var f = Table?.Columns.FirstOrDefault(c => c.Key == o.Key) ?? Definition.Fields.FirstOrDefault(c => c.Key == o.Key);
+        return new FormField { Key = o.Key, Title = "مقدار", Type = o.Type == FieldType.Computed ? FieldType.Number : o.Type == FieldType.LongText ? FieldType.Text : o.Type, Options = f?.Options ?? [], Source = f?.Source, Decimals = 6 };
+    }
+
+    private Task Set(Action set)
+    {
+        set();
+        return Changed.InvokeAsync();
+    }
+
+    private Task Add() => Set(() => { var c = new ConditionClause(); Value.Clauses.Add(c); Reset(c, Options[0].Key); });
+
+    private Task Pick(ConditionClause c, string key) => Set(() => Reset(c, key));
+
+    private void Reset(ConditionClause c, string key)
+    {
+        var type = Options.First(o => o.Key == key).Type;
+        (c.Key, c.Op, c.Other, c.Value) = (key, Condition.OpsOf(type)[0], null, new FieldValue { Number = type == FieldType.YesNo ? 1 : null });
+    }
+}

@@ -11,6 +11,7 @@ namespace Erp.Database;
 public sealed class CompanyConnection(ICompanyContext company) : IUnitOfWork, IAsyncDisposable
 {
     private readonly List<Func<DbTransaction?, CancellationToken, Task>> _participants = [];
+    private readonly Queue<Func<CancellationToken, Task>> _beforeCommit = [];
     private DbTransaction? _transaction;
     private int _depth;
 
@@ -44,11 +45,18 @@ public sealed class CompanyConnection(ICompanyContext company) : IUnitOfWork, IA
     public Task LockAsync(string resource, CancellationToken ct = default) =>
         AppLock.TakeAsync(Connection, _transaction ?? throw new InvalidOperationException("قفل نوبت فقط داخل تراکنش گرفته می‌شود."), resource, ct);
 
+    /// <summary>کاری که باید در همین تراکنش و درست پیش از پایانش انجام شود (شروع فرایند بعد از کامل شدن فرم). بیرون از تراکنش مشترک نادیده گرفته می‌شود.</summary>
+    public void BeforeCommit(Func<CancellationToken, Task> action)
+    {
+        if (_transaction is not null) _beforeCommit.Enqueue(action);
+    }
+
     private async Task EndAsync(bool commit, CancellationToken ct)
     {
         var tx = _transaction!;
         _transaction = null;
         _depth = 0;
+        _beforeCommit.Clear();
         foreach (var p in _participants) await p(null, ct);
         if (commit) await tx.CommitAsync(ct);
         else await tx.RollbackAsync(ct);
@@ -67,9 +75,16 @@ public sealed class CompanyConnection(ICompanyContext company) : IUnitOfWork, IA
 
         public async Task CommitAsync(CancellationToken ct = default)
         {
+            if (!outer)
+            {
+                _done = true;
+                owner._depth--;
+                return;
+            }
+            // خطا در این کارها تراکنش را برمی‌گرداند (DisposeAsync)
+            while (owner._beforeCommit.TryDequeue(out var action)) await action(ct);
             _done = true;
-            if (outer) await owner.EndAsync(commit: true, ct);
-            else owner._depth--;
+            await owner.EndAsync(commit: true, ct);
         }
 
         public async ValueTask DisposeAsync()

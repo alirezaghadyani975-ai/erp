@@ -545,3 +545,98 @@ html[data-theme=dark] .org-vacant { color: var(--mud-palette-warning); }
 .form-computed { font-weight: 600; }
 .form-switch { margin-top: 24px; }
 .ref-link label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 2px; }
+
+/* ---------- کارهای خودکار، شرط و مقدار در فرم‌ساز و فرایندساز ---------- */
+.form-button { padding-top: 22px; }
+.steps { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.steps > .mud-menu { align-self: flex-start; }
+.step-row { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.step-row.bad { border-color: var(--mud-palette-warning); }
+.step-no { flex: none; display: grid; place-items: center; width: 20px; height: 20px; font-size: .74rem; color: var(--muted); }
+.step-text { font: inherit; color: inherit; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 4px 0; text-align: start; background: none; border: 0; cursor: pointer; }
+.step-text b { display: flex; align-items: center; gap: 6px; font-size: .84rem; font-weight: 600; }
+.step-text .muted { font-size: .78rem; line-height: 1.6; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.step-section { font-size: .84rem; font-weight: 600; margin-top: 4px; }
+.step-card { padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.event-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+.event-grid > div { display: flex; flex-direction: column; gap: 8px; }
+.map-row { display: flex; align-items: flex-end; gap: 8px; }
+.map-row > :first-child, .map-row > .mud-input-control { flex: 1; min-width: 0; }
+.map-label { flex: 0 0 34% !important; padding-bottom: 9px; font-size: .88rem; }
+.value-editor { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; flex: 1; }
+.value-editor > .value-mode { flex: 0 1 200px; }
+.value-main { flex: 1 1 200px; min-width: 0; }
+.rule-button { font: inherit; font-size: .88rem; color: inherit; width: 100%; min-height: 40px; text-align: start; border: 1px solid var(--line); cursor: pointer; }
+.template-text { display: flex; align-items: flex-start; gap: 4px; }
+.template-text > .mud-input-control { flex: 1; }
+.template-text > .mud-menu { margin-top: 24px; }
+.cond { display: flex; flex-direction: column; gap: 8px; }
+.cond-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; }
+.cond-row > .mud-menu, .cond-row > .mud-icon-button { margin-bottom: 4px; }
+.cond-row .cond-field { flex: 2 1 150px; }
+.cond-row .cond-op { flex: 1 1 110px; }
+.cond-row .cond-value { flex: 2 1 140px; min-width: 0; }
+.cond-join { font: inherit; font-size: .8rem; flex: none; width: 34px; height: 28px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--soft); color: inherit; cursor: pointer; }
+.ai-step { display: flex; gap: 12px; margin-bottom: 16px; }
+.ai-step > div { flex: 1; min-width: 0; }
+.ai-prompt { width: 100%; height: 140px; margin-top: 6px; padding: 8px; font: .78rem/1.5 monospace; color: inherit; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; }
+
+/* ---------- نقشه فرایند ---------- */
+.pmap-scroll { overflow: auto; max-height: calc(100vh - var(--bar) - var(--tabs) - 150px); min-height: 240px; }
+.pmap { position: relative; margin: 0 auto; direction: ltr; }
+.pmap > svg { position: absolute; inset: 0; }
+.pmap-edge { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .75; }
+.pmap-edge.back { stroke-dasharray: 5 4; }
+.pmap-edge.walked { stroke: var(--accent); stroke-width: 2.5; opacity: 1; }
+.pmap-arrow { fill: var(--muted); }
+.pmap-start { fill: var(--accent); }
+.pmap-start-text { position: absolute; direction: rtl; font-size: .82rem; color: var(--muted); white-space: nowrap; }
+.pmap-label { position: absolute; transform: translate(-50%, -50%); max-width: 130px; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; font-size: .74rem; line-height: 1.7; background: var(--paper); color: var(--ink); border-radius: 4px; }
+.pmap-plus { position: absolute; transform: translate(-50%, -50%); }
+.pmap-plus .mud-icon-button { width: 22px; height: 22px; padding: 0; background: var(--paper); border: 1px solid var(--muted); color: var(--muted); }
+.pmap-plus .mud-icon-button:hover, .pmap-plus .mud-icon-button:focus-visible { border-color: var(--accent); color: var(--accent); background: var(--soft); }
+.pmap-plus .mud-icon-root { font-size: 1rem; }
+.pnode { position: absolute; width: 196px; height: 62px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; direction: rtl; text-align: start; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.pnode:disabled { cursor: default; color: inherit; }
+.pnode:not(:disabled):hover { border-color: var(--muted); }
+.pnode > .mud-icon-root { flex: none; color: var(--muted); }
+.pnode-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pnode-text b { font-size: .86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pnode-text span { font-size: .75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pnode.task { border-inline-start: 4px solid var(--accent); }
+.pnode.auto { border-radius: 20px; background: var(--soft); }
+.pnode.end { border-radius: 31px; }
+.pnode.end.approve > .mud-icon-root { color: var(--mud-palette-success); }
+.pnode.end.reject > .mud-icon-root { color: var(--mud-palette-error); }
+.pnode.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pnode.active { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.pnode.ahead { opacity: .62; }
+.pnode.bad { border-color: var(--mud-palette-warning); }
+.pnode .pnode-bad { color: var(--mud-palette-warning) !important; }
+.process-designer { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 12px; align-items: start; }
+.process-designer.no-side { grid-template-columns: 1fr; }
+.process-settings { position: sticky; top: calc(var(--bar) + var(--tabs) + 8px); max-height: calc(100vh - var(--bar) - var(--tabs) - 24px); overflow: auto; }
+@media (max-width: 1100px) {
+    .process-designer { grid-template-columns: 1fr; }
+    .process-settings { position: static; max-height: none; }
+}
+.outcome-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+
+/* ---------- کارتابل و نوار فرایند ---------- */
+.process-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--line); border-inline-start: 4px solid var(--accent); border-radius: 8px; background: var(--paper); font-size: .9rem; }
+.process-bar.done { border-inline-start-color: var(--mud-palette-success); }
+.process-bar.rejected { border-inline-start-color: var(--mud-palette-error); }
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline li { position: relative; padding: 0 18px 14px 0; font-size: .88rem; }
+.timeline li::before { content: ""; position: absolute; inset-inline-start: 0; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.timeline li::after { content: ""; position: absolute; inset-inline-start: 4px; top: 18px; bottom: -4px; border-inline-start: 1px solid var(--line); }
+.timeline li:last-child::after { display: none; }
+.timeline li.person::before { background: var(--accent); }
+.timeline li.end::before { background: var(--mud-palette-success); }
+.timeline .note { margin-top: 4px; padding: 6px 10px; border-radius: 6px; background: var(--soft); white-space: pre-line; }
+.task-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; }
+@media (max-width: 1000px) { .task-layout { grid-template-columns: minmax(0, 1fr); } }
+.task-decide { position: sticky; bottom: 0; z-index: 5; }
+.late { color: var(--mud-palette-error); font-weight: 600; }
+@media print { .process-bar { display: none; } }
+.sql-box textarea { font-family: Consolas, 'Courier New', monospace !important; font-size: .84rem; line-height: 1.6; direction: ltr; text-align: left; }

@@ -118,7 +118,7 @@ public class CustomFormTests(SqlFixture db)
         d.Fields.RemoveAll(f => f.Key == old.Key);
         var added = d.Add(FieldType.YesNo, "فیلد تازه");
         await db.Run<FormDesignService>(s => s.SaveDraftAsync(id, new SaveFormDraftRequest("فرم نسخه تست", "آزمایشی", null, d), default));
-        Assert.Equal(1, (await db.Run<FormRecordService, (FormViewDto Form, FormValues)>(s => s.NewAsync(code, default))).Form.VersionNo); // هنوز منتشر نشده
+        Assert.Equal(1, (await db.Run<FormRecordService, NewFormDto>(s => s.NewAsync(code, default))).Form.VersionNo); // هنوز منتشر نشده
         Assert.Equal(2, await Design(s => s.PublishAsync(id, default)));
         var second = await db.Run<FormRecordService, long>(s => s.CreateAsync(code, new SaveFormRecordRequest("1405/03/02", new FormValues { Fields = { [name.Key] = new() { Text = "دومی" }, [added.Key] = new() { Number = 1 } } }), default));
 

@@ -118,6 +118,7 @@ public static class DependencyInjection
         services.AddScoped<SubstituteService>();
         services.AddScoped<EmployeeUserService>();
         services.AddScoped<OrgReportService>();
+        services.AddScoped<IOrgDirectory, OrgDirectory>();
         services.AddScoped<IReminderSource, OrgReminders>();
         return services;
     }

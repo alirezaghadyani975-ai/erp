@@ -118,3 +118,39 @@ public sealed class PersonInfoRef
     public string? IssueCity { get; init; }
     public string? Nationality { get; init; }
 }
+
+/// <summary>یک نفر در مسیر تأیید؛ کارمند بی‌کاربر هم می‌آید تا معلوم باشد کار پیش کیست.</summary>
+/// <param name="Kind">۱ شاغل، ۲ سرپرست موقت، ۳ جانشین.</param>
+public sealed record OrgMemberRef(int EmployeeId, int? UserId, string Name, byte Kind);
+
+/// <summary>یک پست با کسانی که امروز می‌توانند به جایش تصمیم بگیرند.</summary>
+/// <param name="RankOrder">ترتیب رده از بالا به پایین؛ خالی = رده ندارد.</param>
+public sealed record OrgPostRef(int PositionId, string Title, int? RankId, int? RankOrder, IReadOnlyList<OrgMemberRef> Members);
+
+/// <summary>
+/// چارت سازمانی برای فرایندساز. تنها قاعده «چه کسی تأیید می‌کند» همین‌جاست (OrgDay.ApprovalPath): شاغل، بعد سرپرست، بعد جانشین؛
+/// پله‌ای که کسی ندارد نمی‌آید و هیچ‌کس درخواست خودش را تأیید نمی‌کند.
+/// </summary>
+public interface IOrgDirectory
+{
+    /// <summary>مدیران یک کارمند از مدیر مستقیم تا بالا.</summary>
+    Task<List<OrgPostRef>> ManagersAsync(int employeeId, DateOnly date, CancellationToken ct);
+
+    /// <summary>تصمیم‌گیرنده‌های یک پست؛ خالی = کسی نیست.</summary>
+    Task<OrgPostRef?> PositionAsync(int positionId, int? requesterId, DateOnly date, CancellationToken ct);
+
+    /// <summary>رئیس یک واحد؛ اگر خودِ درخواست‌دهنده است یا نیست، رئیس واحد بالاتر.</summary>
+    Task<OrgPostRef?> UnitHeadAsync(int unitId, int? requesterId, DateOnly date, CancellationToken ct);
+
+    /// <summary>ترتیب یک رده از بالا به پایین.</summary>
+    Task<int?> RankOrderAsync(int rankId, CancellationToken ct);
+
+    /// <summary>خود کارمند، یا جانشینش اگر امروز نیست.</summary>
+    Task<List<OrgMemberRef>> PresentAsync(IReadOnlyCollection<int> employeeIds, DateOnly date, CancellationToken ct);
+
+    /// <summary>کارمندِ یک کاربر برنامه.</summary>
+    Task<(int Id, string Name)?> EmployeeOfAsync(int userId, CancellationToken ct);
+
+    /// <summary>کارمندانی که امروز نیستند و این کارمند جانشین حاضرشان است.</summary>
+    Task<List<int>> StandsInForAsync(int employeeId, DateOnly date, CancellationToken ct);
+}

@@ -19,7 +19,7 @@ public sealed record NumberingStatusDto(short YearId, string YearTitle, bool Yea
 /// ترتیب شماره‌های قطعی: دائم کردن گروهی به ترتیب تاریخ، و شماره‌گذاری مجدد اسناد دائم (فقط در سال باز) تا شماره قطعی
 /// با ترتیب تاریخ بخواند — پیش از تحریر دفاتر قانونی. ترتیب: افتتاحیه، بعد تاریخ، در هر روز اسناد عادی و آخر بستن و اختتامیه.
 /// </summary>
-public class VoucherNumberingService(IAccountingDbContext db, IAccessControl access, ICurrentUser user, TimeProvider clock, IUnitOfWork uow)
+public class VoucherNumberingService(IAccountingDbContext db, IAccessControl access, ICurrentUser user, TimeProvider clock, IUnitOfWork uow, IProcessGate gate)
 {
     public async Task<NumberingStatusDto> StatusAsync(short yearId, string? toDate, CancellationToken ct)
     {
@@ -49,6 +49,7 @@ public class VoucherNumberingService(IAccountingDbContext db, IAccessControl acc
         if (access.OwnDocsOnly) query = query.Where(v => v.CreatedBy == access.UserId);
         var vouchers = await query.ToListAsync(ct);
         if (vouchers.Count == 0) return 0;
+        foreach (var v in vouchers) await gate.DemandApprovedAsync("Voucher", v.Id, ct);
 
         await using var tx = await uow.BeginAsync(ct);
         await uow.LockAsync(VoucherLocks.VoucherNo(year.Id), ct);

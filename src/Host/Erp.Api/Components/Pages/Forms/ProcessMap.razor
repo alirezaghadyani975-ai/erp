@@ -1,0 +1,69 @@
+@* نقشه فرایند از بالا به پایین. خودش چیده می‌شود (ProcessLayout). در طراحی، روی هر خط «+» مرحله تازه می‌گذارد؛ در پیگیری، مرحله‌های رفته و جای فعلی کار پررنگ‌اند. *@
+
+<div class="pmap-scroll @Class">
+    <div class="pmap" style="width:@Px(_map.Width);height:@Px(_map.Height)">
+        <svg width="@Px(_map.Width)" height="@Px(_map.Height)" aria-hidden="true">
+            <defs>
+                <marker id="@_arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M 0 0.5 L 9.5 5 L 0 9.5 z" class="pmap-arrow" /></marker>
+            </defs>
+            @if (_map.Nodes.Count > 0) { <circle cx="@N(_map.StartX)" cy="@N(ProcessLayout.Margin + ProcessLayout.StartSize / 2)" r="@N(ProcessLayout.StartSize / 2 - 2)" class="pmap-start" /> }
+            @foreach (var e in _map.Edges) { <path @key="@($"e{e.From}>{e.To}")" d="@e.Path" class="pmap-edge @(e.IsBack ? "back" : null) @(IsWalked(e) ? "walked" : null)" marker-end="url(#@_arrow)" /> }
+        </svg>
+        @if (_map.Nodes.Count > 0) { <span class="pmap-start-text" style="right:@Px(_map.Width - _map.StartX + ProcessLayout.StartSize / 2 + 4);top:@Px(ProcessLayout.Margin + 6)">@StartText</span> }
+        @foreach (var e in _map.Edges.Where(e => e.Label is not null)) { <span class="pmap-label" @key="@($"l{e.From}>{e.To}")" style="left:@Px(e.LabelX);top:@Px(e.LabelY)" title="@e.Label">@e.Label</span> }
+        @foreach (var n in _map.Nodes)
+        {
+            <button type="button" @key="n.Node.Key" class="pnode @Css(n.Node)" style="left:@Px(n.X);top:@Px(n.Y)" @onclick="() => Select.InvokeAsync(n.Node)" disabled="@(!Select.HasDelegate)" title="@(Problems.GetValueOrDefault(n.Node.Key) ?? Detail(n.Node))">
+                <MudIcon Icon="@ProcessText.IconOf(n.Node)" Size="Size.Small" />
+                <span class="pnode-text"><b>@(string.IsNullOrWhiteSpace(n.Node.Title) ? "بی‌عنوان" : n.Node.Title)</b><span>@Detail(n.Node)</span></span>
+                @if (Problems.ContainsKey(n.Node.Key)) { <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Small" Class="pnode-bad" /> }
+            </button>
+        }
+        @if (Insert.HasDelegate)
+        {
+            @foreach (var e in _map.Edges.Where(e => !e.IsBack))
+            {
+                <div class="pmap-plus" @key="@($"p{e.From}>{e.To}")" style="left:@Px(e.PlusX);top:@Px(e.PlusY)">
+                    <MudMenu Icon="@Icons.Material.Filled.Add" Size="Size.Small" Dense="true" AriaLabel="@($"مرحله تازه پیش از «{Definition.Find(e.To)?.Title}»")">
+                        @foreach (var kind in ProcessText.Insertable) { <MudMenuItem Icon="@ProcessText.IconOf(kind)" OnClick="() => Insert.InvokeAsync(new MapInsert(e.From, e.Slots, e.To, kind))">@ProcessNode.TitleOf(kind)</MudMenuItem> }
+                    </MudMenu>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ProcessDefinition Definition { get; set; } = null!;
+    /// <summary>فیلدهای فرم و فرایند با هم (برای نام فیلدها در شرح مرحله‌ها).</summary>
+    [Parameter, EditorRequired] public FormDefinition Form { get; set; } = null!;
+    [Parameter] public string? Selected { get; set; }
+    [Parameter] public EventCallback<ProcessNode> Select { get; set; }
+    [Parameter] public EventCallback<MapInsert> Insert { get; set; }
+    [Parameter] public IReadOnlySet<string>? Visited { get; set; }
+    [Parameter] public IReadOnlySet<string>? Active { get; set; }
+    /// <summary>خط‌های رفته («از>به»).</summary>
+    [Parameter] public IReadOnlySet<string>? Walked { get; set; }
+    /// <summary>اولین ایراد هر مرحله.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string> Problems { get; set; } = new Dictionary<string, string>();
+    [Parameter] public string StartText { get; set; } = "شروع";
+    [Parameter] public string? Class { get; set; }
+
+    private readonly string _arrow = $"arrow{Guid.NewGuid():N}";
+    private ProcessLayout _map = null!;
+
+    protected override void OnParametersSet() => _map = new ProcessLayout(Definition);
+
+    private static string N(double v) => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Px(double v) => $"{N(v)}px";
+
+    private string Detail(ProcessNode n) => ProcessText.Detail(n, Form, Definition);
+
+    private bool IsWalked(PlacedEdge e) => Walked?.Contains($"{e.From}>{e.To}") == true;
+
+    private string Css(ProcessNode n) => string.Join(' ', new[]
+    {
+        n.Kind switch { NodeKind.Task => "task", NodeKind.End => n.Result switch { OutcomeStyle.Reject => "end reject", OutcomeStyle.Approve => "end approve", _ => "end" }, _ => "auto" },
+        Selected == n.Key ? "selected" : null, Active?.Contains(n.Key) == true ? "active" : Visited?.Contains(n.Key) == true ? "visited" : Visited is not null ? "ahead" : null, Problems.ContainsKey(n.Key) ? "bad" : null,
+    }.Where(c => c is not null));
+}

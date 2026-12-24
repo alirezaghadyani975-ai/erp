@@ -1,3 +1,4 @@
+using Erp.Forms.Domain;
 using MudBlazor;
 using FieldType = Erp.Forms.Domain.FieldType;
 
@@ -26,6 +27,7 @@ public sealed record FieldTypeInfo(FieldType Type, string Group, string Title, s
         new(FieldType.Computed, "ساختار", "محاسبه", Icons.Material.Outlined.Functions, "نتیجه یک فرمول از فیلدهای دیگر"),
         new(FieldType.Table, "ساختار", "جدول ردیف‌ها", Icons.Material.Outlined.TableChart, "چند ردیف، مثل اقلام درخواست"),
         new(FieldType.Heading, "ساختار", "عنوان بخش", Icons.Material.Outlined.Title, "جدا کردن بخش‌های فرم"),
+        new(FieldType.Button, "ساختار", "دکمه", Icons.Material.Outlined.SmartButton, "با زدنش کاری انجام می‌شود: آوردن موجودی، پر کردن جدول، ساخت فرم دیگر، ..."),
     ];
 
     public static FieldTypeInfo Of(FieldType type) => All.First(t => t.Type == type);
@@ -38,3 +40,7 @@ public sealed record FieldTypeInfo(FieldType Type, string Group, string Title, s
         ("Voucher", "سند حسابداری"), ("Asset", "دارایی ثابت"), ("ProductionReport", "گزارش تولید"),
     ];
 }
+
+/// <summary>رویداد یک فیلد در صفحه پر کردن فرم.</summary>
+/// <param name="Row">شماره ردیف جدول از صفر؛ ‎-1 = سربرگ.</param>
+public sealed record FormEvent(FormField Field, FormField? Table, int Row);

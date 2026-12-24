@@ -1,0 +1,35 @@
+@* فرم‌های شرکت که به این فرم برنامه وصل‌اند: اطلاعاتی که فاکتور، پرداخت، ... خودش ندارد. فقط اگر چنین فرمی ساخته شده باشد دیده می‌شود. *@
+@using Erp.Forms.Application
+@using Erp.Forms.Domain
+@inject Backend Backend
+@inject TabService Tabs
+
+@if (_links is { } l && (l.Forms.Count > 0 || l.Records.Count > 0))
+{
+    <MudMenu Label="@(l.Records.Count > 0 ? $"فرم‌های وابسته ({l.Records.Count})" : "فرم‌های وابسته")" StartIcon="@Icons.Material.Outlined.DynamicForm" Variant="Variant.Text" Dense="true" MaxHeight="360">
+        @foreach (var r in l.Records) { <MudMenuItem Icon="@Icons.Material.Outlined.Description" OnClick="() => Tabs.Go(r.Url)">@r.Title <span class="muted">@r.Date</span></MudMenuItem> }
+        @if (l.Records.Count > 0 && l.Forms.Count > 0) { <MudDivider /> }
+        @foreach (var f in l.Forms) { <MudMenuItem Icon="@Icons.Material.Filled.Add" OnClick="() => New(f.Code)">@f.Title جدید</MudMenuItem> }
+    </MudMenu>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Entity { get; set; } = "";
+    [Parameter, EditorRequired] public long Id { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    /// <summary>آدرس همین فرم؛ پیوند با آن شناخته می‌شود.</summary>
+    [Parameter, EditorRequired] public string Url { get; set; } = "";
+
+    private LinkedFormsDto? _links;
+    private (string, long)? _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == (Entity, Id)) return;
+        _loaded = (Entity, Id);
+        var (entity, url) = (Entity, Url);
+        _links = (await Backend.Run<FormCatalogService, LinkedFormsDto>(s => s.LinkedAsync(entity, url, default))).Value;
+    }
+
+    private void New(string code) => Tabs.Go($"/f/{code}/new?entity={Entity}&id={Id}&title={Uri.EscapeDataString(Title)}&url={Uri.EscapeDataString(Url)}");
+}

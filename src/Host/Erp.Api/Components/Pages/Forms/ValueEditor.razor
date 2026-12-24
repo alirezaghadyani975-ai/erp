@@ -1,0 +1,80 @@
+@* مقدار یک فیلد در کار خودکار: فیلد دیگر، ثابت، فرمول، متن، امروز، خود کاربر یا خالی. *@
+
+<div class="value-editor">
+    <MudSelect T="ValueMode" Value="Value.Mode" ValueChanged="SetMode" Label="@(Label ?? "مقدار")" ToStringFunc="TitleOf" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="value-mode">
+        @foreach (var m in Modes) { <MudSelectItem T="ValueMode" Value="m">@TitleOf(m)</MudSelectItem> }
+    </MudSelect>
+    @switch (Value.Mode)
+    {
+        case ValueMode.Field:
+            <MudSelect T="string" Value="Value.Field" ValueChanged="v => Set(() => Value.Field = v)" Label="کدام فیلد" ToStringFunc="@(k => Options.FirstOrDefault(o => o.Key == k)?.Title ?? (k is null ? null : "فیلد حذف‌شده"))" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="value-main">
+                @foreach (var o in Fitting) { <MudSelectItem T="string" Value="o.Key">@o.Title <span class="muted">@o.Group</span></MudSelectItem> }
+            </MudSelect>
+            break;
+        case ValueMode.Text: <TemplateText Value="@Value.Text" ValueChanged="v => Set(() => Value.Text = v)" Definition="Definition" Table="Table" Label="متن" Class="value-main" /> break;
+        case ValueMode.Formula:
+            <div class="value-main">
+                <button type="button" class="rule-formula rule-button" @onclick="() => (_formula, _formulaOpen) = (Value.Formula, true)">@(string.IsNullOrWhiteSpace(Value.Formula) ? "ساخت فرمول…" : FormulaText.Persian(Value.Formula, Variables))</button>
+            </div>
+            break;
+        case ValueMode.Fixed: <div class="value-main"><FieldInput Field="Sample" Value="Value.Value ??= new FieldValue()" Changed="Changed" /></div> break;
+    }
+</div>
+
+<MudDialog @bind-Visible="_formulaOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">فرمول @Label</MudText></TitleContent>
+    <DialogContent>@if (_formulaOpen) { <FormulaBuilder Value="@_formula" ValueChanged="v => _formula = v" Catalog="Variables" EmployeeSample="false" /> }</DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _formulaOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => { _formulaOpen = false; return Set(() => Value.Formula = _formula); })">تأیید</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter, EditorRequired] public ValueExpr Value { get; set; } = null!;
+    [Parameter, EditorRequired] public FormDefinition Definition { get; set; } = null!;
+    [Parameter] public FormField? Table { get; set; }
+    /// <summary>فیلد مقصد؛ نوع، گزینه‌ها و منبعش ورودی ثابت و فیلدهای سازگار را تعیین می‌کند.</summary>
+    [Parameter] public FormField? Target { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private bool _formulaOpen;
+    private string? _formula;
+
+    private FieldType Type => Target?.Type ?? FieldType.Text;
+    private List<FieldOption> Options => DesignCatalog.Options(Definition, Table);
+    private List<FormulaVariableDto> Variables => Definition.Variables(Table).Select(v => new FormulaVariableDto(v.Code, v.Title, v.Group)).ToList();
+
+    /// <summary>برای مرجع فقط فیلد هم‌نوع؛ متن هر چیزی را می‌پذیرد.</summary>
+    private IEnumerable<FieldOption> Fitting => Type.IsReference() ? Options.Where(o => o.Type == Type) : Type == FieldType.Date ? Options.Where(o => o.Type is FieldType.Date) : Type.IsNumeric() ? Options.Where(o => o.Type.InFormula()) : Options;
+
+    private FormField Sample => new() { Key = "X", Title = "مقدار ثابت", Type = Type == FieldType.LongText ? FieldType.Text : Type == FieldType.Computed ? FieldType.Number : Type, Options = Target?.Options ?? [], Source = Target?.Source, Decimals = 6 };
+
+    private IEnumerable<ValueMode> Modes
+    {
+        get
+        {
+            yield return ValueMode.Field;
+            yield return ValueMode.Fixed;
+            if (!Type.IsReference() && Type != FieldType.Choice) yield return ValueMode.Formula;
+            if (Type is FieldType.Text or FieldType.LongText or FieldType.Choice) yield return ValueMode.Text;
+            if (Type is FieldType.Date or FieldType.Text) yield return ValueMode.Today;
+            if (Type is FieldType.Employee or FieldType.Text) yield return ValueMode.Me;
+            yield return ValueMode.Empty;
+        }
+    }
+
+    private static string TitleOf(ValueMode m) => m switch
+    {
+        ValueMode.Field => "یک فیلد", ValueMode.Fixed => "مقدار ثابت", ValueMode.Formula => "فرمول", ValueMode.Text => "متن ترکیبی", ValueMode.Today => "امروز", ValueMode.Me => "خود کاربر", _ => "خالی کن",
+    };
+
+    private Task Set(Action set)
+    {
+        set();
+        return Changed.InvokeAsync();
+    }
+
+    private Task SetMode(ValueMode m) => Set(() => (Value.Mode, Value.Value) = (m, m == ValueMode.Fixed ? Value.Value ?? new FieldValue() : null));
+}

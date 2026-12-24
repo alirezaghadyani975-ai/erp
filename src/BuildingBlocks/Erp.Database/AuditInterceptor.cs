@@ -70,13 +70,29 @@ public sealed class AuditInterceptor(ICurrentUser user, AuditScope scope, Record
     {
         try
         {
-            await versions.DemandAsync(context.Database.GetDbConnection(), context.Database.CurrentTransaction!.GetDbTransaction(), ct);
+            var (connection, transaction) = (context.Database.GetDbConnection(), context.Database.CurrentTransaction!.GetDbTransaction());
+            await versions.DemandAsync(connection, transaction, ct);
+            if (services.GetService<IChangeGuard>() is { } guard && Touched(context, guard) is { Count: > 0 } touched) await guard.DemandAsync(touched, connection, transaction, ct);
         }
         catch
         {
             Abandon(context); // خطا پیش از ذخیره است و SaveChangesFailed صدا نمی‌شود
             throw;
         }
+    }
+
+    /// <summary>رکوردهای ریشه‌ای که خودشان یا ردیف‌هایشان در این ذخیره عوض می‌شوند.</summary>
+    private List<TouchedRecord> Touched(DbContext context, IChangeGuard guard)
+    {
+        var list = new List<TouchedRecord>();
+        foreach (var p in _pending.GetValueOrDefault(context) ?? [])
+        {
+            if (p.Action != 'I' && p.Parent is null && guard.Watches(p.Entity)) list.Add(new TouchedRecord(p.Entity, p.EntityId, p.Changed));
+            var parent = p.Parent ?? (p.Action == 'I' ? ParentOf(context, p.Entry, original: false) : null);
+            // ردیفِ رکوردی که خودش هم همین الان ساخته می‌شود شناسه موقت (منفی) دارد
+            if (parent is { Id: > 0 } r && guard.Watches(r.Entity)) list.Add(new TouchedRecord(r.Entity, r.Id, null));
+        }
+        return list;
     }
 
     public override int SavedChanges(SaveChangesCompletedEventData eventData, int result)
@@ -145,6 +161,7 @@ public sealed class AuditInterceptor(ICurrentUser user, AuditScope scope, Record
         public string? Old { get; init; }
         public string? New { get; set; }
         public (string Entity, long Id)? Parent { get; set; }
+        public string[]? Changed { get; init; }
     }
 
     /// <summary>خروجی: تغییری برای لاگ هست یا نه.</summary>
@@ -168,7 +185,7 @@ public sealed class AuditInterceptor(ICurrentUser user, AuditScope scope, Record
                         Entry = e, Action = 'U', Entity = NameOf(e), EntityId = KeyOf(e, original: false),
                         Old = Serialize(KeyValues(e, true).Concat(changed.Select(p => (p.Metadata.Name, p.OriginalValue)))),
                         New = Serialize(KeyValues(e, false).Concat(changed.Select(p => (p.Metadata.Name, p.CurrentValue)))),
-                        Parent = ParentOf(context, e, original: false),
+                        Parent = ParentOf(context, e, original: false), Changed = [.. changed.Select(p => p.Metadata.Name)],
                     });
                     break;
                 case EntityState.Deleted:
@@ -228,6 +245,9 @@ public sealed class AuditInterceptor(ICurrentUser user, AuditScope scope, Record
             if (sync) context.Database.ExecuteSqlRaw(sql.ToString(), parameters);
             else await context.Database.ExecuteSqlRawAsync(sql.ToString(), parameters, ct);
         }
+
+        if (services.GetService<IChangeGuard>() is { } guard)
+            foreach (var p in list.Where(p => p is { Action: 'I', Parent: null, EntityId: > 0 } && guard.Watches(p.Entity))) guard.Created(p.Entity, p.EntityId);
 
         // پیوست‌های فرم حذف‌شده در همان تراکنش پاک می‌شوند (کلید خارجی ندارند)
         foreach (var p in list.Where(p => p is { Action: 'D', Parent: null, EntityId: > 0 }))

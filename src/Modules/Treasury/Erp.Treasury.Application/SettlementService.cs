@@ -86,9 +86,12 @@ public static class SettlementTitles
 /// تسویه فاکتورها: چه مبلغی از هر دریافت (یا پرداخت) بابت کدام فاکتور است. در خود فرم دریافت و پرداخت، دستی یا خودکار از قدیمی‌ترین،
 /// و بعداً در صفحه «تسویه فاکتورها» (حتی وقتی سند دریافت دائم شده، چون سند حسابداری ندارد).
 /// </summary>
-public class SettlementService(ITreasuryDbContext db, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access) : IInvoiceSettlements
+public class SettlementService(ITreasuryDbContext db, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access, IProcessGate gate) : IInvoiceSettlements
 {
     private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+
+    /// <summary>فاکتورهایی که پرداختشان می‌تواند تا تأیید فرایند بسته باشد (BuiltInSubject).</summary>
+    private static string? GateEntity(InvoiceKind kind) => kind switch { InvoiceKind.Purchase => "PurchaseInvoice", InvoiceKind.Expense => "ExpenseInvoice", _ => null };
 
     private void DemandView(SettlementSource kind) => access.DemandAny(TreasuryPermissions.SettleView,
         kind == SettlementSource.Receipt ? TreasuryPermissions.ReceiptView : TreasuryPermissions.PaymentView);
@@ -164,6 +167,9 @@ public class SettlementService(ITreasuryDbContext db, IUnitOfWork uow, ICurrentU
         var sources = await db.SettlementSources.Where(s => s.Kind == (byte)kind && (personId == null || s.PersonId == personId) && s.Total - s.Voided > s.Settled).ToListAsync(ct);
         var people = sources.Select(s => s.PersonId).Distinct().ToList();
         var invoices = await db.Invoices.Where(i => kinds.Contains(i.Kind) && people.Contains(i.PersonId) && i.Total - i.Returned > i.Settled).ToListAsync(ct);
+        // فاکتوری که فرایند تأییدش تمام نشده در تقسیم خودکار نمی‌آید
+        foreach (var i in invoices.ToList())
+            if (GateEntity((InvoiceKind)i.Kind) is { } entity && await gate.BlockReasonAsync(entity, i.Id, ct) is not null) invoices.Remove(i);
         var ids = sources.Select(s => s.Id).ToList();
         var existing = await db.InvoiceSettlements.Where(s => s.SourceKind == kind && ids.Contains(s.SourceId)).ToListAsync(ct);
         var touched = new HashSet<(byte, long)>();
@@ -254,6 +260,7 @@ public class SettlementService(ITreasuryDbContext db, IUnitOfWork uow, ICurrentU
             var title = $"{SettlementTitles.Of(w.InvoiceKind)} {i.DocNo:000000}";
             if (i.PersonId != source.PersonId) throw new DomainException($"{title} مال این طرف حساب نیست.");
             if (i.AccountId != source.AccountId) throw new DomainException($"معین «{source.TypeTitle}» با معین {title} یکی نیست؛ این فرم آن را تسویه نمی‌کند.");
+            if (Mine(w) is null && GateEntity(w.InvoiceKind) is { } entity) await gate.DemandApprovedAsync(entity, i.Id, ct);
             var left = i.Total - i.Returned - i.Settled + (Mine(w)?.Amount ?? 0);
             if (w.Amount > left) throw new DomainException($"مانده {title} فقط {left:#,0} ریال است؛ {w.Amount:#,0} ریال برایش نوشته شده است.");
         }

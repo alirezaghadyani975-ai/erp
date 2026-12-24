@@ -1,0 +1,57 @@
+@page "/forms/queries"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="پرس‌وجوها" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">پرس‌وجوها</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/forms/queries/new"))">پرس‌وجوی جدید</MudButton>
+</MudStack>
+<PageHelp>پرس‌وجو، سؤالی از داده‌های برنامه است که دکمه فرم یا مرحله خودکار فرایند جوابش را در فیلدها می‌نشاند. پرس‌وجوهای آماده در خود فرم‌ساز هستند؛ اینجا پرس‌وجوی خودتان را با SQL می‌نویسید، یا از هوش مصنوعی می‌گیرید.</PageHelp>
+
+<MudPaper Class="pa-3 mb-3" Elevation="1">
+    <MudTable T="QueryListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" SortLabel="مرتب‌سازی" Dense="true" Hover="true" Elevation="0" Loading="_loading" OnRowClick="@(a => Tabs.Go($"/forms/queries/{a.Item!.Id}"))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="QueryListItemDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh><MudTh>توضیح</MudTh><MudTh>در کجا به کار رفته</MudTh><MudTh>وضعیت</MudTh><MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Title</MudTd><MudTd>@context.Description</MudTd><MudTd>@string.Join("، ", context.UsedIn)</MudTd><MudTd>@(context.IsActive ? "فعال" : "غیرفعال")</MudTd>
+            <MudTd><span @onclick:stopPropagation="true"><MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="() => DeleteAsync(context)" aria-label="@($"حذف {context.Title}")" /></span></MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">هنوز پرس‌وجویی ننوشته‌اید.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+<MudText Typo="Typo.subtitle2" Class="mb-2">پرس‌وجوهای آماده؛ برای شروع، یکی را کپی کنید</MudText>
+<MudPaper Class="pa-3" Elevation="1">
+    @foreach (var q in ReadyQueries.All)
+    {
+        <div class="org-holder" @key="q.Key"><span><b>@q.Title</b> <span class="muted">@q.Description</span></span><MudSpacer /><span class="muted">@q.Group</span><MudButton Size="Size.Small" OnClick="@(() => Tabs.Go($"/forms/queries/new?copy={q.Key}"))">کپی</MudButton></div>
+    }
+</MudPaper>
+
+@code {
+    private List<QueryListItemDto> _rows = [];
+    private bool _loading = true;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var r = await Backend.Run<QueryService, List<QueryListItemDto>>(s => s.ListAsync(default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private async Task DeleteAsync(QueryListItemDto q)
+    {
+        if (!await Dialogs.DeleteAsync($"پرس‌وجوی «{q.Title}»")) return;
+        var r = await Backend.Run<QueryService>(s => s.DeleteAsync(q.Id, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        await LoadAsync();
+    }
+}

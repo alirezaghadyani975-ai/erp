@@ -1,0 +1,116 @@
+@page "/processes/monitor"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject TabService Tabs
+
+<TabTitle Text="پیگیری فرایندها" />
+
+<div class="no-print">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Spacing="2" Wrap="Wrap.Wrap">
+        <MudText Typo="Typo.h5">پیگیری فرایندها</MudText>
+        <MudSpacer />
+        <MudToggleGroup T="string" Value="_tab" ValueChanged="SetTabAsync" Size="Size.Small" Color="Color.Primary">
+            <MudToggleItem Value="@("list")">کارها</MudToggleItem>
+            @foreach (var r in ProcessMonitorService.Reports) { <MudToggleItem Value="@r.Key">@r.Title</MudToggleItem> }
+        </MudToggleGroup>
+    </MudStack>
+</div>
+
+@if (_tab == "list")
+{
+    <MudPaper Class="pa-3" Elevation="1">
+        <MudGrid Spacing="2" Class="align-center mb-1">
+            <MudItem xs="12" sm="6" md="3"><MudTextField T="string" Value="_term" ValueChanged="t => { _term = t; return LoadAsync(); }" DebounceInterval="400" Immediate="true" Placeholder="فرم، فرستنده یا مسئول" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudSelect T="long" Value="_process" ValueChanged="p => { _process = p; return LoadAsync(); }" Label="فرایند" ToStringFunc="p => p == 0 ? AllTitle : _processes.FirstOrDefault(x => x.Id == p)?.Title" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    <MudSelectItem T="long" Value="0L">@AllTitle</MudSelectItem>
+                    @foreach (var p in _processes) { <MudSelectItem T="long" Value="p.Id">@p.Title</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" sm="4" md="2">
+                <MudSelect T="int" Value="_status" ValueChanged="s => { _status = s; return LoadAsync(); }" Label="وضعیت" ToStringFunc="StatusTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var s in new[] { 1, 2, 3, 0 }) { <MudSelectItem T="int" Value="s">@StatusTitle(s)</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" sm="4" md="3"><MudSwitch T="bool" Value="_late" ValueChanged="v => { _late = v; return LoadAsync(); }" Label="فقط مهلت‌گذشته یا خطادار" Color="Color.Primary" /></MudItem>
+            <MudItem xs="12" sm="4" md="1" Class="d-flex justify-end"><ColumnPicks /></MudItem>
+        </MudGrid>
+        @if (_more) { <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">فقط @ProcessMonitorService.Limit مورد آخر آمده است؛ برای بقیه فیلتر بگذارید.</MudAlert> }
+        <MudTable T="MonitorRowDto" Items="_rows" RowsPerPage="ListPager.PageSize" SortLabel="مرتب‌سازی" Dense="true" Hover="true" Elevation="0" Loading="_loading" OnRowClick="@(a => Tabs.Go($"/processes/runs/{a.Item!.Id}"))" RowStyle="cursor:pointer">
+            <HeaderContent>
+                <MudTh><MudTableSortLabel T="MonitorRowDto" SortBy="@(x => x.Title)">فرم</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="MonitorRowDto" SortBy="@(x => x.Process)">فرایند</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="MonitorRowDto" SortBy="@(x => x.StartedBy ?? "")">فرستنده</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="MonitorRowDto" SortBy="@(x => x.StartedAt)">شروع</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="MonitorRowDto" SortBy="@(x => x.Step)">مرحله</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="MonitorRowDto" SortBy="@(x => x.People)">پیش</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="MonitorRowDto" SortBy="@(x => x.Since ?? DateTime.MaxValue)">از</MudTableSortLabel></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.Title @if (context.Error is not null) { <div class="late">@context.Error</div> }</MudTd>
+                <MudTd>@context.Process</MudTd>
+                <MudTd>@context.StartedBy</MudTd>
+                <MudTd><span class="code">@PersianDate.ToPersianDateTime(context.StartedAt)</span></MudTd>
+                <MudTd>@if (context.Status == InstanceStatus.Running) { @(context.Step.Length > 0 ? context.Step : "انتظار") } else { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="ProcessText.ColorOf(context.ResultKind)">@context.Result</MudChip> }</MudTd>
+                <MudTd>@context.People</MudTd>
+                <MudTd>@if (context.Since is { } since) { <span class="code @(context.Late ? "late" : null)">@PersianDate.ToPersianDateTime(since)</span> }</MudTd>
+            </RowTemplate>
+            <NoRecordsContent><MudText Class="pa-4">چیزی پیدا نشد.</MudText></NoRecordsContent>
+            <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+        </MudTable>
+    </MudPaper>
+}
+else
+{
+    <MudPaper Class="pa-3 mb-3 no-print" Elevation="1">
+        <MudGrid Spacing="2" Class="align-center">
+            <MudItem xs="6" sm="3" md="2"><PersianDateField Value="@_from" ValueChanged="d => { _from = d; return LoadAsync(); }" Label="شروع از تاریخ" /></MudItem>
+            <MudItem xs="6" sm="3" md="2"><PersianDateField Value="@_to" ValueChanged="d => { _to = d; return LoadAsync(); }" Label="تا تاریخ" /></MudItem>
+        </MudGrid>
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">@ProcessMonitorService.Reports.First(r => r.Key == _tab).Description</MudText>
+    </MudPaper>
+    <ReportTableView Report="_report" Kind="@($"wf-{_tab}")" />
+}
+
+@code {
+    private const string AllTitle = "همه فرایندها";
+
+    private string _tab = "list";
+    private string? _term, _from, _to;
+    private long _process;
+    private int _status = 1;
+    private bool _late, _loading = true, _more;
+    private List<AssigneeRef> _processes = [];
+    private List<MonitorRowDto> _rows = [];
+    private ReportTable? _report;
+
+    private static string StatusTitle(int s) => s switch { 1 => "در جریان", 2 => "تمام‌شده", 3 => "لغوشده", _ => "همه" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _processes = (await Backend.Run<ProcessMonitorService, List<AssigneeRef>>(s => s.ProcessesAsync(default))).Value ?? [];
+        await LoadAsync();
+    }
+
+    private Task SetTabAsync(string? tab)
+    {
+        if (tab is null) return Task.CompletedTask;
+        (_tab, _report) = (tab, null);
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_tab == "list")
+        {
+            var (process, status, late, term) = (_process == 0 ? (int?)null : (int)_process, _status == 0 ? (InstanceStatus?)null : (InstanceStatus)_status, _late, _term);
+            var r = await Backend.Run<ProcessMonitorService, (List<MonitorRowDto> Rows, bool More)>(s => s.ListAsync(process, status, late, term, default));
+            if (r.Success) (_rows, _more) = r.Value; else Snackbar.Add(r.Error!, Severity.Error);
+            _loading = false;
+            return;
+        }
+        var (tab, from, to) = (_tab, _from, _to);
+        var report = await Backend.Run<ProcessMonitorService, ReportTable>(s => s.ReportAsync(tab, from, to, default));
+        if (report.Success) _report = report.Value; else Snackbar.Add(report.Error!, Severity.Error);
+    }
+}

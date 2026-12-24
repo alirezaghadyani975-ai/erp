@@ -90,6 +90,10 @@ builder.Services.AddScoped<EmployeeImportService>();
 builder.Services.AddScoped<CompanyUserDirectory>();
 builder.Services.AddScoped<RecentForms>();
 builder.Services.AddHostedService<BackupWorker>();
+builder.Services.AddHostedService<ProcessWorker>();
+builder.Services.AddScoped<Erp.Forms.Application.IUserDirectory, UserDirectory>();
+builder.Services.AddHttpClient<Erp.Forms.Application.IHttpCaller, HttpCaller>(c => c.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<ReminderCenter>();
 builder.Services.AddScoped<Erp.Api.Components.Shared.Forms.FormDrafts>();
 builder.Services.AddScoped<Erp.Api.Components.Shared.Forms.Shortcuts>();

@@ -1,0 +1,65 @@
+@* نوار فرایند بالای هر فرم: دکمه فرستادن، جای فعلی کار، دکمه انجام کار خود کاربر و نتیجه. فرمی که فرایند ندارد چیزی نشان نمی‌دهد. *@
+@using Erp.Forms.Application
+@using Erp.Forms.Domain
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject TabService Tabs
+
+@if (_state is { } s && (s.InstanceId is not null || s.StartTitle is not null))
+{
+    <div class="process-bar no-print @(s.ResultKind == ResultKind.Approved ? "done" : s.ResultKind == ResultKind.Rejected ? "rejected" : null)">
+        @if (s.Status == InstanceStatus.Running)
+        {
+            <span><b>@s.Process</b></span>
+            @foreach (var t in s.Tasks.Where(t => !t.Waiting))
+            {
+                <span>@t.Title: @t.People @if (t.DueAt < DateTime.UtcNow) { <span class="late">مهلت گذشته</span> }</span>
+                @if (t.Mine) { <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => Tabs.Go($"/tasks/{t.Id}"))">انجام این کار</MudButton> }
+            }
+            @if (s.Tasks.All(t => t.Waiting)) { <span class="muted">در انتظار</span> }
+        }
+        else if (s.InstanceId is not null) { <span><b>@s.Process</b>: @s.Result</span> }
+        @if (s.StartTitle is not null) { <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="StartAsync" Disabled="_busy">@(s.InstanceId is null ? s.StartTitle : $"{s.StartTitle} (دوباره)")</MudButton> }
+        <MudSpacer />
+        @if (s.InstanceId is long run) { <MudButton Size="Size.Small" OnClick="@(() => Tabs.Go($"/processes/runs/{run}"))">مسیر و سرگذشت</MudButton> }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Entity { get; set; } = "";
+    [Parameter, EditorRequired] public long Id { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    /// <summary>فرم به خاطر فرایند قفل است؛ دکمه‌های اصلاح و حذف برداشته می‌شوند.</summary>
+    [Parameter] public EventCallback<bool> LockChanged { get; set; }
+
+    private ProcessStateDto? _state;
+    private (string, long)? _loaded;
+    private bool _busy;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == (Entity, Id)) return;
+        _loaded = (Entity, Id);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var (entity, id) = (Entity, Id);
+        _state = (await Backend.Run<ProcessTaskService, ProcessStateDto?>(s => s.StateAsync(entity, id, default))).Value;
+        await LockChanged.InvokeAsync(_state?.Locked == true);
+    }
+
+    private async Task StartAsync()
+    {
+        _busy = true;
+        var (entity, id) = (Entity, Id);
+        var r = await Backend.Run<ProcessTaskService, long>(s => s.StartAsync(entity, id, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        Snackbar.Add($"{Title} به فرایند فرستاده شد.", Severity.Success);
+        await LoadAsync();
+        await Changed.InvokeAsync();
+    }
+}

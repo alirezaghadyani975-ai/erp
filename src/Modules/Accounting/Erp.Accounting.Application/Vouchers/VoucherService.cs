@@ -19,7 +19,7 @@ internal static class VoucherLocks
     public static string VoucherNo(short fiscalYearId) => $"no:VoucherFinal:{fiscalYearId}";
 }
 
-public class VoucherService(IAccountingDbContext db, ICurrentUser user, TimeProvider clock, IUnitOfWork uow, IAccessControl access, FundGuard funds)
+public class VoucherService(IAccountingDbContext db, ICurrentUser user, TimeProvider clock, IUnitOfWork uow, IAccessControl access, FundGuard funds, IProcessGate gate)
 {
     /// <param name="latest">فقط این تعداد سند آخر (بر اساس شماره موقت)؛ برای فهرست کنار فرم روی داده سنگین.</param>
     public async Task<List<VoucherSummaryDto>> ListAsync(short fiscalYearId, VoucherStatus? status, CancellationToken ct, int? latest = null)
@@ -214,6 +214,7 @@ public class VoucherService(IAccountingDbContext db, ICurrentUser user, TimeProv
         access.Demand(AccountingPermissions.VoucherPermanent);
         await using var tx = await uow.BeginAsync(ct);
         var voucher = await LoadAsync(id, ct);
+        await gate.DemandApprovedAsync("Voucher", id, ct);
         var fiscalYear = await GetFiscalYearAsync(voucher.FiscalYearId, ct);
         await uow.LockAsync(VoucherLocks.VoucherNo(fiscalYear.Id), ct);
         var no = (await db.Vouchers.Where(v => v.FiscalYearId == voucher.FiscalYearId && v.VoucherNo != null)

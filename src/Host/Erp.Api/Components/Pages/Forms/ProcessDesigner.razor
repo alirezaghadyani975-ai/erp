@@ -1,0 +1,406 @@
+@page "/processes/{Id:int}/design"
+@* ویزارد طراحی فرایند: شروع، مسیر روی نقشه، آزمایش و انتشار. تا «انتشار» روی کارها اثری ندارد و کارهای در جریان با نسخه خودشان تمام می‌شوند. *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="@($"فرایند {_title ?? ""}")" />
+
+@if (_dto is not { } dto)
+{
+    @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+    else { <MudProgressLinear Indeterminate="true" /> }
+    return;
+}
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Spacing="2" Wrap="Wrap.Wrap">
+    <MudText Typo="Typo.h5">فرایند «@_title»</MudText>
+    <span class="muted">روی @dto.SubjectTitle</span>
+    <FormStatus Version="dto.CurrentVersion" HasChanges="Unpublished" IsActive="dto.IsActive" />
+    <MudSpacer />
+    @if (_dirty) { <span class="muted">ذخیره‌نشده</span> }
+    <AiDialog Title="طراحی فرایند با هوش مصنوعی" Example="مثلاً: اول مدیر واحد تأیید کند، بالای ۵۰۰ میلیون مدیر مالی هم، بعد به کارشناس خرید برسد و سه روز مهلت داشته باشد" Prompt="AiPromptAsync" Apply="AiApply" />
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Save" OnClick="() => SaveAsync()" Disabled="_busy || !_dirty">ذخیره طرح</MudButton>
+</MudStack>
+<FormDraft Owner="this" Title="@($"فرایند {_title}")" Restored="Restored" Fields="@([nameof(_version), nameof(_title), nameof(_description), nameof(_def)])" />
+
+<nav class="wizard-steps mb-3" aria-label="مرحله‌های طراحی">
+    @for (var i = 0; i < Steps.Length; i++)
+    {
+        var n = i;
+        <button type="button" class="@(n == _step ? "current" : n < _step ? "done" : null)" aria-current="@(n == _step ? "step" : null)" @onclick="() => GoAsync(n)" disabled="@_busy">
+            <span class="wizard-no">@(n + 1)</span><span>@Steps[n]</span>
+        </button>
+    }
+</nav>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert> }
+
+<CascadingValue Value="_catalog">
+@if (_step == 0)
+{
+    <div style="max-width:860px">
+        <MudPaper Class="pa-4 mb-3" Elevation="1">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="_title" @bind-Value:after="Touch" Label="عنوان فرایند" Required="true" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="_def.StartTitle" @bind-Value:after="Touch" Label="متن دکمه فرستادن" MaxLength="50" Placeholder="ارسال به فرایند" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12"><MudTextField T="string" @bind-Value="_description" @bind-Value:after="Touch" Label="توضیح" MaxLength="500" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            </MudGrid>
+        </MudPaper>
+        <MudPaper Class="pa-4 mb-3" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>کِی شروع شود</b></MudText>
+            <MudRadioGroup T="StartMode" Value="_def.Start" ValueChanged="v => { _def.Start = v; Touch(); }">
+                <MudRadio T="StartMode" Value="StartMode.Manual">کاربر دکمه «@(_def.StartTitle ?? "ارسال به فرایند")» را بزند</MudRadio>
+                <MudRadio T="StartMode" Value="StartMode.OnCreate">همین که «@dto.SubjectTitle» ثبت شد، خودکار</MudRadio>
+            </MudRadioGroup>
+            <div class="step-section mt-3 mb-2">فقط برای فرم‌هایی که این شرط را دارند (خالی = همه)</div>
+            <ConditionEditor Value="_def.StartWhen ??= new Condition()" Definition="Form" Changed="Touch" />
+        </MudPaper>
+        <MudPaper Class="pa-4 mb-3" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>قفل و کار بعدی</b></MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">فرم از لحظه فرستادن تا پایان فرایند اصلاح و حذف نمی‌شود، مگر در مرحله‌ای که خودتان باز بگذارید.</MudText>
+            <MudSwitch T="bool" Value="!_def.UnlockAfterApproval" ValueChanged="v => { _def.UnlockAfterApproval = !v; Touch(); }" Label="بعد از تأیید هم قفل بماند" Color="Color.Primary" />
+            @if (dto.GateTitle is not null) { <MudSwitch T="bool" Value="_def.Gate" ValueChanged="v => { _def.Gate = v; Touch(); }" Label="@($"تا تأیید نشده، «{dto.GateTitle}» بسته باشد")" Color="Color.Primary" /> }
+            <div class="step-section mt-3 mb-2">مسئول فرایند: کاری که مسئولش پیدا نشود به او می‌رسد</div>
+            <MudAutocomplete T="AssigneeRef" @key="_def.Owners.Count" ValueChanged="AddOwner" SearchFunc="FindOwner" ToStringFunc="r => r?.Title" Label="افزودن کاربر" MaxItems="60" Dense="true" OpenOnFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:320px" />
+            @foreach (var o in _def.Owners) { <MudChip T="string" @key="o.Id" Size="Size.Small" OnClose="() => { _def.Owners.RemoveAll(x => x.Id == o.Id); Touch(); }">@o.Title</MudChip> }
+        </MudPaper>
+        <MudPaper Class="pa-4 mb-3" Elevation="1">
+            <MudText Typo="Typo.subtitle1"><b>اطلاعات فرایند</b></MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">چیزهایی که در طول مسیر از افراد گرفته می‌شود و در خود فرم نیست؛ مثلاً «نظر کارشناس» یا «مبلغ مصوب». در هر مرحله مشخص می‌کنید کدام پر شود.</MudText>
+            @foreach (var f in _def.Form.Fields)
+            {
+                <div class="rule-row" @key="f.Key">
+                    <MudTextField T="string" Value="f.Title" ValueChanged="@(v => { f.Title = v ?? ""; Touch(); })" Label="@FieldTypeInfo.Of(f.Type).Title" MaxLength="150" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:200px" />
+                    @if (f.Type == FieldType.Choice) { <MudTextField T="string" Value="@string.Join("، ", f.Options)" ValueChanged="v => SetOptions(f, v)" Label="گزینه‌ها (با ، جدا کنید)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px; flex:1" /> }
+                    else { <MudTextField T="string" Value="f.Help" ValueChanged="v => { f.Help = v; Touch(); }" Label="راهنما" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:220px; flex:1" /> }
+                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Class="mt-6" OnClick="() => RemoveField(f)" aria-label="@($"حذف {f.Title}")" />
+                </div>
+            }
+            <MudMenu Label="افزودن" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" Variant="Variant.Outlined" Dense="true" MaxHeight="360" Class="mt-2">
+                @foreach (var t in FieldTypeInfo.All.Where(t => OwnTypes.Contains(t.Type))) { <MudMenuItem Icon="@t.Icon" OnClick="() => AddField(t)">@t.Title</MudMenuItem> }
+            </MudMenu>
+        </MudPaper>
+    </div>
+}
+else if (_step == 1)
+{
+    <div class="process-designer">
+        <MudPaper Class="pa-3" Elevation="1">
+            @if (_def.Nodes.Count == 0)
+            {
+                <div class="designer-empty"><div class="text-center">
+                    <MudText Class="mb-2">اولین مرحله چیست؟</MudText>
+                    @foreach (var kind in ProcessText.Insertable) { <MudButton Size="Size.Small" StartIcon="@ProcessText.IconOf(kind)" OnClick="() => First(kind)">@ProcessNode.TitleOf(kind)</MudButton> }
+                </div></div>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-1">روی مرحله بزنید تا تنظیمش باز شود؛ با «+» روی خط‌ها مرحله تازه بگذارید.</MudText>
+                <ProcessMap Definition="_def" Form="Form" Selected="@_selected?.Key" Select="n => _selected = n" Insert="InsertNode" Problems="Problems" StartText="@(_def.Start == StartMode.OnCreate ? "با ثبت فرم" : _def.StartTitle ?? "ارسال")" />
+            }
+        </MudPaper>
+        <MudPaper Class="pa-3 process-settings" Elevation="1">
+            @if (_selected is { } sel)
+            {
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mb-3">
+                    <MudIcon Icon="@ProcessText.IconOf(sel)" Size="Size.Small" /><MudText Typo="Typo.subtitle2">@ProcessNode.TitleOf(sel.Kind)</MudText>
+                    <MudSpacer />
+                    <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" Size="Size.Small" OnClick="() => Duplicate(sel)" aria-label="کپی این مرحله" title="کپی" />
+                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="() => Remove(sel)" aria-label="حذف این مرحله" title="حذف" />
+                </MudStack>
+                <ProcessNodeSettings @key="sel.Key" Node="sel" Process="_def" Form="Form" BuiltIn="@(!dto.Subject.StartsWith("form:"))" Changed="Touch" CreateNode="Create" SelectNode="n => _selected = n" />
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">یک مرحله را انتخاب کنید.</MudText>
+                @if (_errors.Count > 0)
+                {
+                    <div class="step-section mt-3">هنوز این‌ها مانده</div>
+                    <ul class="guide-list">@foreach (var (node, text) in _errors) { <li>@if (_def.Find(node) is { } n) { <MudLink OnClick="() => _selected = n" Typo="Typo.body2">@text</MudLink> } else { @text }</li> }</ul>
+                }
+            }
+        </MudPaper>
+    </div>
+}
+else if (_step == 2)
+{
+    <ProcessSimulation Definition="_def" Subject="dto.SubjectForm" Form="Form" Employees="_catalog.People.Employees" />
+}
+else
+{
+    <MudPaper Class="pa-4 mb-3" Elevation="1">
+        @if (_errors.Count > 0)
+        {
+            <MudText Typo="Typo.subtitle1" Class="mb-1"><b>پیش از انتشار این‌ها را درست کنید</b></MudText>
+            <ul class="guide-list">@foreach (var (node, text) in _errors) { <li>@if (_def.Find(node) is { } n) { <MudLink OnClick="() => (_selected, _step) = (n, 1)" Typo="Typo.body2">@text</MudLink> } else { @text }</li> }</ul>
+        }
+        else
+        {
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
+                <div style="flex:1; min-width:260px">
+                    <MudText Typo="Typo.subtitle1"><b>@(dto.CurrentVersion is null ? "فرایند آماده انتشار است" : Unpublished ? $"نسخه {dto.CurrentVersion + 1} آماده انتشار است" : $"نسخه {dto.CurrentVersion} منتشر شده است")</b></MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">@PublishHint</MudText>
+                </div>
+                @if (dto.CurrentVersion is not null) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.OpenInNew" OnClick="@(() => Tabs.Go(dto.SubjectUrl))">باز کردن @dto.SubjectTitle</MudButton> }
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Publish" OnClick="PublishAsync" Disabled="_busy || !Unpublished">انتشار</MudButton>
+            </MudStack>
+        }
+    </MudPaper>
+    <MudPaper Class="pa-3" Elevation="1"><ProcessMap Definition="_def" Form="Form" Problems="Problems" StartText="@(_def.StartTitle ?? "شروع")" /></MudPaper>
+}
+</CascadingValue>
+
+<MudStack Row="true" Spacing="2" Class="mt-2">
+    @if (_step > 0) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowForward" OnClick="() => GoAsync(_step - 1)" Disabled="_busy">مرحله قبل</MudButton> }
+    <MudSpacer />
+    @if (_step < Steps.Length - 1) { <MudButton Variant="Variant.Filled" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowBack" OnClick="() => GoAsync(_step + 1)" Disabled="_busy">مرحله بعد: @Steps[_step + 1]</MudButton> }
+</MudStack>
+
+@code {
+    private static readonly string[] Steps = ["شروع", "مسیر", "آزمایش", "انتشار"];
+
+    private static readonly FieldType[] OwnTypes = [FieldType.Text, FieldType.LongText, FieldType.Number, FieldType.Amount, FieldType.Date, FieldType.YesNo, FieldType.Choice,
+        FieldType.Person, FieldType.Employee, FieldType.Item, FieldType.CostCenter, FieldType.OrgUnit];
+
+    [Parameter] public int Id { get; set; }
+    [CascadingParameter] public TabContext? Context { get; set; }
+
+    private ProcessDesignDto? _dto;
+    private ProcessDefinition _def = new();
+    private DesignCatalog _catalog = new();
+    private ProcessNode? _selected;
+    private List<(string? Node, string Text)> _errors = [];
+    private string? _title, _description, _error;
+    private RecordVersion? _version;
+    private int _step, _loadedFor;
+    private bool _dirty, _busy;
+
+    private bool Unpublished => _dirty || _dto?.HasChanges == true;
+    private FormDefinition Form => _def.Merge(_dto!.SubjectForm);
+    private Dictionary<string, string> Problems => _errors.Where(e => e.Node is not null).GroupBy(e => e.Node!).ToDictionary(g => g.Key, g => g.First().Text);
+
+    private string PublishHint => _dto!.Running > 0 && Unpublished ? $"{_dto.Running} کار در جریان با همان طرح قبلی تمام می‌شوند؛ فرم‌های تازه با نسخه جدید می‌روند."
+        : _def.Start == StartMode.OnCreate ? $"بعد از انتشار، هر «{_dto.SubjectTitle}» که ثبت شود خودکار وارد این فرایند می‌شود." : $"بعد از انتشار، دکمه «{_def.StartTitle ?? "ارسال به فرایند"}» بالای هر «{_dto.SubjectTitle}» می‌آید.";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == Id) return;
+        _loadedFor = Id;
+        await LoadAsync();
+        _step = _dto?.CurrentVersion is null ? 1 : 0;
+        _catalog = await DesignCatalog.LoadAsync(Backend);
+    }
+
+    private async Task LoadAsync()
+    {
+        _version = await Backend.VersionAsync("BusinessProcess", Id);
+        var r = await Backend.Run<ProcessDesignService, ProcessDesignDto>(s => s.GetAsync(Id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        _dto = r.Value!;
+        (_title, _description, _def, _dirty) = (_dto.Title, _dto.Description, _dto.Definition, false);
+        _selected = _def.Find(_selected?.Key);
+        _errors = _def.Errors(_dto.SubjectForm);
+        Tabs.MarkClean(Context?.Key);
+    }
+
+    private void Touch()
+    {
+        _dirty = true;
+        _errors = _def.Errors(_dto!.SubjectForm);
+        Tabs.MarkDirty(Context?.Key);
+    }
+
+    private void Restored()
+    {
+        (_dirty, _selected) = (true, null);
+        if (_dto is not null) _errors = _def.Errors(_dto.SubjectForm);
+    }
+
+    private async Task<bool> SaveAsync()
+    {
+        _error = null;
+        _busy = true;
+        if (_def.StartWhen is { IsEmpty: true }) _def.StartWhen = null;
+        var request = new SaveProcessDraftRequest(_title ?? "", _description, _def);
+        var r = await Backend.Run<ProcessDesignService>(s => s.SaveDraftAsync(Id, request, default), _version);
+        if (r.Success) await LoadAsync();
+        _busy = false;
+        if (!r.Success) _error = r.Error;
+        return r.Success;
+    }
+
+    private async Task GoAsync(int step)
+    {
+        if (step == _step || (_dirty && !await SaveAsync())) return;
+        _step = step;
+    }
+
+    private async Task PublishAsync()
+    {
+        if (_dirty && !await SaveAsync()) return;
+        _busy = true;
+        var r = await Backend.Run<ProcessDesignService, int>(s => s.PublishAsync(Id, default), _version);
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add($"نسخه {r.Value} فرایند منتشر شد.", Severity.Success);
+        await LoadAsync();
+    }
+
+    // ---------- شروع ----------
+
+    private void AddOwner(AssigneeRef? r)
+    {
+        if (r is null) return;
+        _def.Owners.Add(r);
+        Touch();
+    }
+
+    private Task<IEnumerable<AssigneeRef>> FindOwner(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        return Task.FromResult(_catalog.People.Users.Where(u => _def.Owners.All(o => o.Id != u.Id) && (t is null || u.Title.Contains(t))));
+    }
+
+    private void AddField(FieldTypeInfo t)
+    {
+        var n = _def.Form.Fields.Count(f => f.Title.StartsWith(t.Title, StringComparison.Ordinal));
+        var f = _def.AddField(t.Type, n == 0 ? t.Title : $"{t.Title} {n + 1}");
+        if (t.Type == FieldType.Choice) f.Options = ["گزینه اول", "گزینه دوم"];
+        Touch();
+    }
+
+    private void SetOptions(FormField f, string? text)
+    {
+        f.Options = (text ?? "").Split('،', ',', '\n').Select(PersianText.NormalizeOrNull).OfType<string>().Distinct().ToList();
+        Touch();
+    }
+
+    private void RemoveField(FormField f)
+    {
+        _def.Form.Fields.Remove(f);
+        foreach (var n in _def.Nodes) n.Fields.Remove(f.Key);
+        Touch();
+    }
+
+    // ---------- مسیر ----------
+
+    private string TitleFor(NodeKind kind)
+    {
+        var title = kind switch { NodeKind.Task => "تأیید", NodeKind.Condition => "شرط", NodeKind.Action => "کار خودکار", NodeKind.Fork => "مسیرهای هم‌زمان", NodeKind.Join => "رسیدن همه", NodeKind.Wait => "انتظار", NodeKind.SubProcess => "فرم زیرمجموعه", _ => "پایان" };
+        var n = _def.Nodes.Count(x => x.Title.StartsWith(title, StringComparison.Ordinal));
+        return n == 0 ? title : $"{title} {n + 1}";
+    }
+
+    private string RejectEnd() => (_def.Nodes.FirstOrDefault(n => n is { Kind: NodeKind.End, Result: OutcomeStyle.Reject }) ?? _def.Add(NodeKind.End, "رد شد", n => n.Result = OutcomeStyle.Reject)).Key;
+
+    /// <summary>مرحله تازه با تنظیم اولیه قابل استفاده که به <paramref name="next"/> می‌رود.</summary>
+    private ProcessNode Create(NodeKind kind, string? next)
+    {
+        var node = _def.Add(kind, TitleFor(kind), n => n.Next = next);
+        switch (kind)
+        {
+            case NodeKind.Task:
+                node.Next = null;
+                ProcessDefinition.Outcome(node, "تأیید", OutcomeStyle.Approve, next);
+                if (_def.Nodes.FirstOrDefault(n => n.EditAll) is { } fix) ProcessDefinition.Outcome(node, "برگشت برای اصلاح", OutcomeStyle.Return, fix.Key, note: true);
+                ProcessDefinition.Outcome(node, "رد", OutcomeStyle.Reject, RejectEnd(), note: true);
+                break;
+            case NodeKind.Condition: node.Branches.Add(new NodeBranch { Title = "اگر شرط بود", When = new Condition(), Next = next }); break;
+            case NodeKind.SubProcess: (node.Steps, node.NextRejected) = ([new ActionStep { Kind = StepKind.CreateRecord }], next); break;
+            case NodeKind.Fork:
+                node.Next = null;
+                var join = _def.Add(NodeKind.Join, TitleFor(NodeKind.Join), n => n.Next = next);
+                foreach (var title in new[] { "مسیر اول", "مسیر دوم" })
+                {
+                    var task = _def.Add(NodeKind.Task, title);
+                    ProcessDefinition.Outcome(task, "انجام شد", OutcomeStyle.Approve, join.Key);
+                    node.Branches.Add(new NodeBranch { Title = title, Next = task.Key });
+                }
+                break;
+        }
+        return node;
+    }
+
+    private void First(NodeKind kind)
+    {
+        var end = _def.Add(NodeKind.End, "تأیید شد");
+        var node = Create(kind, end.Key);
+        _def.First = node.Key;
+        _selected = node;
+        Touch();
+    }
+
+    private void InsertNode(MapInsert at)
+    {
+        var node = Create(at.Kind, at.To);
+        if (at.From is null) _def.First = node.Key;
+        else if (_def.Find(at.From) is { } from)
+            foreach (var slot in at.Slots) SetLink(from, slot, node.Key);
+        _selected = node;
+        Touch();
+    }
+
+    /// <summary>مقصد خروجی شماره slot به ترتیب <see cref="ProcessNode.Links"/>.</summary>
+    private static void SetLink(ProcessNode n, int slot, string to)
+    {
+        switch (n.Kind)
+        {
+            case NodeKind.Task: n.Outcomes[slot].Next = to; break;
+            case NodeKind.Condition or NodeKind.Fork when slot < n.Branches.Count: n.Branches[slot].Next = to; break;
+            case NodeKind.SubProcess when slot == 1: n.NextRejected = to; break;
+            default: n.Next = to; break;
+        }
+    }
+
+    private void Duplicate(ProcessNode n)
+    {
+        var copy = FormJson.Read<ProcessNode>(FormJson.Write(n));
+        _def.Add(n.Kind, $"{n.Title} (کپی)");
+        var key = _def.Nodes[^1].Key;
+        (copy.Key, copy.Title) = (key, $"{n.Title} (کپی)");
+        _def.Nodes[^1] = copy;
+        _selected = copy;
+        Touch();
+        Snackbar.Add("کپی پایین نقشه است؛ از تصمیم یا شاخه یک مرحله به آن وصلش کنید.", Severity.Info);
+    }
+
+    private void Remove(ProcessNode n)
+    {
+        _def.Remove(n);
+        _selected = null;
+        Touch();
+    }
+
+    // ---------- هوش مصنوعی ----------
+
+    private async Task<string?> AiPromptAsync(string request)
+    {
+        var (def, form, title) = (_def, _dto!.SubjectForm, _dto.SubjectTitle);
+        var r = await Backend.Run<AiAssistService, string>(s => s.ProcessPromptAsync(request, def, form, title, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        return r.Value;
+    }
+
+    private string? AiApply(string answer)
+    {
+        try
+        {
+            var next = FormJson.Import<ProcessDefinition>(answer);
+            if (next.Nodes.Count == 0) return "در جواب مرحله‌ای نبود.";
+            if (next.Nodes.GroupBy(n => n.Key).FirstOrDefault(g => !System.Text.RegularExpressions.Regex.IsMatch(g.Key, @"^N\d{1,4}$") || g.Count() > 1) is { } bad) return $"کلید مرحله «{bad.First().Title}» درست نیست یا تکراری است؛ از هوش مصنوعی بخواهید اصلاحش کند.";
+            if (next.Nodes.FirstOrDefault(n => !Enum.IsDefined(n.Kind)) is { } odd) return $"نوع مرحله «{odd.Title}» شناخته نیست.";
+            if (next.Form.Fields.FirstOrDefault(f => !System.Text.RegularExpressions.Regex.IsMatch(f.Key, @"^PF\d{1,4}$") || !OwnTypes.Contains(f.Type)) is { } field) return $"فیلد فرایند «{field.Title}» کلید یا نوع درستی ندارد.";
+            next.LastKey = Math.Max(_def.LastKey, next.Nodes.Max(n => int.Parse(n.Key[1..])));
+            next.Form.LastKey = Math.Max(_def.Form.LastKey, next.Form.Fields.Select(f => int.Parse(f.Key[2..])).DefaultIfEmpty(0).Max());
+            if (next.Owners.Count == 0) next.Owners = _def.Owners;
+            next.Normalize();
+            (_def, _selected, _step) = (next, null, 1);
+            Touch();
+            StateHasChanged();
+            return null;
+        }
+        catch (Erp.SharedKernel.Domain.DomainException ex) { return ex.Message; }
+    }
+}

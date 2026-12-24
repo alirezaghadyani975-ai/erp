@@ -1,0 +1,78 @@
+@page "/forms/connections"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<TabTitle Text="وب‌سرویس‌ها" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">وب‌سرویس‌ها</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => Open(null)">وب‌سرویس جدید</MudButton>
+</MudStack>
+<PageHelp>سرویس‌های بیرون از برنامه (پیامک، سایت شرکت، سامانه دیگر) که دکمه فرم یا مرحله خودکار فرایند می‌تواند صدا بزند. فقط آدرس‌های زیر همین نشانی صدا زده می‌شوند و کلید محرمانه رمزشده نگه داشته می‌شود.</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    @if (_rows.Count == 0) { <MudText Class="pa-4">هنوز وب‌سرویسی تعریف نشده است.</MudText> }
+    @foreach (var c in _rows)
+    {
+        <div class="org-holder" @key="c.Id">
+            <span><b>@c.Title</b> <span class="code muted">@c.BaseUrl</span> @if (!c.IsActive) { <span class="muted">غیرفعال</span> }</span><MudSpacer />
+            @if (c.HasSecret) { <MudIcon Icon="@Icons.Material.Outlined.Key" Size="Size.Small" Title="کلید محرمانه دارد" /> }
+            <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="() => Open(c)" aria-label="@($"اصلاح {c.Title}")" />
+            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="() => DeleteAsync(c)" aria-label="@($"حذف {c.Title}")" />
+        </div>
+    }
+</MudPaper>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_id is null ? "وب‌سرویس جدید" : _title)</MudText></TitleContent>
+    <DialogContent>
+        <div data-no-draft>
+            <MudStack Spacing="2">
+                <MudTextField T="string" @bind-Value="_title" Label="عنوان" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField T="string" @bind-Value="_url" Label="آدرس پایه" Placeholder="https://api.example.com/v1" Class="code" MaxLength="300" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField T="string" @bind-Value="_header" Label="نام سربرگ احراز هویت (اگر دارد)" Placeholder="Authorization" Class="code" MaxLength="60" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField T="string" @bind-Value="_secret" Label="کلید محرمانه (مقدار سربرگ)" InputType="InputType.Password" autocomplete="off" HelperText="@(_hasSecret ? "کلید قبلی هست؛ خالی بگذارید تا بماند." : null)" Class="code" MaxLength="1000" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudSwitch T="bool" @bind-Value="_active" Label="فعال" Color="Color.Primary" />
+            </MudStack>
+            @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mt-2">@_error</MudAlert> }
+        </div>
+    </DialogContent>
+    <DialogActions><MudButton OnClick="() => _open = false">انصراف</MudButton><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">ذخیره</MudButton></DialogActions>
+</MudDialog>
+
+@code {
+    private List<ConnectionDto> _rows = [];
+    private bool _open, _active, _hasSecret;
+    private int? _id;
+    private string? _title, _url, _header, _secret, _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var r = await Backend.Run<ConnectionService, List<ConnectionDto>>(s => s.ListAsync(default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+    }
+
+    private void Open(ConnectionDto? c) => (_id, _title, _url, _header, _secret, _active, _hasSecret, _error, _open) = (c?.Id, c?.Title, c?.BaseUrl, c?.HeaderName, null, c?.IsActive ?? true, c?.HasSecret == true, null, true);
+
+    private async Task SaveAsync()
+    {
+        var (id, request) = (_id, new SaveConnectionRequest(_title ?? "", _url ?? "", _header, string.IsNullOrEmpty(_secret) ? null : _secret, _active));
+        var r = await Backend.Run<ConnectionService>(s => s.SaveAsync(id, request, default));
+        _secret = null;
+        if (!r.Success) { _error = r.Error; return; }
+        _open = false;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(ConnectionDto c)
+    {
+        if (!await Dialogs.DeleteAsync($"وب‌سرویس «{c.Title}»")) return;
+        var r = await Backend.Run<ConnectionService>(s => s.DeleteAsync(c.Id, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        await LoadAsync();
+    }
+}

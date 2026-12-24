@@ -20,6 +20,7 @@
     <FormStatus Version="dto.CurrentVersion" HasChanges="Unpublished" IsActive="dto.IsActive" />
     <MudSpacer />
     @if (_dirty) { <span class="muted">ذخیره‌نشده</span> }
+    <AiDialog Title="طراحی فرم با هوش مصنوعی" Example="مثلاً: فرم درخواست وام کارکنان با مبلغ، تعداد قسط، ضامن و محاسبه مبلغ هر قسط" Prompt="AiPromptAsync" Apply="AiApply" />
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Save" OnClick="() => SaveAsync()" Disabled="_busy || !_dirty">ذخیره طرح</MudButton>
 </MudStack>
 <FormDraft Owner="this" Title="@($"طراحی {_title}")" Restored="Restored" Fields="@([nameof(_version), nameof(_title), nameof(_group), nameof(_description), nameof(_def)])" />
@@ -36,6 +37,7 @@
 
 @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert> }
 
+<CascadingValue Value="_catalog">
 @if (_step == 0)
 {
     <MudPaper Class="pa-4 mb-3" Elevation="1" Style="max-width:820px">
@@ -94,6 +96,7 @@ else if (_step == 1)
                         }
                         else if (f.Type == FieldType.Computed) { <div class="muted">= @(f.Formula is null ? "فرمول ندارد" : Persian(f.Formula, null))</div> }
                         else if (f.Type == FieldType.Choice) { <div class="muted">@string.Join("، ", f.Options)</div> }
+                        @if (f.Steps.Count > 0 || f.Type == FieldType.Button) { <div class="muted"><MudIcon Icon="@Icons.Material.Outlined.Bolt" Size="Size.Small" /> @(f.Steps.Count == 0 ? "هنوز کاری ندارد" : string.Join("، ", f.Steps.Select(s => ActionStep.TitleOf(s.Kind))))</div> }
                     </div>
                 }
             </div>
@@ -142,6 +145,15 @@ else if (_step == 2)
         }
         <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="() => { _def.Rules.Add(new FormRule()); Touch(); }">شرط جدید</MudButton>
     </MudPaper>
+    <MudPaper Class="pa-4 mb-3" Elevation="1">
+        <MudText Typo="Typo.subtitle1" Class="mb-1"><b>کارهای خودکار فرم</b></MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">کارهای هر دکمه و هر فیلد در تنظیمات خود آن فیلد است. این‌ها به کل فرم مربوط‌اند.</MudText>
+        <div class="event-grid">
+            <div><div class="step-section">وقتی فرم تازه باز می‌شود</div><StepsEditor Steps="_def.OnNew" Definition="_def" Changed="Touch" /></div>
+            <div><div class="step-section">پیش از هر ذخیره</div><StepsEditor Steps="_def.BeforeSave" Definition="_def" NoEffects="true" Changed="Touch" /></div>
+            <div><div class="step-section">بعد از ثبت فرم تازه</div><StepsEditor Steps="_def.AfterCreate" Definition="_def" InProcess="true" Changed="Touch" /></div>
+        </div>
+    </MudPaper>
 }
 else
 {
@@ -161,6 +173,7 @@ else
                     </MudText>
                 </div>
                 @if (dto.CurrentVersion is not null) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.OpenInNew" OnClick="@(() => Tabs.Go($"/f/{dto.Code}"))">باز کردن فرم</MudButton> }
+                <IfAllowed Url="/processes"><MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.AccountTree" OnClick="@(() => Tabs.Go($"/processes/new?subject=form:{dto.Code}"))" Disabled="dto.CurrentVersion is null">وصل کردن به فرایند</MudButton></IfAllowed>
                 <IfAllowed Url="/admin/roles"><MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.AdminPanelSettings" OnClick="@(() => Tabs.Go("/admin/roles"))">دسترسی‌ها</MudButton></IfAllowed>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Publish" OnClick="PublishAsync" Disabled="_busy || !Unpublished">انتشار</MudButton>
             </MudStack>
@@ -172,11 +185,13 @@ else
         <MudAlert Severity="@(found.Count == 0 ? Severity.Success : Severity.Warning)" Class="mb-3" Style="white-space:pre-line">@(found.Count == 0 ? "با این اطلاعات ذخیره می‌شود." : string.Join("\n", found))</MudAlert>
     }
     <div data-no-draft>
-        <FormBody Definition="_def" Values="_preview" Changed="() => _previewErrors = null">
+        <FormBody Definition="_def" Values="_preview" Changed="() => _previewErrors = null" OnEvent="e => PreviewAsync(e)">
             <Header><MudItem xs="12" sm="6"><PersianDateField Value="@Format.Today()" Label="تاریخ" /></MudItem></Header>
         </FormBody>
     </div>
 }
+
+</CascadingValue>
 
 <MudStack Row="true" Spacing="2" Class="mt-2">
     @if (_step > 0) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowForward" OnClick="() => GoAsync(_step - 1)" Disabled="_busy">مرحله قبل</MudButton> }
@@ -218,7 +233,8 @@ else
         await LoadAsync();
         // فرم تازه از فیلدها شروع می‌شود؛ عنوانش را همین الان داده است
         _step = _dto?.CurrentVersion is null ? 1 : 0;
-        _forms = (await Backend.Run<FormCatalogService, List<MenuFormDto>>(s => s.MenuAsync(default))).Value ?? [];
+        _catalog = await DesignCatalog.LoadAsync(Backend);
+        _forms = _catalog.Forms.Select(f => new MenuFormDto(f.Code, f.Title, null, true)).ToList();
     }
 
     private async Task LoadAsync()
@@ -257,7 +273,52 @@ else
     {
         if (step == _step || (_dirty && !await SaveAsync())) return;
         _step = step;
-        if (step == 3) (_preview, _previewErrors) = (new FormValues(), null);
+        if (step != 3) return;
+        (_preview, _previewErrors) = (new FormValues(), null);
+        if (_def.OnNew.Count > 0) await PreviewAsync(null);
+    }
+
+    private DesignCatalog _catalog = new();
+
+    /// <summary>امتحان دکمه‌ها در پیش‌نمایش؛ پرس‌وجوها واقعی‌اند ولی چیزی ساخته یا فرستاده نمی‌شود.</summary>
+    private async Task PreviewAsync(FormEvent? e)
+    {
+        var values = _preview.Copy();
+        var request = e is null ? null : new FormEventRequest(e.Field.Key, e.Table?.Key, e.Row, Format.Today(), values);
+        var r = await Backend.Run<FormDesignService, ActionResult>(s => s.PreviewAsync(_def, request, values, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _preview.Take(r.Value!.Values);
+        foreach (var m in r.Value.Messages) Snackbar.Add(m.Text, m.Level switch { MessageLevel.Success => Severity.Success, MessageLevel.Warning => Severity.Warning, _ => Severity.Info });
+        if (r.Value.Url is { } url) Snackbar.Add($"در فرم واقعی این صفحه باز می‌شود: {url}", Severity.Info);
+        if (r.Value.Submit) Snackbar.Add("در فرم واقعی اینجا ذخیره و به فرایند فرستاده می‌شود.", Severity.Info);
+        StateHasChanged();
+    }
+
+    private async Task<string?> AiPromptAsync(string request)
+    {
+        var r = await Backend.Run<AiAssistService, string>(s => s.FormPromptAsync(request, _def, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        return r.Value;
+    }
+
+    private string? AiApply(string answer)
+    {
+        try
+        {
+            var next = FormJson.Import<FormDefinition>(answer);
+            if (next.Fields.Count == 0) return "در جواب فیلدی نبود.";
+            if (next.AllFields.GroupBy(f => f.Key).FirstOrDefault(g => g.Key.Length == 0 || g.Count() > 1) is { } bad) return $"کلید فیلدها درست نیست ({(bad.Key.Length == 0 ? "خالی" : $"{bad.Key} تکراری")})؛ از هوش مصنوعی بخواهید اصلاحش کند.";
+            if (next.AllFields.FirstOrDefault(f => !System.Text.RegularExpressions.Regex.IsMatch(f.Key, @"^F\d{1,4}$") || !Enum.IsDefined(f.Type)) is { } odd) return $"فیلد «{odd.Title}» کلید یا نوع درستی ندارد.";
+            next.LastKey = Math.Max(_def.LastKey, next.AllFields.Max(f => int.Parse(f.Key[1..])));
+            foreach (var f in next.AllFields) f.Width = f.Width is 3 or 4 or 6 or 12 ? f.Width : 6;
+            next.Normalize();
+            (_def, _selected, _table) = (next, null, null);
+            _step = 1;
+            Touch();
+            StateHasChanged();
+            return null;
+        }
+        catch (Erp.SharedKernel.Domain.DomainException ex) { return ex.Message; }
     }
 
     private async Task PublishAsync()
@@ -293,7 +354,7 @@ else
         var f = _def.Add(type, number == 0 ? info.Title : $"{info.Title} {number + 1}");
         if (type == FieldType.Choice) f.Options = ["گزینه اول", "گزینه دوم"];
         // سه فیلد اول معمولاً همان‌هایی‌اند که در فهرست لازم‌اند
-        if (type is not (FieldType.LongText or FieldType.Heading or FieldType.Table) && _def.Fields.Count(x => x.InList) < 3) f.InList = true;
+        if (type is not (FieldType.LongText or FieldType.Heading or FieldType.Table or FieldType.Button) && _def.Fields.Count(x => x.InList) < 3) f.InList = true;
         if (index is int at && at < _def.Fields.Count - 1)
         {
             _def.Fields.RemoveAt(_def.Fields.Count - 1);

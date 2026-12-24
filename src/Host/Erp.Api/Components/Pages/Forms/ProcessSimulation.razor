@@ -1,0 +1,95 @@
+@* آزمایش طرح ذخیره‌نشده: یک فرم نمونه پر می‌شود، درخواست‌کننده انتخاب می‌شود و کاربر به‌جای همه تصمیم می‌گیرد. مسئول‌ها از چارت واقعی می‌آیند ولی چیزی ثبت نمی‌شود. *@
+@inject Backend Backend
+
+<div class="process-designer" data-no-draft>
+    <MudPaper Class="pa-3" Elevation="1">
+        @if (_run is { } run)
+        {
+            <ProcessMap Definition="Definition" Form="Form" Visited="run.Visited" Active="run.Active" Walked="run.Walked" StartText="شروع" />
+        }
+        else
+        {
+            <MudText Typo="Typo.subtitle1" Class="mb-1"><b>فرم نمونه</b></MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">فیلدهایی را که مسیر به آن‌ها بسته است پر کنید (مثلاً مبلغ) و «شروع آزمایش» را بزنید. چیزی ثبت یا فرستاده نمی‌شود.</MudText>
+            <FormBody Definition="_sample" Values="_values" />
+        }
+    </MudPaper>
+    <MudPaper Class="pa-3 process-settings" Elevation="1">
+        <MudStack Spacing="2">
+            <MudAutocomplete T="AssigneeRef" Value="_requester" ValueChanged="r => (_requester, _run) = (r, null)" SearchFunc="Find" ToStringFunc="r => r?.Title" Label="درخواست‌کننده" Clearable="true" MaxItems="60" Dense="true" OpenOnFocus="true"
+                             HelperText="مسیر چارت از او شروع می‌شود" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            @if (_run is null) { <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="() => RunAsync([])" Disabled="_busy">شروع آزمایش</MudButton> }
+            else
+            {
+                <MudStack Row="true" Spacing="2">
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Replay" OnClick="() => (_run, _choices) = (null, [])">از اول</MudButton>
+                    <MudButton Size="Size.Small" Disabled="_choices.Count == 0 || _busy" OnClick="() => RunAsync(_choices[..^1])">یک قدم عقب</MudButton>
+                </MudStack>
+            }
+            @if (_error is not null) { <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert> }
+            @if (_run is { } r)
+            {
+                @if (r.Error is not null) { <MudAlert Severity="Severity.Error" Dense="true">@r.Error</MudAlert> }
+                @if (r.Result is not null) { <MudAlert Severity="@(r.ResultKind == ResultKind.Rejected ? Severity.Warning : Severity.Success)" Dense="true">تمام شد: @r.Result</MudAlert> }
+                @foreach (var t in r.Tasks)
+                {
+                    <div class="outcome-card" @key="t.Index">
+                        <div><b>@t.Title</b> <span class="muted">@t.Role</span></div>
+                        <div>@(t.Open ? "پیش" : "در نوبت:") @(t.People.Length > 0 ? t.People : "؟")</div>
+                        @if (t.Open)
+                        {
+                            <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                                @foreach (var o in t.Outcomes) { <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="ProcessText.ColorOf(o.Style)" Disabled="_busy" OnClick="() => RunAsync([.. _choices, new SimulationChoice(t.Index, o.Key)])">@o.Title</MudButton> }
+                            </MudStack>
+                        }
+                    </div>
+                }
+                @if (r.Result is null && r.Error is null && r.Tasks.Count == 0) { <MudAlert Severity="Severity.Info" Dense="true">فرایند در مرحله انتظار است و خودش ادامه می‌دهد.</MudAlert> }
+                <div class="step-section">چه گذشت</div>
+                <ul class="timeline">
+                    @foreach (var (kind, text, user) in r.Log) { <li class="@(kind == EventKind.Decided ? "person" : kind == EventKind.Ended ? "end" : null)">@text @if (user is not null) { <span class="muted">(@user)</span> }</li> }
+                </ul>
+            }
+        </MudStack>
+    </MudPaper>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ProcessDefinition Definition { get; set; } = null!;
+    [Parameter, EditorRequired] public FormDefinition Subject { get; set; } = null!;
+    [Parameter, EditorRequired] public FormDefinition Form { get; set; } = null!;
+    [Parameter] public List<AssigneeRef> Employees { get; set; } = [];
+
+    private readonly FormValues _values = new();
+    private FormDefinition _sample = new();
+    private AssigneeRef? _requester;
+    private List<SimulationChoice> _choices = [];
+    private SimulationDto? _run;
+    private string? _error;
+    private bool _busy;
+
+    /// <summary>فیلدها بدون دکمه و بی‌الزام؛ در آزمایش همه چیز اختیاری است.</summary>
+    protected override void OnInitialized()
+    {
+        _sample = Form.Clone();
+        _sample.Fields.RemoveAll(f => f.Type == FieldType.Button);
+        foreach (var f in _sample.AllFields) (f.Required, f.Locked) = (false, false);
+    }
+
+    private async Task RunAsync(List<SimulationChoice> choices)
+    {
+        (_busy, _error) = (true, null);
+        var (def, subject, values, who) = (Definition, Subject, _values.Copy(), _requester);
+        var r = await Backend.Run<ProcessDesignService, SimulationDto>(s => s.SimulateAsync(def, subject, values, (int?)who?.Id, who?.Title, choices, default));
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        (_run, _choices) = (r.Value, choices);
+    }
+
+    private Task<IEnumerable<AssigneeRef>> Find(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        if (t == _requester?.Title) t = null;
+        return Task.FromResult(Employees.Where(e => t is null || e.Title.Contains(t)));
+    }
+}

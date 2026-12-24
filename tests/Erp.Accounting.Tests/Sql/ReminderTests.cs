@@ -111,17 +111,19 @@ public class ReminderTests(SqlFixture db)
         if (!db.Enabled) return;
         await using var scope = db.Services.CreateAsyncScope();
         var sources = scope.ServiceProvider.GetServices<IReminderSource>().ToList();
-        Assert.Equal(6, sources.Count);
+        Assert.Equal(7, sources.Count);
         foreach (var source in sources)
         {
             var kinds = source.Kinds.Select(k => k.Key).ToHashSet();
             Assert.NotEmpty(kinds);
             Assert.All(await source.GetAsync(default), r => Assert.Contains(r.Kind, kinds));
         }
-        using var _ = TestAccess.As(new Restricted(5));
+        // کارتابل مال هر کاربر است و مجوز نمی‌خواهد؛ کسی که کاری ندارد چیزی نمی‌گیرد
+        using var _ = TestAccess.As(new Restricted(99));
         foreach (var source in sources)
         {
-            Assert.Empty(source.Kinds);
+            if (source is Erp.Forms.Application.ProcessReminders) Assert.NotEmpty(source.Kinds);
+            else Assert.Empty(source.Kinds);
             Assert.Empty(await source.GetAsync(default));
         }
     }

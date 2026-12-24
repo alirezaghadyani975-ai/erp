@@ -177,6 +177,10 @@
   طرح = `FormDefinition` (JSON)، نسخه منتشرشده تغییرناپذیر و رکورد با نسخه خودش باز می‌شود؛ مقدارها ردیفی در `frm.RecordValues`. همه محاسبه و کنترل در `FormEngine` (صفحه و سرویس هر دو).
   نوع فیلد تازه: `FieldType` (شماره عوض نشود)، `FieldTypeInfo`، `FieldInput`، `FormEngine.Copy`، `FormRecordList.Show`. مجوز هر فرم `FormPermission.Of(code, action)` = `ff.<code>.<action>` در کاتالوگ ثابت نیست.
   تاریخچه، پیوست و چاپ با موجودیت `FormRecord`. موتور فرمول مشترک: `Erp.SharedKernel.Formulas.Formula`. ستونی که نباید در لاگ تغییرات بیاید: `HasAnnotation(AuditInterceptor.NoAudit, true)`.
+- **فرایندساز، کارتابل و کارهای خودکار** (اسکریپت ۴۹، schema `wf`، همان ماژول `Forms`، طرح `docs/process-design.md`؛ `/tasks`، `/processes`، `/processes/monitor`، `/forms/queries`، `/forms/connections`):
+  `ProcessEngine` (بدون دیتابیس) مرحله‌ها را می‌برد و `ProcessRuntime` می‌خواند و می‌نویسد؛ کار خودکار دکمه، فیلد و مرحله = `ActionStep` با `ActionRunner`. SQL طراح فقط با `IQueryRunner` (کاربر بسته `erp_query`).
+  مجوز آنچه طرح می‌کند هنگام انتشار از طراح خواسته می‌شود (`ActionRunner.DemandAsync`). فرم خود برنامه در فرایند: `BuiltInSubject`؛ قفل و شروع خودکارش از `AuditInterceptor` ← `IChangeGuard`،
+  کار بعدی‌اش با `IProcessGate`. کاری که باید درست پیش از پایان تراکنش مشترک انجام شود: `CompanyConnection.BeforeCommit`. مقدار آبشاری (CascadingValue) به داخل `MudDialog` نمی‌رسد.
 - موجودیت ذخیره‌نشده با هیچ‌چیز برابر نیست، حتی خودش (`Entity.Equals`)؛ `List.Remove` رویش کار نمی‌کند، `RemoveAll(x => ReferenceEquals(...))`.
 - پارامتر آدرس (`SupplyParameterFromQuery`) از نوع short و byte پشتیبانی نمی‌شود و صفحه بی‌صدا باز نمی‌شود؛ int یا string بگذار.
 - **دوره قفل** برای سند انبار هم هست (اسکریپت ۴۰، `StockDocService.EnsurePeriodOpenAsync`؛ تریگر 50345). نوشتن بها آزاد است.
@@ -192,7 +196,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`49_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`50_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

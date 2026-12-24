@@ -1,0 +1,219 @@
+@* تنظیم یک مرحله فرایند؛ مقصد هر تصمیم و شاخه همین‌جا انتخاب می‌شود و نقشه خودش عوض می‌شود. *@
+
+<MudStack Spacing="3">
+    <MudTextField T="string" Value="Node.Title" ValueChanged="@(v => Set(() => Node.Title = v ?? ""))" Immediate="true" Label="عنوان مرحله" MaxLength="150" Variant="Variant.Outlined" Margin="Margin.Dense" />
+
+    @switch (Node.Kind)
+    {
+        case NodeKind.Task:
+            <AssigneeEditor Value="Node.Assignee ??= new AssigneeRule()" Definition="Form" Process="Process" Label="چه کسی انجام می‌دهد" Changed="Changed" />
+            @if (Node.Assignee.Kind is AssigneeKind.User or AssigneeKind.Role or AssigneeKind.Employee or AssigneeKind.Position or AssigneeKind.UnitHead)
+            {
+                <MudSelect T="TaskMode" Value="Node.Mode" ValueChanged="v => Set(() => Node.Mode = v)" Label="اگر چند نفر بودند" ToStringFunc="ProcessText.TitleOf" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var m in Enum.GetValues<TaskMode>()) { <MudSelectItem T="TaskMode" Value="m">@ProcessText.TitleOf(m)</MudSelectItem> }
+                </MudSelect>
+            }
+            <MudTextField T="string" Value="Node.Help" ValueChanged="v => Set(() => Node.Help = v)" Label="راهنما برای مسئول" MaxLength="500" Lines="2" Sizing="InputSizing.Auto" Variant="Variant.Outlined" Margin="Margin.Dense" />
+
+            <div class="step-section">تصمیم‌ها (دکمه‌های کارتابل)</div>
+            @foreach (var o in Node.Outcomes)
+            {
+                <div class="outcome-card" @key="o">
+                    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End">
+                        <MudTextField T="string" Value="o.Title" ValueChanged="@(v => Set(() => o.Title = v ?? ""))" Label="متن دکمه" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        <MudSelect T="OutcomeStyle" Value="o.Style" ValueChanged="v => Set(() => o.Style = v)" Label="یعنی" ToStringFunc="ProcessText.TitleOf" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                            @foreach (var s in Enum.GetValues<OutcomeStyle>()) { <MudSelectItem T="OutcomeStyle" Value="s">@ProcessText.TitleOf(s)</MudSelectItem> }
+                        </MudSelect>
+                        <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" Class="mb-1" OnClick="() => Set(() => Node.Outcomes.Remove(o))" aria-label="@($"حذف تصمیم {o.Title}")" />
+                    </MudStack>
+                    @Next("بعدش برود به", o.Next, v => o.Next = v)
+                    <MudSwitch T="bool" Value="o.NoteRequired" ValueChanged="v => Set(() => o.NoteRequired = v)" Label="نوشتن توضیح اجباری" Color="Color.Primary" Size="Size.Small" />
+                </div>
+            }
+            <div><MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="AddOutcome">تصمیم دیگر</MudButton></div>
+
+            <MudExpansionPanels Elevation="0" Outlined="true" MultiExpansion="true">
+                <MudExpansionPanel Text="@FieldsTitle">
+                    @if (!BuiltIn) { <MudSwitch T="bool" Value="Node.EditAll" ValueChanged="v => Set(() => Node.EditAll = v)" Label="همه فیلدهای فرم قابل اصلاح باشند" Color="Color.Primary" /> }
+                    @foreach (var f in Form.Fields.Where(f => !f.Type.IsVisual()))
+                    {
+                        var own = Process.Form.Fields.Contains(f);
+                        <div class="map-row" @key="f.Key">
+                            <span class="map-label">@f.Title</span>
+                            <MudSelect T="FieldAccess" Value="Node.Fields.GetValueOrDefault(f.Key)" ValueChanged="v => SetAccess(f.Key, v)" ToStringFunc="AccessTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" aria-label="@f.Title">
+                                <MudSelectItem T="FieldAccess" Value="FieldAccess.Read">@AccessTitle(FieldAccess.Read)</MudSelectItem>
+                                @if (f.Type != FieldType.Computed && (own || !BuiltIn))
+                                {
+                                    <MudSelectItem T="FieldAccess" Value="FieldAccess.Edit">@AccessTitle(FieldAccess.Edit)</MudSelectItem>
+                                    <MudSelectItem T="FieldAccess" Value="FieldAccess.Required">@AccessTitle(FieldAccess.Required)</MudSelectItem>
+                                }
+                                <MudSelectItem T="FieldAccess" Value="FieldAccess.Hidden">@AccessTitle(FieldAccess.Hidden)</MudSelectItem>
+                            </MudSelect>
+                        </div>
+                    }
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">فیلد تازه‌ای که در فرم نیست را در مرحله «شروع»، بخش «اطلاعات فرایند» بسازید.</MudText>
+                </MudExpansionPanel>
+                <MudExpansionPanel Text="@(Node.DueHours is int due ? $"مهلت: {ProcessText.Duration(due)}" : "مهلت ندارد")">
+                    <MudStack Spacing="2">
+                        <DurationInput Hours="Node.DueHours" HoursChanged="v => Set(() => Node.DueHours = v)" Label="مهلت انجام" />
+                        @if (Node.DueHours is not null)
+                        {
+                            <MudSelect T="OnDueAction" Value="Node.OnDue" ValueChanged="v => Set(() => Node.OnDue = v)" Label="اگر گذشت" ToStringFunc="DueTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                @foreach (var d in Enum.GetValues<OnDueAction>()) { <MudSelectItem T="OnDueAction" Value="d">@DueTitle(d)</MudSelectItem> }
+                            </MudSelect>
+                            @if (Node.OnDue == OnDueAction.Decide)
+                            {
+                                <MudSelect T="string" Value="Node.DueOutcome" ValueChanged="v => Set(() => Node.DueOutcome = v)" Label="کدام تصمیم" ToStringFunc="k => Node.Outcomes.FirstOrDefault(o => o.Key == k)?.Title" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                    @foreach (var o in Node.Outcomes) { <MudSelectItem T="string" Value="o.Key">@o.Title</MudSelectItem> }
+                                </MudSelect>
+                            }
+                        }
+                    </MudStack>
+                </MudExpansionPanel>
+                <MudExpansionPanel Text="حالت‌های خاص">
+                    <MudSwitch T="bool" Value="Node.SkipIfRepeated" ValueChanged="v => Set(() => Node.SkipIfRepeated = v)" Label="اگر همین فرد مرحله قبل را تأیید کرده، دوباره نپرس" Color="Color.Primary" />
+                    <MudSwitch T="bool" Value="Node.SkipIfNobody" ValueChanged="v => Set(() => Node.SkipIfNobody = v)" Label="اگر مسئولی نبود، از این مرحله بگذر (وگرنه به مسئول فرایند می‌رسد)" Color="Color.Primary" />
+                    <MudSwitch T="bool" Value="!Node.NoDelegate" ValueChanged="v => Set(() => Node.NoDelegate = !v)" Label="مسئول بتواند کار را به دیگری بدهد" Color="Color.Primary" />
+                </MudExpansionPanel>
+            </MudExpansionPanels>
+            break;
+
+        case NodeKind.Condition:
+            <MudText Typo="Typo.body2" Color="Color.Secondary">شاخه‌ها به ترتیب بررسی می‌شوند؛ اولین شرطی که درست بود مسیر را تعیین می‌کند.</MudText>
+            @foreach (var b in Node.Branches)
+            {
+                <div class="outcome-card" @key="b">
+                    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End">
+                        <MudTextField T="string" Value="b.Title" ValueChanged="@(v => Set(() => b.Title = v ?? ""))" Label="عنوان شاخه" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" Class="mb-1" OnClick="() => Set(() => Node.Branches.Remove(b))" aria-label="@($"حذف شاخه {b.Title}")" />
+                    </MudStack>
+                    <ConditionEditor Value="b.When ??= new Condition()" Definition="Form" Changed="Changed" />
+                    @Next("آن وقت برود به", b.Next, v => b.Next = v)
+                </div>
+            }
+            <div><MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Set(() => Node.Branches.Add(new NodeBranch { Title = $"شاخه {Node.Branches.Count + 1}", When = new Condition(), Next = Node.Next })))">شاخه دیگر</MudButton></div>
+            @Next("در غیر این صورت برود به", Node.Next, v => Node.Next = v)
+            break;
+
+        case NodeKind.Fork:
+            <MudText Typo="Typo.body2" Color="Color.Secondary">همه مسیرها با هم شروع می‌شوند. برای صبر کردن تا رسیدن همه، آخرشان را به یک «رسیدن همه مسیرها» وصل کنید.</MudText>
+            @foreach (var b in Node.Branches)
+            {
+                <div class="outcome-card" @key="b">
+                    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End">
+                        <MudTextField T="string" Value="b.Title" ValueChanged="@(v => Set(() => b.Title = v ?? ""))" Label="عنوان مسیر" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" Class="mb-1" OnClick="() => Set(() => Node.Branches.Remove(b))" aria-label="@($"حذف مسیر {b.Title}")" />
+                    </MudStack>
+                    @Next("شروعش از", b.Next, v => b.Next = v)
+                    @if (b.When is null) { <div><MudButton Size="Size.Small" OnClick="() => Set(() => b.When = new Condition())">فقط با شرط</MudButton></div> }
+                    else { <ConditionEditor Value="b.When" Definition="Form" Changed="Changed" /> }
+                </div>
+            }
+            <div><MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Set(() => Node.Branches.Add(new NodeBranch { Title = $"مسیر {Node.Branches.Count + 1}" })))">مسیر دیگر</MudButton></div>
+            break;
+
+        case NodeKind.Action:
+            <StepsEditor Steps="Node.Steps" Definition="Form" Process="Process" InProcess="true" Changed="Changed" />
+            @Next("بعدش برود به", Node.Next, v => Node.Next = v)
+            break;
+
+        case NodeKind.SubProcess:
+            <MudText Typo="Typo.body2" Color="Color.Secondary">فرم دیگری ساخته می‌شود؛ اگر آن فرم فرایندی داشته باشد شروع می‌شود و اینجا تا پایانش صبر می‌کند.</MudText>
+            <StepsEditor Steps="Node.Steps" Definition="Form" Process="Process" InProcess="true" Changed="Changed" />
+            @Next("اگر تأیید شد برود به", Node.Next, v => Node.Next = v)
+            @Next("اگر رد یا لغو شد برود به", Node.NextRejected, v => Node.NextRejected = v)
+            break;
+
+        case NodeKind.Wait:
+            <MudSelect T="WaitMode" Value="Node.Wait" ValueChanged="v => Set(() => Node.Wait = v)" Label="تا کِی" ToStringFunc="WaitTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var w in Enum.GetValues<WaitMode>()) { <MudSelectItem T="WaitMode" Value="w">@WaitTitle(w)</MudSelectItem> }
+            </MudSelect>
+            @if (Node.Wait == WaitMode.Duration) { <DurationInput Hours="Node.WaitHours" HoursChanged="v => Set(() => Node.WaitHours = v)" Label="مدت" /> }
+            else if (Node.Wait == WaitMode.UntilDate)
+            {
+                <MudSelect T="string" Value="Node.WaitField" ValueChanged="v => Set(() => Node.WaitField = v)" Label="تاریخ در کدام فیلد" ToStringFunc="k => k is null ? null : FormText.NameOf(k, Form)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var f in Form.Fields.Where(f => f.Type == FieldType.Date)) { <MudSelectItem T="string" Value="f.Key">@f.Title</MudSelectItem> }
+                </MudSelect>
+            }
+            else
+            {
+                <ConditionEditor Value="Node.Until ??= new Condition()" Definition="Form" Changed="Changed" />
+                <MudText Typo="Typo.caption" Color="Color.Secondary">هر پنج دقیقه با اطلاعات تازه فرم سنجیده می‌شود.</MudText>
+            }
+            @Next("بعدش برود به", Node.Next, v => Node.Next = v)
+            break;
+
+        case NodeKind.Join:
+            <MudText Typo="Typo.body2" Color="Color.Secondary">وقتی باز می‌شود که هیچ مسیر هم‌زمان دیگری در راه نباشد؛ مسیری که زودتر تمام شده کسی را منتظر نمی‌گذارد.</MudText>
+            @Next("بعدش برود به", Node.Next, v => Node.Next = v)
+            break;
+
+        case NodeKind.End:
+            <MudSelect T="OutcomeStyle" Value="Node.Result" ValueChanged="v => Set(() => Node.Result = v)" Label="نتیجه فرایند" ToStringFunc="ResultTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var s in new[] { OutcomeStyle.Approve, OutcomeStyle.Reject, OutcomeStyle.Other }) { <MudSelectItem T="OutcomeStyle" Value="s">@ResultTitle(s)</MudSelectItem> }
+            </MudSelect>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">کل فرایند اینجا تمام می‌شود، حتی اگر مسیر هم‌زمان دیگری باز باشد.</MudText>
+            break;
+    }
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired] public ProcessNode Node { get; set; } = null!;
+    [Parameter, EditorRequired] public ProcessDefinition Process { get; set; } = null!;
+    [Parameter, EditorRequired] public FormDefinition Form { get; set; } = null!;
+    /// <summary>فرم خود برنامه: فیلدهایش از فرایند عوض نمی‌شوند.</summary>
+    [Parameter] public bool BuiltIn { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    /// <summary>ساخت مرحله تازه از فهرست مقصد.</summary>
+    [Parameter, EditorRequired] public Func<NodeKind, string?, ProcessNode> CreateNode { get; set; } = null!;
+    [Parameter] public EventCallback<ProcessNode> SelectNode { get; set; }
+
+    private const string None = "";
+
+    private Task Set(Action set)
+    {
+        set();
+        return Changed.InvokeAsync();
+    }
+
+    private string FieldsTitle => Node.EditAll ? "فیلدها: همه قابل اصلاح" : Node.Fields.Count(f => f.Value is FieldAccess.Edit or FieldAccess.Required) is > 0 and var n ? $"فیلدها: {n} فیلد باز است" : "فیلدها: فقط دیدن";
+
+    private void AddOutcome() => ProcessDefinition.Outcome(Node, $"تصمیم {Node.Outcomes.Count + 1}", OutcomeStyle.Other, Node.Outcomes.FirstOrDefault()?.Next);
+
+    private Task SetAccess(string key, FieldAccess v) => Set(() =>
+    {
+        if (v == FieldAccess.Read) Node.Fields.Remove(key);
+        else Node.Fields[key] = v;
+    });
+
+    private static string AccessTitle(FieldAccess a) => a switch { FieldAccess.Edit => "می‌تواند پر کند", FieldAccess.Required => "باید پر کند", FieldAccess.Hidden => "پنهان", _ => "فقط می‌بیند" };
+    private static string DueTitle(OnDueAction d) => d switch { OnDueAction.Remind => "یادآوری به مسئول", OnDueAction.Escalate => "به مدیرش هم برسد", OnDueAction.Decide => "خودکار تصمیم بگیر", _ => "فقط قرمز شود" };
+    private static string WaitTitle(WaitMode w) => w switch { WaitMode.Duration => "مدتی مشخص", WaitMode.UntilDate => "تاریخی که در فرم است", _ => "تا یک شرط برقرار شود" };
+    private static string ResultTitle(OutcomeStyle s) => s switch { OutcomeStyle.Approve => "تأیید", OutcomeStyle.Reject => "رد", _ => "بی‌طرف (انجام شد)" };
+
+    /// <summary>انتخاب مرحله بعد: مرحله‌های موجود، پایان این مسیر، یا ساخت مرحله تازه همان‌جا.</summary>
+    private RenderFragment Next(string label, string? value, Action<string?> set) => __builder =>
+    {
+        <MudSelect T="string" Value="@(value ?? None)" ValueChanged="v => Go(v, value, set)" Label="@label" ToStringFunc="NextTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+            @foreach (var n in Process.Nodes.Where(n => n != Node)) { <MudSelectItem T="string" Value="n.Key">@NextTitle(n.Key)</MudSelectItem> }
+            <MudSelectItem T="string" Value="None">پایان همین مسیر</MudSelectItem>
+            @foreach (var kind in ProcessText.Insertable.Append(NodeKind.End)) { <MudSelectItem T="string" Value="@($"new:{kind}")">+ مرحله تازه: @ProcessNode.TitleOf(kind)</MudSelectItem> }
+        </MudSelect>
+    };
+
+    private string NextTitle(string? key) => string.IsNullOrEmpty(key) ? "پایان همین مسیر" : key.StartsWith("new:", StringComparison.Ordinal) ? "…" : Process.Find(key)?.Title is { Length: > 0 } t ? t : "؟";
+
+    private async Task Go(string? key, string? before, Action<string?> set)
+    {
+        if (key is not null && key.StartsWith("new:", StringComparison.Ordinal))
+        {
+            var created = CreateNode(Enum.Parse<NodeKind>(key[4..]), before);
+            set(created.Key);
+            await Changed.InvokeAsync();
+            await SelectNode.InvokeAsync(created);
+            return;
+        }
+        set(string.IsNullOrEmpty(key) ? null : key);
+        await Changed.InvokeAsync();
+    }
+}

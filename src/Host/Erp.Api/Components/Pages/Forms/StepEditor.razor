@@ -1,0 +1,315 @@
+@* تنظیم یک کار خودکار؛ فقط بخش‌های مربوط به نوع خودش. *@
+
+<MudStack Spacing="3">
+    @if (Tables.Count > 0 && Table is null && Step.Kind is StepKind.SetField or StepKind.Query or StepKind.CreateRecord or StepKind.UpdateRecord or StepKind.Message or StepKind.Http)
+    {
+        <MudSelect T="string" Value="@(Step.EachRow ?? "")" ValueChanged="@(v => Step.EachRow = v is "" or null ? null : v)" Label="چند بار انجام شود" ToStringFunc="EachRowTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+            <MudSelectItem T="string" Value="@("")">@EachRowTitle(null)</MudSelectItem>
+            @foreach (var t in Tables) { <MudSelectItem T="string" Value="t.Key">@EachRowTitle(t.Key)</MudSelectItem> }
+        </MudSelect>
+    }
+
+    @switch (Step.Kind)
+    {
+        case StepKind.SetField:
+            <MudSelect T="string" Value="Step.Target" ValueChanged="v => (Step.Target, Step.Value) = (v, new ValueExpr())" Label="کدام فیلد مقدار بگیرد" ToStringFunc="NameOf" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var f in Targets) { <MudSelectItem T="string" Value="f.Key">@NameOf(f.Key)</MudSelectItem> }
+            </MudSelect>
+            @if (Target(Step.Target) is { } target) { <ValueEditor @key="target.Key" Value="Step.Value ??= new ValueExpr()" Definition="Definition" Table="Row" Target="target" Label="@($"مقدار «{target.Title}»")" Changed="StateHasChanged" /> }
+            break;
+
+        case StepKind.Query:
+            <MudAutocomplete T="string" Value="Step.Query" ValueChanged="PickQuery" SearchFunc="FindQuery" ToStringFunc="TitleOfQuery" Label="چه اطلاعاتی" Strict="true" MaxItems="60" Dense="true" OpenOnFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <ItemTemplate Context="key"><div>@TitleOfQuery(key) <span class="muted">@Catalog.Queries.FirstOrDefault(x => x.Key == key)?.Group</span></div></ItemTemplate>
+            </MudAutocomplete>
+            @if (Query is { } query)
+            {
+                @if (query.Description is not null) { <MudText Typo="Typo.body2" Color="Color.Secondary">@query.Description</MudText> }
+                @if (query.Shape.Inputs.Count > 0)
+                {
+                    <div class="step-section">چه چیزی به آن بدهیم</div>
+                    @foreach (var input in query.Shape.Inputs)
+                    {
+                        <div @key="input.Name">
+                            @if (input.Optional && !Step.Args.ContainsKey(input.Name)) { <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="() => Step.Args[input.Name] = new ValueExpr()">@input.Title (اختیاری)</MudButton> }
+                            else
+                            {
+                                <div class="map-row">
+                                    <ValueEditor Value="Arg(input.Name)" Definition="Definition" Table="Row" Target="new FormField { Title = input.Title, Type = input.Type }" Label="@input.Title" Changed="StateHasChanged" />
+                                    @if (input.Optional) { <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="() => Step.Args.Remove(input.Name)" aria-label="@($"بدون {input.Title}")" /> }
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+                <div class="step-section">نتیجه کجا بنشیند</div>
+                @if (Tables.Count > 0 && Table is null && Step.EachRow is null)
+                {
+                    <MudSelect T="string" Value="@(Step.FillTable ?? "")" ValueChanged="@(v => (Step.FillTable, Step.Outputs) = (v is "" or null ? null : v, []))" Label="نتیجه" ToStringFunc="FillTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        <MudSelectItem T="string" Value="@("")">@FillTitle(null)</MudSelectItem>
+                        @foreach (var t in Tables) { <MudSelectItem T="string" Value="t.Key">@FillTitle(t.Key)</MudSelectItem> }
+                    </MudSelect>
+                }
+                @if (Step.FillTable is not null) { <MudSwitch T="bool" @bind-Value="Step.Append" Label="به ردیف‌های قبلی اضافه شود (وگرنه جای آن‌ها را می‌گیرد)" Color="Color.Primary" /> }
+                @foreach (var o in query.Shape.Outputs)
+                {
+                    <div class="map-row" @key="o.Name">
+                        <span class="map-label">@o.Title</span>
+                        <MudSelect T="string" Value="@Step.Outputs.GetValueOrDefault(o.Name)" ValueChanged="v => SetOutput(o.Name, v)" Placeholder="استفاده نشود" ToStringFunc="NameOf" Clearable="true"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" aria-label="@($"{o.Title} در کدام فیلد")">
+                            @foreach (var f in Receivers(o)) { <MudSelectItem T="string" Value="f.Key">@f.Title</MudSelectItem> }
+                        </MudSelect>
+                    </div>
+                }
+                <TemplateText @bind-Value="Step.Text" Definition="Definition" Table="Row" Label="پیام اگر چیزی پیدا نشد (اختیاری)" />
+            }
+            break;
+
+        case StepKind.Message or StepKind.Confirm or StepKind.Stop:
+            <TemplateText @bind-Value="Step.Text" Definition="Definition" Table="Row" Label="@TextLabel" Lines="2" />
+            @if (Step.Kind == StepKind.Message)
+            {
+                <MudSelect T="MessageLevel" @bind-Value="Step.Level" Label="نوع پیام" ToStringFunc="LevelTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:220px">
+                    @foreach (var l in Enum.GetValues<MessageLevel>()) { <MudSelectItem T="MessageLevel" Value="l">@LevelTitle(l)</MudSelectItem> }
+                </MudSelect>
+            }
+            break;
+
+        case StepKind.Notify:
+            <AssigneeEditor Value="Step.To ??= new AssigneeRule()" Definition="Definition" Process="Process" Label="به چه کسی" Changed="StateHasChanged" />
+            <TemplateText @bind-Value="Step.Text" Definition="Definition" Table="Row" Label="متن اعلان" Lines="2" />
+            break;
+
+        case StepKind.ClearRows:
+            <MudSelect T="string" @bind-Value="Step.Target" Label="کدام جدول" ToStringFunc="NameOf" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var t in Tables) { <MudSelectItem T="string" Value="t.Key">@t.Title</MudSelectItem> }
+            </MudSelect>
+            break;
+
+        case StepKind.CreateRecord:
+            <MudSelect T="string" Value="Step.Form" ValueChanged="v => (Step.Form, Step.Map, Step.RowsFrom, Step.RowsTo, Step.RowMap) = (v, [], null, null, [])" Label="کدام فرم ساخته شود" ToStringFunc="FormTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                       HelperText="@(Catalog.Forms.Count == 0 ? "هنوز فرم منتشرشده‌ای نیست." : null)">
+                @foreach (var f in Catalog.Forms) { <MudSelectItem T="string" Value="f.Code">@f.Title</MudSelectItem> }
+            </MudSelect>
+            @if (Form is { } form)
+            {
+                <div class="step-section">فیلدهای «@form.Title» چه مقداری بگیرند</div>
+                @FieldMap(form.Definition.Fields.Where(f => f.Type.IsInput() && !f.IsTable), Step.Map, Row)
+                @if (Tables.Count > 0 && form.Definition.Fields.Any(f => f.IsTable) && Table is null && Step.EachRow is null)
+                {
+                    <div class="step-section">کپی ردیف‌ها</div>
+                    <div class="map-row">
+                        <MudSelect T="string" Value="Step.RowsFrom" ValueChanged="v => (Step.RowsFrom, Step.RowMap) = (v, [])" Label="از جدول" ToStringFunc="NameOf" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                            @foreach (var t in Tables) { <MudSelectItem T="string" Value="t.Key">@t.Title</MudSelectItem> }
+                        </MudSelect>
+                        <MudSelect T="string" Value="Step.RowsTo" ValueChanged="v => (Step.RowsTo, Step.RowMap) = (v, [])" Label="به جدول" ToStringFunc="k => form.Definition.Find(k)?.Title" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                            @foreach (var t in form.Definition.Fields.Where(f => f.IsTable)) { <MudSelectItem T="string" Value="t.Key">@t.Title</MudSelectItem> }
+                        </MudSelect>
+                    </div>
+                    @if (Step.RowsFrom is not null && form.Definition.Find(Step.RowsTo) is { } to) { @FieldMap(to.Columns.Where(c => c.Type.IsInput()), Step.RowMap, Definition.Find(Step.RowsFrom)) }
+                }
+                @if (Links.Where(f => f.Source == Step.Form).ToList() is { Count: > 0 } links)
+                {
+                    <MudSelect T="string" @bind-Value="Step.Target" Label="پیوند فرم ساخته‌شده در این فیلد بماند (اختیاری)" ToStringFunc="NameOf" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        @foreach (var f in links) { <MudSelectItem T="string" Value="f.Key">@f.Title</MudSelectItem> }
+                    </MudSelect>
+                }
+                @if (!InProcess) { <MudSwitch T="bool" @bind-Value="Step.Open" Label="بعد از ساخت باز شود" Color="Color.Primary" /> }
+            }
+            break;
+
+        case StepKind.UpdateRecord:
+            <MudSelect T="string" Value="Step.Target" ValueChanged="v => (Step.Target, Step.Map) = (v, [])" Label="کدام رکورد (فیلدی از نوع «فرم شرکت»)" ToStringFunc="NameOf" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                       HelperText="@(Links.Count == 0 ? "این فرم فیلدی از نوع «فرم شرکت» ندارد." : null)">
+                @foreach (var f in Links) { <MudSelectItem T="string" Value="f.Key">@f.Title</MudSelectItem> }
+            </MudSelect>
+            @if (Catalog.Forms.FirstOrDefault(f => f.Code == Target(Step.Target)?.Source) is { } linked)
+            {
+                <div class="step-section">کدام فیلدهای «@linked.Title» عوض شوند</div>
+                @FieldMap(linked.Definition.Fields.Where(f => f.Type.IsInput() && !f.IsTable), Step.Map, Row)
+            }
+            break;
+
+        case StepKind.OpenPage:
+            <MudSelect T="string" Value="@(AppPages.All.Any(p => p.Url == Step.Page) ? Step.Page : Step.Page is null ? null : AppPages.Custom)" ValueChanged="@(v => Step.Page = v == AppPages.Custom ? "/" : v)" Label="کدام صفحه" ToStringFunc="AppPages.TitleOf" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var p in AppPages.All) { <MudSelectItem T="string" Value="p.Url">@p.Title</MudSelectItem> }
+                <MudSelectItem T="string" Value="AppPages.Custom">@AppPages.TitleOf(AppPages.Custom)</MudSelectItem>
+            </MudSelect>
+            <TemplateText @bind-Value="Step.Page" Definition="Definition" Table="Row" Label="آدرس صفحه" />
+            <MudText Typo="Typo.body2" Color="Color.Secondary">آدرس از / شروع می‌شود و مقدار فیلدها جای @("{F1}") می‌نشیند (برای شخص و کالا شناسه؛ @("{F1:title}") نامش). صفحه با مجوز خود کاربر باز می‌شود.</MudText>
+            break;
+
+        case StepKind.Voucher:
+            <TemplateText @bind-Value="Step.Text" Definition="Definition" Table="Row" Label="شرح سند" />
+            @foreach (var line in Step.Lines)
+            {
+                <div class="step-card" @key="line">
+                    <div class="map-row">
+                        <MudTextField T="string" @bind-Value="line.Account" Label="کد معین" MaxLength="10" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:140px" />
+                        <FormulaField Value="@line.Debit" ValueChanged="v => line.Debit = v" Definition="Definition" Label="بدهکار" />
+                        <FormulaField Value="@line.Credit" ValueChanged="v => line.Credit = v" Definition="Definition" Label="بستانکار" />
+                        <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="() => Step.Lines.Remove(line)" aria-label="حذف ردیف سند" />
+                    </div>
+                    @foreach (var d in line.Details)
+                    {
+                        <div class="map-row" @key="d">
+                            <ValueEditor Value="d" Definition="Definition" Label="تفصیلی (فیلد شخص، کارمند یا مرکز؛ یا کد)" Changed="StateHasChanged" />
+                            <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="() => line.Details.Remove(d)" aria-label="حذف تفصیلی" />
+                        </div>
+                    }
+                    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="() => line.Details.Add(new ValueExpr())">تفصیلی</MudButton>
+                </div>
+            }
+            <div><MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="() => Step.Lines.Add(new VoucherStepLine())">ردیف سند</MudButton></div>
+            @if (Targets.Where(f => f.Type == FieldType.AppDocument && f.Source is null or "Voucher").ToList() is { Count: > 0 } docs)
+            {
+                <MudSelect T="string" @bind-Value="Step.Target" Label="پیوند سند در این فیلد بماند (اختیاری)" ToStringFunc="NameOf" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var f in docs) { <MudSelectItem T="string" Value="f.Key">@f.Title</MudSelectItem> }
+                </MudSelect>
+            }
+            <MudText Typo="Typo.body2" Color="Color.Secondary">سند همیشه پیش‌نویس است و تا حسابدار موقتش نکند در مانده‌ها اثری ندارد.</MudText>
+            break;
+
+        case StepKind.Http:
+            <MudSelect T="string" @bind-Value="Step.Connection" Label="کدام وب‌سرویس" ToStringFunc="c => Catalog.Connections.FirstOrDefault(x => x.Code == c)?.Title" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                       HelperText="@(Catalog.Connections.Count == 0 ? "هنوز وب‌سرویسی تعریف نشده است (فرم‌های شرکت ← وب‌سرویس‌ها)." : null)">
+                @foreach (var c in Catalog.Connections.Where(c => c.IsActive)) { <MudSelectItem T="string" Value="c.Code">@c.Title</MudSelectItem> }
+            </MudSelect>
+            <div class="map-row">
+                <MudSelect T="string" @bind-Value="Step.Method" Label="روش" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:110px">
+                    @foreach (var m in new[] { "POST", "GET", "PUT" }) { <MudSelectItem T="string" Value="m">@m</MudSelectItem> }
+                </MudSelect>
+                <TemplateText @bind-Value="Step.Page" Definition="Definition" Table="Row" Label="مسیر زیر آدرس وب‌سرویس" Class="value-main" />
+            </div>
+            @if (Step.Method != "GET") { <TemplateText @bind-Value="Step.Text" Definition="Definition" Table="Row" Label="بدنه JSON" Lines="4" /> }
+            <div class="step-section">نشاندن پاسخ در فیلدها</div>
+            @foreach (var (path, key) in Step.Outputs.ToList())
+            {
+                <div class="map-row" @key="path">
+                    <MudTextField T="string" Value="path" ValueChanged="v => RenameOutput(path, v, key)" Label="مسیر در پاسخ (مثلاً data.price)" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudSelect T="string" Value="key" ValueChanged="v => Step.Outputs[path] = v!" Label="فیلد" ToStringFunc="NameOf" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        @foreach (var f in Plain) { <MudSelectItem T="string" Value="f.Key">@f.Title</MudSelectItem> }
+                    </MudSelect>
+                    <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="() => Step.Outputs.Remove(path)" aria-label="حذف" />
+                </div>
+            }
+            <div><MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" Disabled="Plain.Count == 0" OnClick="AddOutput">یک مقدار از پاسخ</MudButton></div>
+            break;
+
+        case StepKind.StartProcess:
+            <MudText Typo="Typo.body2">فرم ذخیره می‌شود و به فرایندی که برای آن ساخته شده می‌رود.</MudText>
+            break;
+    }
+
+    <MudExpansionPanels Elevation="0" Outlined="true">
+        <MudExpansionPanel Text="@WhenTitle" Expanded="_hasCondition">
+            <ConditionEditor Value="Step.When ??= new Condition()" Definition="Definition" Table="Row" Changed="StateHasChanged" />
+        </MudExpansionPanel>
+    </MudExpansionPanels>
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired] public ActionStep Step { get; set; } = null!;
+    [Parameter, EditorRequired] public FormDefinition Definition { get; set; } = null!;
+    [Parameter] public FormField? Table { get; set; }
+    [Parameter] public bool InProcess { get; set; }
+    [Parameter] public ProcessDefinition? Process { get; set; }
+    [CascadingParameter] public DesignCatalog Catalog { get; set; } = new();
+
+    private bool _hasCondition;
+
+    protected override void OnInitialized() => _hasCondition = Step.When is { IsEmpty: false };
+
+    private List<FormField> Tables => Definition.Fields.Where(f => f.IsTable).ToList();
+    private FormField? Row => Table ?? Definition.Fields.FirstOrDefault(f => f.Key == Step.EachRow);
+    private QueryInfoDto? Query => Catalog.Queries.FirstOrDefault(q => q.Key == Step.Query);
+    private FormShapeDto? Form => Catalog.Forms.FirstOrDefault(f => f.Code == Step.Form);
+
+    /// <summary>فیلدهایی که کار می‌تواند پر کند: ستون‌های همین ردیف و فیلدهای فرم.</summary>
+    private List<FormField> Targets => [.. (Row?.Columns ?? []).Where(c => c.Type.IsInput()), .. Definition.Fields.Where(f => f.Type.IsInput() && !f.IsTable)];
+    private List<FormField> Links => Targets.Where(f => f.Type == FieldType.CustomForm).ToList();
+    private List<FormField> Plain => Targets.Where(f => !f.Type.IsReference()).ToList();
+    private FormField? Target(string? key) => Targets.FirstOrDefault(f => f.Key == key);
+
+    private string WhenTitle => Step.When is { IsEmpty: false } w ? $"فقط اگر {w.Describe(Definition, Row)}" : "همیشه انجام شود؛ یا فقط با یک شرط…";
+    private string TextLabel => Step.Kind switch { StepKind.Confirm => "پرسش (با «نه» ادامه داده نمی‌شود)", StepKind.Stop => "متن خطا", _ => "متن پیام" };
+
+    private string EachRowTitle(string? key) => string.IsNullOrEmpty(key) ? "یک بار، برای خود فرم" : $"برای هر ردیف «{Definition.Find(key)?.Title}»";
+    private string FillTitle(string? key) => string.IsNullOrEmpty(key) ? "ردیف اول، در فیلدهای فرم" : $"همه ردیف‌ها، در جدول «{Definition.Find(key)?.Title}»";
+    private string? FormTitle(string? code) => Catalog.Forms.FirstOrDefault(f => f.Code == code)?.Title;
+    private static string LevelTitle(MessageLevel l) => l switch { MessageLevel.Success => "موفق", MessageLevel.Warning => "هشدار", _ => "اطلاع" };
+
+    private string? NameOf(string? key) => key is null ? null : Row?.Columns.FirstOrDefault(c => c.Key == key) is { } c ? $"{c.Title} (همین ردیف)" : Definition.Find(key)?.Title ?? "فیلد حذف‌شده";
+
+    private string? TitleOfQuery(string? key) => key is null ? null : Catalog.Queries.FirstOrDefault(q => q.Key == key)?.Title ?? "پرس‌وجوی حذف‌شده";
+
+    private Task<IEnumerable<string>> FindQuery(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        if (t == TitleOfQuery(Step.Query)) t = null;
+        return Task.FromResult(Catalog.Queries.Where(q => t is null || q.Title.Contains(t) || q.Group.Contains(t) || (q.Description ?? "").Contains(t)).Select(q => q.Key));
+    }
+
+    /// <summary>فیلدهای سازگار با یک ستون نتیجه؛ متن همه چیز را می‌پذیرد.</summary>
+    private IEnumerable<FormField> Receivers(QueryField o) => (Step.FillTable is null ? Targets : Definition.Find(Step.FillTable)?.Columns.Where(c => c.Type.IsInput()) ?? [])
+        .Where(f => f.Type is FieldType.Text or FieldType.LongText || (o.Type.IsReference() ? f.Type == o.Type : o.Type.IsNumeric() ? f.Type.IsNumeric() : f.Type == o.Type || (o.Type == FieldType.Text && f.Type == FieldType.Choice)));
+
+    private void PickQuery(string? key)
+    {
+        if (key == Step.Query) return;
+        (Step.Query, Step.Args, Step.Outputs) = (key, [], []);
+        if (Query is not { } q) return;
+        // حدس اول: ورودی و خروجی با فیلد هم‌نوع (و برای خروجی هم‌نام) وصل می‌شوند
+        foreach (var i in q.Shape.Inputs.Where(i => !i.Optional))
+            Step.Args[i.Name] = new ValueExpr { Field = DesignCatalog.Options(Definition, Row, false).FirstOrDefault(o => o.Type == i.Type)?.Key };
+        if (q.IsTable && Table is null && Step.EachRow is null && Tables.Count > 0) Step.FillTable = Tables[0].Key;
+        static bool Alike(FormField f, QueryField o) => f.Title.Contains(o.Title) || o.Title.Contains(f.Title);
+        // ردیف‌های تازه جدول همه ستون‌های هم‌نام را می‌گیرند؛ وگرنه فقط اولین نتیجه، تا چیزی که کاربر پر کرده ناخواسته عوض نشود
+        foreach (var o in q.Shape.Outputs)
+        {
+            if (Receivers(o).Where(f => !Step.Outputs.ContainsValue(f.Key)).OrderBy(f => Alike(f, o) ? 0 : 1).FirstOrDefault(f => Alike(f, o) || f.Type == o.Type && o.Type.IsReference()) is { } match) Step.Outputs[o.Name] = match.Key;
+            if (Step.FillTable is null && Step.Outputs.Count > 0) break;
+        }
+    }
+
+    private void SetOutput(string name, string? field)
+    {
+        if (field is null) Step.Outputs.Remove(name);
+        else Step.Outputs[name] = field;
+    }
+
+    private void RenameOutput(string old, string? path, string field)
+    {
+        Step.Outputs.Remove(old);
+        if (!string.IsNullOrWhiteSpace(path)) Step.Outputs[path.Trim()] = field;
+    }
+
+    private void AddOutput() => Step.Outputs[$"result{Step.Outputs.Count + 1}"] = Plain[0].Key;
+
+    private ValueExpr Arg(string name) => Step.Args.TryGetValue(name, out var v) ? v : Step.Args[name] = new ValueExpr();
+
+    private RenderFragment FieldMap(IEnumerable<FormField> fields, Dictionary<string, ValueExpr> map, FormField? row) => __builder =>
+    {
+        var all = fields.ToList();
+        @foreach (var f in all.Where(f => map.ContainsKey(f.Key)))
+        {
+            <div class="map-row" @key="f.Key">
+                <ValueEditor Value="map[f.Key]" Definition="Definition" Table="row" Target="f" Label="@f.Title" Changed="StateHasChanged" />
+                <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="() => map.Remove(f.Key)" aria-label="@($"بدون {f.Title}")" />
+            </div>
+        }
+        @if (all.Where(f => !map.ContainsKey(f.Key)).ToList() is { Count: > 0 } rest)
+        {
+            <MudMenu Label="افزودن فیلد" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" Dense="true" MaxHeight="320">
+                @foreach (var f in rest) { <MudMenuItem OnClick="() => map[f.Key] = Guess(f, row)">@f.Title@(f.Required ? " *" : "")</MudMenuItem> }
+            </MudMenu>
+        }
+    };
+
+    /// <summary>فیلد هم‌نام یا هم‌نوع برای شروع.</summary>
+    private ValueExpr Guess(FormField target, FormField? row)
+    {
+        var options = DesignCatalog.Options(Definition, row, false).Where(o => o.Type == target.Type).ToList();
+        return new ValueExpr { Field = (options.FirstOrDefault(o => o.Title == target.Title) ?? options.FirstOrDefault())?.Key };
+    }
+}

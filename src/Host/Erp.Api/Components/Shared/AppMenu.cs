@@ -56,6 +56,7 @@ public static class AppMenu
     public static readonly Node[] Tree =
     [
         new("صفحه نخست", Icons.Material.Outlined.Home, "/", Match: NavLinkMatch.All),
+        new("کارتابل", Icons.Material.Outlined.Inbox, "/tasks"),
         // ترتیب بلندمدت: فروش و خرید (عملیات تجاری)، انبار، (تولید)، بهای تمام‌شده، مالی
         new("فروش", Icons.Material.Outlined.PointOfSale, Children:
         [
@@ -208,7 +209,17 @@ public static class AppMenu
             ]),
         ]),
         // فرم‌های منتشرشده خود شرکت با WithForms بالای این می‌آیند
-        new(FormsModule, Icons.Material.Outlined.DynamicForm, Children: [new("فرم‌ساز", Icons.Material.Outlined.DesignServices, "/forms", P(FormsPermissions.Design))]),
+        new(FormsModule, Icons.Material.Outlined.DynamicForm, Children:
+        [
+            new("پیگیری فرایندها", Icons.Material.Outlined.Radar, "/processes/monitor", P(FormsPermissions.Monitor)),
+            new("ساختن فرم و فرایند", Icons.Material.Outlined.Handyman, Expanded: false, Children:
+            [
+                new("فرم‌ساز", Icons.Material.Outlined.DesignServices, "/forms", P(FormsPermissions.Design), NavLinkMatch.All),
+                new("فرایندساز", Icons.Material.Outlined.AccountTree, "/processes", P(FormsPermissions.Process), NavLinkMatch.All),
+                new("پرس‌وجوها", Icons.Material.Outlined.ManageSearch, "/forms/queries", P(FormsPermissions.Query)),
+                new("وب‌سرویس‌ها", Icons.Material.Outlined.Cloud, "/forms/connections", P(FormsPermissions.Connection)),
+            ]),
+        ]),
         new("اطلاعات پایه", Icons.Material.Outlined.Storage, Children:
         [
             new("مشخصات شرکت", Icons.Material.Outlined.Business, "/base/company", P(B.Company)),
@@ -350,7 +361,12 @@ public static class AppMenu
         ("/base/banks", P(B.Banks)),
         ("/base/year-settings", P(B.VatRates, AS.Groups)),
         ("/base/company", P(B.Company)),
+        ("/forms/queries", P(FormsPermissions.Query)),
+        ("/forms/connections", P(FormsPermissions.Connection)),
         ("/forms", P(FormsPermissions.Design)),
+        ("/processes/monitor", P(FormsPermissions.Monitor)),
+        ("/processes/runs", []), // هر کس مسیر فرم خودش یا کاری را که داشته می‌بیند؛ سرویس کنترل می‌کند
+        ("/processes", P(FormsPermissions.Process)),
         ("/admin/users", P(S.Users)),
         ("/admin/roles", P(S.Roles)),
         ("/admin/companies", P(S.Companies)),
@@ -365,7 +381,7 @@ public static class AppMenu
     {
         path = "/" + path.Split('?', '#')[0].Trim('/');
         return Routes.Where(r => path == r.Prefix || path.StartsWith(r.Prefix + "/", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(r => r.Prefix.Length).Select(r => r.Permissions).FirstOrDefault();
+            .OrderByDescending(r => r.Prefix.Length).Select(r => r.Permissions).FirstOrDefault() is { Length: > 0 } required ? required : null;
     }
 
     public static bool CanOpen(IAccessControl access, string path) =>

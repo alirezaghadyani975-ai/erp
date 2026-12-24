@@ -1,0 +1,107 @@
+@* فهرست کارهای یک دکمه، رویداد یا مرحله خودکار: ترتیب، شرح به زبان کاربر و ویرایش هر کار در پنجره خودش. *@
+
+<div class="steps">
+    @foreach (var (s, i) in Steps.Select((s, i) => (s, i)))
+    {
+        var problem = s.Errors(Definition, Table).FirstOrDefault();
+        <div class="step-row @(problem is null ? null : "bad")" @key="s">
+            <span class="step-no">@(i + 1)</span>
+            <button type="button" class="step-text" @onclick="() => Open(s, false)">
+                <b><MudIcon Icon="@IconOf(s.Kind)" Size="Size.Small" /> @TitleOf(s)</b>
+                <span class="muted">@(problem ?? s.Describe(Definition))</span>
+            </button>
+            <MudIconButton Icon="@Icons.Material.Outlined.ArrowUpward" Size="Size.Small" Disabled="i == 0" OnClick="() => Up(i)" aria-label="زودتر انجام شود" />
+            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="() => Remove(s)" aria-label="حذف کار" />
+        </div>
+    }
+    <MudMenu Label="@(Steps.Count == 0 ? "افزودن کار" : "کار بعدی")" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" Variant="Variant.Outlined" Dense="true" MaxHeight="420">
+        @foreach (var g in Kinds.GroupBy(k => k.Group))
+        {
+            <MudListSubheader>@g.Key</MudListSubheader>
+            @foreach (var k in g) { <MudMenuItem Icon="@IconOf(k.Kind)" OnClick="() => Open(new ActionStep { Kind = k.Kind }, true)">@ActionStep.TitleOf(k.Kind)</MudMenuItem> }
+        }
+    </MudMenu>
+</div>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true, BackdropClick = false }">
+    <TitleContent><MudText Typo="Typo.h6">@(_edit is null ? "" : ActionStep.TitleOf(_edit.Kind))</MudText></TitleContent>
+    <DialogContent>
+        @* پنجره بیرون از درخت صفحه ساخته می‌شود و مقدار آبشاری به آن نمی‌رسد *@
+        @if (_edit is { } step) { <CascadingValue Value="Catalog"><StepEditor @key="step" Step="step" Definition="Definition" Table="Table" InProcess="InProcess" Process="Process" /></CascadingValue> }
+    </DialogContent>
+    <DialogActions>
+        @if (_problems is { Count: > 0 }) { <MudText Color="Color.Error" Typo="Typo.body2" Class="me-auto" Style="white-space:pre-line">@string.Join("\n", _problems)</MudText> }
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Apply">تأیید</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter, EditorRequired] public List<ActionStep> Steps { get; set; } = null!;
+    [Parameter, EditorRequired] public FormDefinition Definition { get; set; } = null!;
+    /// <summary>جدولی که دکمه یا فیلد ستون آن است؛ کارها روی همان ردیف‌اند.</summary>
+    [Parameter] public FormField? Table { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    /// <summary>مرحله خودکار فرایند: کاربری پشت صفحه نیست.</summary>
+    [Parameter] public bool InProcess { get; set; }
+    [Parameter] public ProcessDefinition? Process { get; set; }
+    /// <summary>پیش از ذخیره: فقط کارهایی که چیزی را بیرون فرم عوض نمی‌کنند.</summary>
+    [Parameter] public bool NoEffects { get; set; }
+    [CascadingParameter] public DesignCatalog Catalog { get; set; } = new();
+
+    private bool _open, _isNew;
+    private ActionStep? _edit, _original;
+    private List<string>? _problems;
+
+    private const string Data = "داده", Talk = "گفتگو با کاربر", Make = "ساختن و فرستادن";
+
+    private static readonly (StepKind Kind, string Group)[] All =
+    [
+        (StepKind.Query, Data), (StepKind.SetField, Data), (StepKind.ClearRows, Data),
+        (StepKind.Message, Talk), (StepKind.Confirm, Talk), (StepKind.Stop, Talk), (StepKind.OpenPage, Talk),
+        (StepKind.CreateRecord, Make), (StepKind.UpdateRecord, Make), (StepKind.Voucher, Make), (StepKind.StartProcess, Make), (StepKind.Notify, Make), (StepKind.Http, Make),
+    ];
+
+    private IEnumerable<(StepKind Kind, string Group)> Kinds => All.Where(k => new ActionStep { Kind = k.Kind } is var s && !(InProcess && s.NeedsUser) && !(NoEffects && (s.HasEffect || k.Kind == StepKind.OpenPage)));
+
+    private static string IconOf(StepKind k) => k switch
+    {
+        StepKind.Query => Icons.Material.Outlined.TravelExplore, StepKind.SetField => Icons.Material.Outlined.EditNote, StepKind.ClearRows => Icons.Material.Outlined.PlaylistRemove, StepKind.Message => Icons.Material.Outlined.ChatBubbleOutline,
+        StepKind.Confirm => Icons.Material.Outlined.HelpOutline, StepKind.Stop => Icons.Material.Outlined.Block, StepKind.OpenPage => Icons.Material.Outlined.OpenInNew, StepKind.Notify => Icons.Material.Outlined.NotificationsActive,
+        StepKind.CreateRecord => Icons.Material.Outlined.NoteAdd, StepKind.UpdateRecord => Icons.Material.Outlined.EditCalendar, StepKind.Voucher => Icons.Material.Outlined.ReceiptLong, StepKind.StartProcess => Icons.Material.Outlined.AltRoute, _ => Icons.Material.Outlined.Cloud,
+    };
+
+    private string TitleOf(ActionStep s) => ActionStep.TitleOf(s.Kind) + s.Kind switch
+    {
+        StepKind.Query => $": {Catalog.Queries.FirstOrDefault(q => q.Key == s.Query)?.Title ?? "پرس‌وجوی حذف‌شده"}",
+        StepKind.CreateRecord => $": {Catalog.Forms.FirstOrDefault(f => f.Code == s.Form)?.Title ?? "؟"}",
+        StepKind.Http => $": {Catalog.Connections.FirstOrDefault(c => c.Code == s.Connection)?.Title ?? "؟"}",
+        _ => "",
+    };
+
+    /// <summary>روی کپی کار می‌شود تا «انصراف» واقعاً برگرداند.</summary>
+    private void Open(ActionStep s, bool isNew) => (_original, _isNew, _problems, _edit, _open) = (s, isNew, null, FormJson.Read<ActionStep>(FormJson.Write(s)), true);
+
+    private Task Apply()
+    {
+        if (_edit!.When is { IsEmpty: true }) _edit.When = null;
+        _problems = _edit.Errors(Definition, Table).Distinct().ToList();
+        if (_problems.Count > 0) return Task.CompletedTask;
+        if (_isNew) Steps.Add(_edit);
+        else Steps[Steps.IndexOf(_original!)] = _edit;
+        _open = false;
+        return Changed.InvokeAsync();
+    }
+
+    private Task Up(int i)
+    {
+        (Steps[i], Steps[i - 1]) = (Steps[i - 1], Steps[i]);
+        return Changed.InvokeAsync();
+    }
+
+    private Task Remove(ActionStep s)
+    {
+        Steps.Remove(s);
+        return Changed.InvokeAsync();
+    }
+}

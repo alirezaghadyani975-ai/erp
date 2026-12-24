@@ -99,6 +99,12 @@ public static class InstallSetup
             + N'; ALTER ROLE db_backupoperator ADD MEMBER ' + @u + N'; GRANT EXECUTE TO ' + @u + N';'
             + CASE WHEN IS_ROLEMEMBER('db_owner', @identity) = 1 THEN N' ALTER ROLE db_owner DROP MEMBER ' + @u + N';' ELSE N'' END;
         EXEC sys.sp_executesql @sql;
+        -- پرس‌وجوهای فرم‌ساز با کاربر بسته erp_query اجرا می‌شوند (در دیتابیس مرکزی نیست)
+        IF DATABASE_PRINCIPAL_ID('erp_query') IS NOT NULL
+        BEGIN
+            SET @sql = N'GRANT IMPERSONATE ON USER::erp_query TO ' + @u;
+            EXEC sys.sp_executesql @sql;
+        END;
         """;
 
     /// <summary>لاگین ویندوزی برای هویت سرویس (اگر نباشد) و دسترسی‌هایش در دیتابیس؛ و خواندن حجم پشتیبان‌ها از msdb.</summary>

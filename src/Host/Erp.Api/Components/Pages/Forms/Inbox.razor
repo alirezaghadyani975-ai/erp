@@ -1,0 +1,124 @@
+@page "/tasks"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject TabService Tabs
+
+<TabTitle Text="کارتابل" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Spacing="2" Wrap="Wrap.Wrap">
+    <MudText Typo="Typo.h5">کارتابل</MudText>
+    <MudSpacer />
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="تازه کردن" title="تازه کردن" />
+</MudStack>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
+        <MudToggleGroup T="string" Value="_view" ValueChanged="SetViewAsync" Size="Size.Small" Color="Color.Primary" SelectionMode="SelectionMode.SingleSelection">
+            <MudToggleItem Value="@("open")">کارهای من@(_inbox?.OpenCount > 0 ? $" ({_inbox.OpenCount})" : "")</MudToggleItem>
+            <MudToggleItem Value="@("mine")">درخواست‌های من</MudToggleItem>
+            <MudToggleItem Value="@("done")">انجام‌داده‌ام</MudToggleItem>
+            <MudToggleItem Value="@("notices")">اعلان‌ها@(_unread > 0 ? $" ({_unread})" : "")</MudToggleItem>
+        </MudToggleGroup>
+        <MudSpacer />
+        @if (_view != "notices")
+        {
+            <MudTextField T="string" Value="_term" ValueChanged="t => { _term = t; return LoadAsync(); }" DebounceInterval="400" Immediate="true" Placeholder="شماره، عنوان یا نام" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" />
+            @if (_processes.Count > 1 || _process is not null)
+            {
+                <MudSelect T="string" Value="_process" ValueChanged="p => { _process = p; return LoadAsync(); }" Placeholder="همه فرایندها" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:220px" aria-label="فرایند">
+                    @foreach (var p in _processes) { <MudSelectItem T="string" Value="p">@p</MudSelectItem> }
+                </MudSelect>
+            }
+        }
+        else if (_unread > 0) { <MudButton Size="Size.Small" OnClick="() => ReadAsync(null)">همه خوانده شد</MudButton> }
+    </MudStack>
+
+    @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+    else if (_view == "notices")
+    {
+        @if (_notices is { Count: 0 }) { <MudText Class="pa-4">اعلانی ندارید.</MudText> }
+        @foreach (var n in _notices ?? [])
+        {
+            <div class="org-holder org-link" role="button" tabindex="0" data-click @key="n.Id" @onclick="() => OpenNoticeAsync(n)">
+                <MudIcon Icon="@(n.Read ? Icons.Material.Outlined.Notifications : Icons.Material.Filled.NotificationsActive)" Size="Size.Small" Color="@(n.Read ? Color.Default : Color.Primary)" />
+                <span style="@(n.Read ? null : "font-weight:600")">@n.Text</span><MudSpacer /><span class="muted code">@PersianDate.ToPersianDateTime(n.At)</span>
+            </div>
+        }
+    }
+    else
+    {
+        @if (_inbox?.More == true) { <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">فقط @ProcessTaskService.Limit مورد آمده است؛ برای بقیه جستجو کنید.</MudAlert> }
+        <MudTable T="InboxItemDto" Items="_inbox?.Items ?? []" RowsPerPage="ListPager.PageSize" SortLabel="مرتب‌سازی" Dense="true" Hover="true" Elevation="0" Loading="_inbox is null" OnRowClick="@(a => Tabs.Go(a.Item!.Url))" RowStyle="cursor:pointer">
+            <HeaderContent>
+                <MudTh><MudTableSortLabel T="InboxItemDto" SortBy="@(x => x.Title)">فرم</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="InboxItemDto" SortBy="@(x => x.Step)">@(_view == "mine" ? "الان در مرحله" : "مرحله")</MudTableSortLabel></MudTh>
+                <MudTh>@(_view == "mine" ? "پیش" : "درخواست‌کننده")</MudTh>
+                @if (_view != "open") { <MudTh>نتیجه</MudTh> }
+                <MudTh><MudTableSortLabel T="InboxItemDto" SortBy="@(x => x.At)">@(_view switch { "open" => "رسیده در", "mine" => "فرستاده در", _ => "انجام در" })</MudTableSortLabel></MudTh>
+                @if (_view != "done") { <MudTh><MudTableSortLabel T="InboxItemDto" SortBy="@(x => x.DueAt ?? DateTime.MaxValue)">مهلت</MudTableSortLabel></MudTh> }
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd><div>@context.Title</div><div class="muted">@context.Process</div></MudTd>
+                <MudTd>@context.Step</MudTd>
+                <MudTd>@(_view == "mine" ? context.WaitingFor : context.Requester)</MudTd>
+                @if (_view != "open") { <MudTd>@if (context.Outcome is not null) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="ProcessText.ColorOf(context.Result)">@context.Outcome</MudChip> } else { <span class="muted">در جریان</span> }</MudTd> }
+                <MudTd><span class="code">@PersianDate.ToPersianDateTime(context.At)</span></MudTd>
+                @if (_view != "done") { <MudTd>@if (context.DueAt is { } due) { <span class="code @(context.Late ? "late" : null)">@PersianDate.ToPersianDateTime(due)</span> }</MudTd> }
+            </RowTemplate>
+            <NoRecordsContent><MudText Class="pa-4">@(_view switch { "open" => "کاری در کارتابل شما نیست.", "mine" => "هنوز فرمی به فرایند نفرستاده‌اید.", _ => "هنوز کاری از کارتابل انجام نداده‌اید." })</MudText></NoRecordsContent>
+            <PagerContent><ListPager Count="_inbox?.Items.Count ?? 0" /></PagerContent>
+        </MudTable>
+    }
+</MudPaper>
+
+@code {
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
+
+    private string _view = "open";
+    private string? _term, _process, _error, _loadedView;
+    private InboxDto? _inbox;
+    private List<string> _processes = [];
+    private List<NoticeDto>? _notices;
+    private int _unread;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedView == (ViewParam ?? "")) return;
+        _loadedView = ViewParam ?? "";
+        if (ViewParam is "open" or "mine" or "done" or "notices") _view = ViewParam;
+        await LoadAsync();
+    }
+
+    private Task SetViewAsync(string? view)
+    {
+        if (view is null) return Task.CompletedTask;
+        (_view, _process, _inbox) = (view, null, _inbox is null ? null : _inbox with { Items = [] });
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        var notices = await Backend.Run<ProcessTaskService, List<NoticeDto>>(s => s.NoticesAsync(default));
+        _notices = notices.Value ?? [];
+        _unread = _notices.Count(n => !n.Read);
+        if (_view == "notices") return;
+        var (view, term, process) = (_view switch { "mine" => InboxView.Mine, "done" => InboxView.Done, _ => InboxView.Open }, _term, _process);
+        var r = await Backend.Run<ProcessTaskService, InboxDto>(s => s.ListAsync(view, term, process, default));
+        if (!r.Success) { _error = r.Error; return; }
+        _inbox = r.Value;
+        if (_process is null) _processes = _inbox!.Processes;
+    }
+
+    private async Task ReadAsync(long? id)
+    {
+        await Backend.Run<ProcessTaskService>(s => s.ReadAsync(id, default));
+        await LoadAsync();
+    }
+
+    private async Task OpenNoticeAsync(NoticeDto n)
+    {
+        if (!n.Read) await ReadAsync(n.Id);
+        if (n.Url is not null) Tabs.Go(n.Url);
+    }
+}

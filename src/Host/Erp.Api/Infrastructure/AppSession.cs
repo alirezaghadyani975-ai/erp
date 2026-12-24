@@ -114,6 +114,10 @@ public sealed class AppSession(IServiceScopeFactory scopes, PermissionCatalog ca
         _loadedAt = source._loadedAt;
     }
 
+    /// <summary>نشست خود برنامه در یک شرکت برای کارهای زمان‌بندی‌شده (بدون کاربر؛ لاگ تغییرات آن را «سیستم» می‌نویسد).</summary>
+    public void BeginSystem(Erp.Security.Domain.Company company) =>
+        Info = new SessionInfo(0, "system", "برنامه", true, Guid.Empty, company.Id, company.Key, company.Title, company.ConnectionString, new HashSet<string>(), new Dictionary<ScopeKind, IReadOnlySet<int>>(), false, 0);
+
     public void Clear()
     {
         Info = null;

@@ -85,7 +85,7 @@ public sealed class OrgChart(IEnumerable<OrgUnit> units, IEnumerable<Position> p
         }
     }
 
-    internal bool Covers(Assignment a, DateOnly date) => a.StartDate <= date && !(EndOf(a) < date);
+    public bool Covers(Assignment a, DateOnly date) => a.StartDate <= date && !(EndOf(a) < date);
 
     internal string Name(int employeeId) => People.GetValueOrDefault(employeeId)?.Name ?? "؟";
 
@@ -148,7 +148,8 @@ public sealed class OrgDay
         return steps;
     }
 
-    private ApprovalStep StepOf(int positionId, int requesterId)
+    /// <summary>تصمیم‌گیرنده‌های یک پست در این روز؛ خود درخواست‌دهنده نمی‌آید.</summary>
+    public ApprovalStep StepOf(int positionId, int? requesterId)
     {
         var all = _holders[positionId].ToList();
         if (all.Count == 0) return new ApprovalStep(positionId, [], "پست خالی است");
@@ -165,11 +166,11 @@ public sealed class OrgDay
         return others.Count > 0 ? new ApprovalStep(positionId, others, null) : new ApprovalStep(positionId, [], "تأییدکننده خود درخواست‌دهنده است");
     }
 
-    private bool IsPresent(int employeeId) =>
+    public bool IsPresent(int employeeId) =>
         !_away.ContainsKey(employeeId) && _chart.People.GetValueOrDefault(employeeId) is { IsSuspended: false } p && !(p.LeaveDate < Date);
 
     /// <summary>جانشینِ جانشین هم دنبال می‌شود تا یک نفر حاضر پیدا شود.</summary>
-    private int? PresentSubstitute(int employeeId)
+    public int? PresentSubstitute(int employeeId)
     {
         var seen = new HashSet<int> { employeeId };
         for (var id = SubstituteOf(employeeId); id is int s && seen.Add(s); id = SubstituteOf(s))

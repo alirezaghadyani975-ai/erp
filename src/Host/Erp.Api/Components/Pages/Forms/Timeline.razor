@@ -1,0 +1,16 @@
+@* سرگذشت یک فرایند، تازه‌ترین بالا. *@
+
+<ul class="timeline">
+    @foreach (var e in Events.Reverse())
+    {
+        <li class="@(e.Kind == EventKind.Decided ? "person" : e.Kind == EventKind.Ended ? "end" : null)">
+            <div>@e.Text</div>
+            <div class="muted">@(e.UserName is null ? "" : $"{e.UserName}، ")<span class="code">@PersianDate.ToPersianDateTime(e.At)</span></div>
+            @if (e.Note is not null) { <div class="note">@e.Note</div> }
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ProcessEventDto> Events { get; set; } = [];
+}

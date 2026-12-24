@@ -1,0 +1,121 @@
+@page "/processes/runs/{Id:long}"
+@* پیگیری یک اجرا: نقشه با جای فعلی، کارهای باز و سرگذشت. *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="@(_title is null ? "پیگیری فرایند" : $"مسیر {_title}")" />
+
+@if (_state is not { } s || _map is not { } map)
+{
+    @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+    else { <MudProgressLinear Indeterminate="true" /> }
+    return;
+}
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-3" Spacing="2" Wrap="Wrap.Wrap">
+    <MudText Typo="Typo.h5">@_title</MudText>
+    <span class="muted">@s.Process</span>
+    @if (s.Status == InstanceStatus.Running) { <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">در جریان</MudChip> }
+    else { <MudChip T="string" Size="Size.Small" Color="ProcessText.ColorOf(s.ResultKind)" Variant="Variant.Outlined">@s.Result</MudChip> }
+    <MudSpacer />
+    @if (_canOpen) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.OpenInNew" OnClick="() => Tabs.Go(_url!)">باز کردن فرم</MudButton> }
+    @if (_canManage && s.Status == InstanceStatus.Running) { <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="CancelAsync">لغو فرایند</MudButton> }
+    @if (_canManage && s.Status == InstanceStatus.Completed && s.ResultKind == ResultKind.Approved) { <MudButton Variant="Variant.Outlined" OnClick="UnlockAsync">باز کردن قفل فرم</MudButton> }
+</MudStack>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+
+@if (s.Tasks.Count > 0)
+{
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <MudText Typo="Typo.subtitle2" Class="mb-1">الان پیش کیست</MudText>
+        @foreach (var t in s.Tasks)
+        {
+            <div class="org-holder" @key="t.Id">
+                <b>@t.Title</b> <span>@t.People</span> <span class="muted">@t.Role</span>
+                @if (t.Waiting) { <span class="muted">در نوبت</span> }
+                else if (t.DueAt is { } due) { <span class="muted">مهلت <span class="code @(due < DateTime.UtcNow ? "late" : null)">@PersianDate.ToPersianDateTime(due)</span></span> }
+                <MudSpacer />
+                @if (t.Mine) { <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => Tabs.Go($"/tasks/{t.Id}"))">انجام</MudButton> }
+                @if (_canManage) { <MudButton Size="Size.Small" OnClick="() => OpenAsync(t)">عوض کردن مسئول</MudButton> }
+            </div>
+        }
+    </MudPaper>
+}
+<div class="task-layout">
+    <MudPaper Class="pa-3" Elevation="1"><ProcessMap Definition="map.Definition" Form="map.Form" Visited="map.Visited" Active="map.Active" Walked="map.Walked" /></MudPaper>
+    <MudPaper Class="pa-4" Elevation="1"><MudText Typo="Typo.subtitle2" Class="mb-3">سرگذشت</MudText><Timeline Events="map.Events" /></MudPaper>
+</div>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">مسئول «@_task?.Title»</MudText></TitleContent>
+    <DialogContent><MudAutocomplete T="AppUserRef" @bind-Value="_to" SearchFunc="FindUser" ToStringFunc="u => u?.Name" Label="مسئول تازه" MaxItems="60" Dense="true" OpenOnFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_to is null" OnClick="ReassignAsync">عوض شود</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public long Id { get; set; }
+
+    private ProcessStateDto? _state;
+    private InstanceMapDto? _map;
+    private string? _title, _url, _error;
+    private bool _canOpen, _canManage, _open;
+    private OpenTaskDto? _task;
+    private List<AppUserRef> _users = [];
+    private AppUserRef? _to;
+    private long _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == Id) return;
+        _loaded = Id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var id = Id;
+        var r = await Backend.Run<ProcessTaskService, (ProcessStateDto State, InstanceMapDto Map, string Title, string Url, bool CanOpenForm, bool CanManage)>(s => s.RunAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        (_state, _map, _title, _url, _canOpen, _canManage) = r.Value;
+    }
+
+    private async Task CancelAsync()
+    {
+        if (!await Dialogs.AskAsync("لغو فرایند", $"فرایند «{_title}» متوقف شود؟ کارهای بازش از کارتابل‌ها برداشته و فرم دوباره قابل اصلاح می‌شود.", "لغو شود")) return;
+        await Do(await Backend.Run<ProcessMonitorService>(s => s.CancelAsync(Id, null, default)), "فرایند لغو شد.");
+    }
+
+    private async Task UnlockAsync() => await Do(await Backend.Run<ProcessMonitorService>(s => s.UnlockAsync(Id, default)), "فرم دوباره قابل اصلاح است.");
+
+    private async Task Do(Result<bool> r, string done)
+    {
+        _error = r.Error;
+        if (!r.Success) return;
+        Snackbar.Add(done, Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task OpenAsync(OpenTaskDto t)
+    {
+        if (_users.Count == 0) _users = (await Backend.Run<ProcessTaskService, List<AppUserRef>>(s => s.UsersAsync(default))).Value ?? [];
+        (_task, _to, _open) = (t, null, true);
+    }
+
+    private Task<IEnumerable<AppUserRef>> FindUser(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        return Task.FromResult(_users.Where(u => t is null || t == _to?.Name || u.Name.Contains(t)));
+    }
+
+    private async Task ReassignAsync()
+    {
+        var (task, to) = (_task!.Id, _to!.Id);
+        _open = false;
+        await Do(await Backend.Run<ProcessTaskService>(s => s.DelegateAsync(task, to, null, default)), "مسئول عوض شد.");
+    }
+}

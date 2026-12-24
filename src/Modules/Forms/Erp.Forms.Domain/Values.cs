@@ -23,6 +23,13 @@ public sealed class FieldValue
         _ => string.IsNullOrWhiteSpace(Text)
     };
 
+    public FieldValue Copy() => new() { Text = Text, Number = Number, Date = Date, RefId = RefId, Title = Title };
+
+    /// <summary>گرفتن مقدار یک خانه دیگر بدون عوض شدن خود شیء (صفحه به همین شیء بسته است).</summary>
+    public void Take(FieldValue v) => (Text, Number, Date, RefId, Title) = (v.Text, v.Number, v.Date, v.RefId, v.Title);
+
+    public bool Same(FieldValue v) => (Text, Number, Date, RefId) == (v.Text, v.Number, v.Date, v.RefId);
+
     public void Clear() => (Text, Number, Date, RefId, Title) = (null, null, null, null, null);
 }
 
@@ -40,6 +47,29 @@ public sealed class FormValues
     public Dictionary<string, List<FormRow>> Tables { get; set; } = [];
 
     public FieldValue this[string key] => Fields.TryGetValue(key, out var v) ? v : Fields[key] = new FieldValue();
+
+    public FormValues Copy() => new()
+    {
+        Fields = Fields.ToDictionary(f => f.Key, f => f.Value.Copy()),
+        Tables = Tables.ToDictionary(t => t.Key, t => t.Value.Select(r => new FormRow { Cells = r.Cells.ToDictionary(c => c.Key, c => c.Value.Copy()) }).ToList()),
+    };
+
+    /// <summary>نشاندن نتیجه کار خودکار در همین شیء؛ خانه‌هایی که مانده‌اند همان شیء می‌مانند تا صفحه دوباره ساخته نشود.</summary>
+    public void Take(FormValues next)
+    {
+        foreach (var (key, v) in next.Fields) this[key].Take(v);
+        foreach (var key in Fields.Keys.Except(next.Fields.Keys).ToList()) Fields[key].Clear();
+        foreach (var (key, source) in next.Tables)
+        {
+            var rows = Rows(key);
+            if (rows.Count > source.Count) rows.RemoveRange(source.Count, rows.Count - source.Count);
+            for (var i = 0; i < source.Count; i++)
+            {
+                if (i == rows.Count) rows.Add(new FormRow());
+                foreach (var (cell, v) in source[i].Cells) rows[i][cell].Take(v);
+            }
+        }
+    }
 
     public List<FormRow> Rows(string tableKey) => Tables.TryGetValue(tableKey, out var rows) ? rows : Tables[tableKey] = [];
 }
@@ -67,6 +97,20 @@ public static class FormEngine
         }
         foreach (var (field, formula) in FormDefinition.ComputeOrder(def.Fields))
             values[field.Key].Number = IsVisible(field, values) ? Evaluate(formula, field, name => Header(def, values, name)) : null;
+    }
+
+    /// <summary>مقدار یک فرمول در فرم (یا یک ردیف جدولش)؛ null = خالی، نامعلوم یا نادرست.</summary>
+    public static decimal? Evaluate(string? formula, FormScope scope)
+    {
+        if (string.IsNullOrWhiteSpace(formula)) return null;
+        (bool Known, decimal Value) Variable_(string name) =>
+            scope.Row is not null && scope.Table!.Columns.FirstOrDefault(c => c.Key == name) is { } c ? Variable(c, scope.Row[name]) : Header(scope.Definition, scope.Values, name);
+        try
+        {
+            var parsed = Formula.Parse(formula);
+            return parsed.Variables.Any(v => !Variable_(v).Known) ? null : parsed.Evaluate(v => Variable_(v).Value);
+        }
+        catch (DomainException) { return null; }
     }
 
     /// <summary>نتیجه null یعنی هنوز معلوم نیست: تاریخی خالی است یا تقسیم بر صفر.</summary>
@@ -104,7 +148,7 @@ public static class FormEngine
     public static FormValues Clean(FormDefinition def, FormValues input)
     {
         var values = new FormValues();
-        foreach (var f in def.Fields.Where(f => f.Type != FieldType.Heading && IsVisible(f, input)))
+        foreach (var f in def.Fields.Where(f => !f.Type.IsVisual() && IsVisible(f, input)))
         {
             if (!f.IsTable) { values.Fields[f.Key] = Copy(f, input[f.Key]); continue; }
             values.Tables[f.Key] = input.Rows(f.Key).Where(r => !IsBlank(f, r))
@@ -128,7 +172,7 @@ public static class FormEngine
     public static List<string> Check(FormDefinition def, FormValues values)
     {
         var errors = new List<string>();
-        foreach (var f in def.Fields.Where(f => f.Type != FieldType.Heading && IsVisible(f, values)))
+        foreach (var f in def.Fields.Where(f => !f.Type.IsVisual() && IsVisible(f, values)))
         {
             if (!f.IsTable) { CheckValue(f, values[f.Key], $"«{f.Title}»"); continue; }
             var rows = values.Rows(f.Key);

@@ -1,0 +1,25 @@
+@* مدت به روز یا ساعت؛ در طرح همیشه ساعت نگه داشته می‌شود. *@
+
+<MudStack Row="true" Spacing="2" AlignItems="AlignItems.End">
+    <MudNumericField T="int?" Value="@(_days ? Hours / 24 : Hours)" ValueChanged="v => HoursChanged.InvokeAsync(v is > 0 ? _days ? v * 24 : v : null)" Label="@Label" Min="0" Max="10000" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    <MudSelect T="bool" Value="_days" ValueChanged="SetUnit" Label="واحد" ToStringFunc="@(d => d ? "روز" : "ساعت")" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:110px">
+        <MudSelectItem T="bool" Value="true">روز</MudSelectItem><MudSelectItem T="bool" Value="false">ساعت</MudSelectItem>
+    </MudSelect>
+</MudStack>
+
+@code {
+    [Parameter] public int? Hours { get; set; }
+    [Parameter] public EventCallback<int?> HoursChanged { get; set; }
+    [Parameter] public string Label { get; set; } = "مدت";
+
+    private bool _days = true;
+
+    protected override void OnInitialized() => _days = Hours is null || Hours % 24 == 0;
+
+    private Task SetUnit(bool days)
+    {
+        var n = _days ? Hours / 24 : Hours;
+        _days = days;
+        return HoursChanged.InvokeAsync(days ? n * 24 : n);
+    }
+}

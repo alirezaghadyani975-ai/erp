@@ -1,0 +1,25 @@
+@* متن با جای خالی {F1}: کاربر فیلد را از منو می‌زند و زیر متن می‌بیند چه چیزی نشان داده می‌شود. *@
+
+<div class="@Class">
+    <div class="template-text">
+        <MudTextField T="string" Value="Value" ValueChanged="ValueChanged" Label="@Label" Lines="@Lines" Sizing="@(Lines > 1 ? InputSizing.Auto : InputSizing.Fixed)" MaxLength="2000" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      HelperText="@(Value?.Contains('{') == true ? FormText.Names(Value, Definition) : null)" />
+        <MudMenu Icon="@Icons.Material.Outlined.DataObject" Size="Size.Small" Dense="true" MaxHeight="360" AriaLabel="گذاشتن مقدار فیلد در متن" title="گذاشتن مقدار یک فیلد در متن">
+            @foreach (var o in DesignCatalog.Options(Definition, Table)) { <MudMenuItem OnClick="() => Insert(o.Key)">@o.Title</MudMenuItem> }
+            <MudDivider />
+            @foreach (var (key, title) in FormText.Extras) { <MudMenuItem OnClick="() => Insert(key)">@title</MudMenuItem> }
+        </MudMenu>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter, EditorRequired] public FormDefinition Definition { get; set; } = null!;
+    [Parameter] public FormField? Table { get; set; }
+    [Parameter] public string Label { get; set; } = "متن";
+    [Parameter] public int Lines { get; set; } = 1;
+    [Parameter] public string? Class { get; set; }
+
+    private Task Insert(string key) => ValueChanged.InvokeAsync(string.IsNullOrEmpty(Value) ? $"{{{key}}}" : $"{Value.TrimEnd()} {{{key}}}");
+}

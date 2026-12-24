@@ -1,7 +1,4 @@
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.Unicode;
 using Erp.SharedKernel.Domain;
 using Erp.SharedKernel.Formulas;
 using Erp.SharedKernel.Text;
@@ -19,7 +16,9 @@ public enum FieldType : byte
     CustomForm = 15,
     Computed = 16,
     Table = 17,
-    Heading = 18
+    Heading = 18,
+    /// <summary>دکمه‌ای که <see cref="FormField.Steps"/> را اجرا می‌کند؛ در جدول برای همان ردیف.</summary>
+    Button = 19
 }
 
 public static class FieldTypes
@@ -34,7 +33,10 @@ public static class FieldTypes
     public static bool AllowedInTable(this FieldType t) => t is not (FieldType.Table or FieldType.Heading or FieldType.LongText);
 
     /// <summary>کاربر مقدارش را وارد می‌کند.</summary>
-    public static bool IsInput(this FieldType t) => t is not (FieldType.Computed or FieldType.Heading);
+    public static bool IsInput(this FieldType t) => t is not (FieldType.Computed or FieldType.Heading or FieldType.Button);
+
+    /// <summary>مقداری ندارد؛ فقط ظاهر فرم است.</summary>
+    public static bool IsVisual(this FieldType t) => t is FieldType.Heading or FieldType.Button;
 }
 
 /// <summary>این فیلد فقط وقتی دیده می‌شود که فیلد دیگری (بله/خیر یا انتخاب از گزینه) این مقدار را دارد.</summary>
@@ -67,6 +69,12 @@ public sealed class FormField
     public bool Total { get; set; }
     /// <summary>ستون‌های جدول.</summary>
     public List<FormField> Columns { get; set; } = [];
+    /// <summary>دکمه: کارهایی که با زدنش انجام می‌شود؛ بقیه فیلدها: وقتی کاربر مقدارش را عوض کرد.</summary>
+    public List<ActionStep> Steps { get; set; } = [];
+    /// <summary>کاربر نمی‌تواند تغییرش دهد (فقط با کار خودکار یا در فرایند پر می‌شود).</summary>
+    public bool Locked { get; set; }
+    /// <summary>دکمه در حالت نمایش فرم ثبت‌شده هم کار کند.</summary>
+    public bool InView { get; set; }
 
     [JsonIgnore] public bool IsTable => Type == FieldType.Table;
 }
@@ -85,14 +93,21 @@ public sealed class FormDefinition
 {
     public const int MaxFields = 200;
 
-    private static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All), DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault };
-
     public List<FormField> Fields { get; set; } = [];
     public List<FormRule> Rules { get; set; } = [];
+    /// <summary>وقتی فرم تازه باز می‌شود.</summary>
+    public List<ActionStep> OnNew { get; set; } = [];
+    /// <summary>پیش از هر ذخیره، در خود سرویس (دور زدنی نیست).</summary>
+    public List<ActionStep> BeforeSave { get; set; } = [];
+    /// <summary>بعد از ثبت رکورد تازه، در همان تراکنش.</summary>
+    public List<ActionStep> AfterCreate { get; set; } = [];
     /// <summary>بزرگ‌ترین شماره کلیدی که تا حالا داده شده؛ کلید فیلد حذف‌شده دوباره به فیلد دیگری داده نمی‌شود.</summary>
     public int LastKey { get; set; }
 
     [JsonIgnore] public IEnumerable<FormField> AllFields => Fields.Concat(Fields.SelectMany(f => f.Columns));
+
+    /// <summary>همه کارهای خودکار طرح.</summary>
+    [JsonIgnore] public IEnumerable<ActionStep> AllSteps => AllFields.SelectMany(f => f.Steps).Concat(OnNew).Concat(BeforeSave).Concat(AfterCreate);
 
     public FormField Add(FieldType type, string title, Action<FormField>? set = null) => AddTo(Fields, type, title, set);
 
@@ -110,9 +125,9 @@ public sealed class FormDefinition
 
     public FormField? Find(string? key) => key is null ? null : AllFields.FirstOrDefault(f => f.Key == key);
 
-    public string ToJson() => JsonSerializer.Serialize(this, Json);
+    public string ToJson() => FormJson.Write(this);
 
-    public static FormDefinition Parse(string json) => JsonSerializer.Deserialize<FormDefinition>(json, Json) ?? new FormDefinition();
+    public static FormDefinition Parse(string json) => FormJson.Read<FormDefinition>(json);
 
     public FormDefinition Clone() => Parse(ToJson());
 
@@ -142,18 +157,29 @@ public sealed class FormDefinition
             foreach (var c in f.Columns) Check(c, f);
             if (f.IsTable && !f.Columns.Any(c => c.Type.IsInput())) errors.Add($"جدول «{f.Title}» حداقل یک ستون ورودی لازم دارد.");
         }
-        foreach (var twin in Fields.Where(f => f.Type != FieldType.Heading).GroupBy(f => f.Title.Trim()).Where(g => g.Key.Length > 0 && g.Count() > 1)) errors.Add($"دو فیلد با عنوان «{twin.Key}» هست.");
+        foreach (var twin in Fields.Where(f => !f.Type.IsVisual()).GroupBy(f => f.Title.Trim()).Where(g => g.Key.Length > 0 && g.Count() > 1)) errors.Add($"دو فیلد با عنوان «{twin.Key}» هست.");
         foreach (var r in Rules)
         {
             if (string.IsNullOrWhiteSpace(r.Message)) errors.Add("هر شرط ذخیره یک پیام برای کاربر لازم دارد.");
             if (FormulaError(r.Formula, null) is { } e) errors.Add($"شرط «{(string.IsNullOrWhiteSpace(r.Message) ? "بی‌نام" : r.Message)}»: {e}");
         }
+        foreach (var (steps, where) in new[] { (OnNew, "هنگام باز شدن فرم تازه"), (BeforeSave, "پیش از ذخیره"), (AfterCreate, "بعد از ثبت") }) CheckSteps(steps, where, null, steps == BeforeSave);
         foreach (var scope in Fields.Where(f => f.IsTable).Select(t => t.Columns).Prepend(Fields))
         {
             try { ComputeOrder(scope); }
             catch (DomainException ex) { errors.Add(ex.Message); }
         }
         return errors.Distinct().ToList();
+
+        void CheckSteps(List<ActionStep> steps, string where, FormField? table, bool readOnly = false)
+        {
+            for (var i = 0; i < steps.Count; i++)
+            {
+                var name = $"{where}، کار {i + 1} ({ActionStep.TitleOf(steps[i].Kind)})";
+                errors.AddRange(steps[i].Errors(this, table).Select(e => $"{name}: {e}"));
+                if (readOnly && steps[i].HasEffect) errors.Add($"{name}: پیش از ذخیره فقط مقدار، پرس‌وجو و پیام مجاز است؛ این کار را «بعد از ثبت» بگذارید.");
+            }
+        }
 
         void Check(FormField f, FormField? table)
         {
@@ -166,6 +192,8 @@ public sealed class FormDefinition
             if (f.Type == FieldType.Lookup && f.Source is null) errors.Add($"{name}: جدول پایه انتخاب نشده است.");
             if (f.Type == FieldType.CustomForm && f.Source is null) errors.Add($"{name}: فرم مرجع انتخاب نشده است.");
             if (f.Type == FieldType.Computed && FormulaError(f.Formula, table) is { } e) errors.Add($"{name}: {e}");
+            if (f.Type == FieldType.Button && f.Steps.Count == 0) errors.Add($"{name}: دکمه هنوز کاری انجام نمی‌دهد؛ حداقل یک کار برایش بگذارید.");
+            CheckSteps(f.Steps, f.Type == FieldType.Button ? $"دکمه {name}" : $"با تغییر {name}", table);
             if (f.Min > f.Max) errors.Add($"{name}: حداقل از حداکثر بیشتر است.");
             if (f.ShowIf is { } show)
             {

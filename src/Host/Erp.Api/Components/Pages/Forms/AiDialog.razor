@@ -1,0 +1,66 @@
+@* کمک هوش مصنوعی بدون وصل کردن برنامه به بیرون: خواسته ← متن آماده برای هر هوش مصنوعی ← چسباندن جواب. جواب مثل طرح دستی کنترل می‌شود و تا «انتشار» اثری ندارد. *@
+@inject IJSRuntime Js
+@inject ISnackbar Snackbar
+
+<MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.AutoAwesome" OnClick="Open">@Button</MudButton>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true, BackdropClick = false }">
+    <TitleContent><MudText Typo="Typo.h6">@Title</MudText></TitleContent>
+    <DialogContent>
+        <div data-no-draft>
+            <MudText Typo="Typo.body2" Class="mb-3">برنامه به هیچ هوش مصنوعی‌ای وصل نیست. متن آماده را به هر کدام که دارید (Claude، ChatGPT، ...) بدهید و جوابش را اینجا بچسبانید. در متن فقط ساختار و عنوان فیلدها هست، نه اطلاعات ثبت‌شده شرکت.</MudText>
+            <div class="ai-step"><span class="wizard-no">1</span><div>
+                <MudTextField T="string" @bind-Value="_request" Immediate="true" Label="چه می‌خواهید؟ به زبان خودتان بنویسید" Placeholder="@Example" Lines="3" Sizing="InputSizing.Auto" MaxLength="4000" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </div></div>
+            <div class="ai-step"><span class="wizard-no">2</span><div>
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ContentCopy" Disabled="@(_busy || string.IsNullOrWhiteSpace(_request))" OnClick="CopyAsync">کپی متن برای هوش مصنوعی</MudButton>
+                @if (_prompt is not null)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1">@(_copied ? "کپی شد؛ در هوش مصنوعی بچسبانید و بفرستید." : "کپی خودکار در این مرورگر ممکن نشد؛ متن زیر را خودتان کپی کنید.")</MudText>
+                    @if (!_copied) { <textarea class="ai-prompt" readonly dir="ltr" @ref="_area">@_prompt</textarea> }
+                }
+            </div></div>
+            <div class="ai-step"><span class="wizard-no">3</span><div>
+                <MudTextField T="string" @bind-Value="_answer" Immediate="true" Label="جواب هوش مصنوعی را اینجا بچسبانید" Lines="5" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </div></div>
+            @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mt-2" Style="white-space:pre-line">@_error</MudAlert> }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">بستن</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@string.IsNullOrWhiteSpace(_answer)" OnClick="ApplyAsync">گذاشتن در طرح</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public string Button { get; set; } = "با هوش مصنوعی";
+    [Parameter] public string Title { get; set; } = "طراحی با هوش مصنوعی";
+    [Parameter] public string? Example { get; set; }
+    /// <summary>ساخت متن درخواست؛ خطا = null و پیام در Snackbar خود صفحه.</summary>
+    [Parameter, EditorRequired] public Func<string, Task<string?>> Prompt { get; set; } = null!;
+    /// <summary>نشاندن جواب؛ خروجی = خطا یا null.</summary>
+    [Parameter, EditorRequired] public Func<string, string?> Apply { get; set; } = null!;
+
+    private bool _open, _busy, _copied;
+    private string? _request, _prompt, _answer, _error;
+    private ElementReference _area;
+
+    private void Open() => (_open, _prompt, _answer, _error, _copied) = (true, null, null, null, false);
+
+    private async Task CopyAsync()
+    {
+        _busy = true;
+        _prompt = await Prompt(_request!);
+        _busy = false;
+        if (_prompt is not null) _copied = await Js.InvokeAsync<bool>("erpCopy", _prompt);
+    }
+
+    private Task ApplyAsync()
+    {
+        _error = Apply(_answer!);
+        if (_error is not null) return Task.CompletedTask;
+        _open = false;
+        Snackbar.Add("طرح تازه گذاشته شد؛ نگاهش کنید و بعد ذخیره یا منتشر کنید.", Severity.Success);
+        return Task.CompletedTask;
+    }
+}

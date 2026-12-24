@@ -36,7 +36,8 @@ public class DatabaseScriptTests
              "Erp.Database.Migrations.39_company_profile_reorder.sql", "Erp.Database.Migrations.40_stock_period_lock.sql",
              "Erp.Database.Migrations.41_fund_policy.sql", "Erp.Database.Migrations.42_sales_cycle.sql",
              "Erp.Database.Migrations.43_stock_counts.sql", "Erp.Database.Migrations.44_fixed_assets.sql",
-             "Erp.Database.Migrations.45_asset_types.sql", "Erp.Database.Migrations.46_asset_purchase.sql", "Erp.Database.Migrations.47_org_chart.sql", "Erp.Database.Migrations.48_custom_forms.sql"],
+             "Erp.Database.Migrations.45_asset_types.sql", "Erp.Database.Migrations.46_asset_purchase.sql", "Erp.Database.Migrations.47_org_chart.sql", "Erp.Database.Migrations.48_custom_forms.sql",
+             "Erp.Database.Migrations.49_processes.sql"],
             names);
     }
 

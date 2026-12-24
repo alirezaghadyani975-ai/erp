@@ -1,0 +1,78 @@
+@page "/processes/new"
+@inject Backend Backend
+@inject TabService Tabs
+
+<TabTitle Text="فرایند جدید" />
+
+<MudText Typo="Typo.h5" Class="mb-3">فرایند جدید</MudText>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+
+<MudPaper Class="pa-4 mb-3" Elevation="1" Style="max-width:900px">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="6">
+            <MudAutocomplete T="SubjectOptionDto" Value="_subject" ValueChanged="PickSubject" SearchFunc="Find" ToStringFunc="s => s?.Title" Label="فرایند روی کدام فرم است" Required="true" MaxItems="60" Dense="true" OpenOnFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <ItemTemplate Context="s">@s.Title <span class="muted">@s.Group</span></ItemTemplate>
+                <NoItemsTemplate><MudText Typo="Typo.body2" Class="pa-2">فرمی با این نام نیست؛ فرم شرکت باید اول منتشر شده باشد.</MudText></NoItemsTemplate>
+            </MudAutocomplete>
+        </MudItem>
+        <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="_title" Immediate="true" Label="عنوان فرایند" Required="true" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_copy is { } c) { <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">کپی از طرح «@c.Title»؛ اگر فرم دیگری انتخاب کنید، شرط‌ها و فیلدها را بعداً دوباره وصل کنید.</MudAlert> }
+else
+{
+    <MudText Typo="Typo.subtitle2" Class="mb-2">از کجا شروع کنیم</MudText>
+    <div class="template-cards mb-4" style="max-width:900px">
+        @foreach (var t in ProcessTemplates.All)
+        {
+            <button type="button" class="template-card @(_template == t.Key ? "selected" : null)" @onclick="() => _template = t.Key" aria-pressed="@(_template == t.Key ? "true" : "false")"><MudIcon Icon="@Icons.Material.Outlined.AccountTree" /><b>@t.Title</b><span>@t.Description</span></button>
+        }
+        <button type="button" class="template-card @(_template is null ? "selected" : null)" @onclick="() => _template = null" aria-pressed="@(_template is null ? "true" : "false")"><MudIcon Icon="@Icons.Material.Outlined.NoteAdd" /><b>خالی</b><span>خودتان مرحله‌ها را می‌چینید.</span></button>
+    </div>
+}
+<MudButton Variant="Variant.Filled" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowBack" OnClick="CreateAsync" Disabled="_busy || _subject is null || string.IsNullOrWhiteSpace(_title)">ساخت و طراحی</MudButton>
+
+@code {
+    [SupplyParameterFromQuery(Name = "copy")] public int? CopyId { get; set; }
+    [SupplyParameterFromQuery(Name = "subject")] public string? SubjectKey { get; set; }
+
+    private List<SubjectOptionDto> _subjects = [];
+    private SubjectOptionDto? _subject;
+    private ProcessListItemDto? _copy;
+    private string? _title, _error, _template = "manager";
+    private bool _busy, _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded) return;
+        _loaded = true;
+        _subjects = (await Backend.Run<ProcessDesignService, List<SubjectOptionDto>>(s => s.SubjectsAsync(default))).Value ?? [];
+        if (CopyId is int id) _copy = (await Backend.Run<ProcessDesignService, List<ProcessListItemDto>>(s => s.ListAsync(default))).Value?.FirstOrDefault(p => p.Id == id);
+        PickSubject(_subjects.FirstOrDefault(s => s.Key == (_copy?.Subject ?? SubjectKey)));
+        if (_copy is not null) _title = $"{_copy.Title} (کپی)";
+    }
+
+    private void PickSubject(SubjectOptionDto? s)
+    {
+        if (string.IsNullOrWhiteSpace(_title) || _title == $"تأیید {_subject?.Title}") _title = s is null ? null : $"تأیید {s.Title}";
+        _subject = s;
+    }
+
+    private Task<IEnumerable<SubjectOptionDto>> Find(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        if (t == _subject?.Title) t = null;
+        return Task.FromResult(_subjects.Where(s => t is null || s.Title.Contains(t)));
+    }
+
+    private async Task CreateAsync()
+    {
+        _busy = true;
+        var (title, subject, template, copy) = (_title!, _subject!.Key, _copy is null ? _template : null, _copy?.Id);
+        var r = await Backend.Run<ProcessDesignService, int>(s => s.CreateAsync(title, subject, template, copy, default));
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Tabs.CloseCurrentAndGo($"/processes/{r.Value}/design");
+    }
+}

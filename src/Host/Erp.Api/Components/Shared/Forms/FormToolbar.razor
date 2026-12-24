@@ -6,6 +6,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject Backend Backend
+@inject NavigationManager Nav
 @inject Erp.Api.Infrastructure.AppSession Session
 
 <div class="form-toolbar no-print" data-editing="@(Editing ? "true" : null)">
@@ -30,7 +31,7 @@
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" OnClick="BeginEditAsync" Disabled="Busy">اصلاح</MudButton>
             </MudTooltip>
         }
-        @if (!IsNew && !Editing && OnDelete.HasDelegate && CanDelete && Allowed("delete"))
+        @if (!IsNew && !Editing && OnDelete.HasDelegate && CanDelete && !_inProcess && Allowed("delete"))
         {
             <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Delete" OnClick="OnDelete" Disabled="Busy">حذف</MudButton>
         }
@@ -66,6 +67,10 @@
         {
             <AttachmentButton Entity="@attachTo" Id="RecordId.Value" Title="@Title" CanAdd="@(Allowed("create") || Allowed("edit"))" CanDelete="@Allowed("edit")" />
         }
+        @if (!IsNew && !Editing && AuditId is long linked && linked > 0 && Erp.Forms.Application.BuiltInSubject.Find(AuditEntity) is not null)
+        {
+            <LinkedForms Entity="@AuditEntity" Id="linked" Title="@Title" Url="@(new Uri(Nav.Uri).AbsolutePath)" />
+        }
         @if (!IsNew && AuditEntity is not null && AuditId is long aid && aid > 0
              && Session.Has(Erp.Security.Application.SecurityPermissions.AuditHistory))
         {
@@ -82,6 +87,10 @@
 @if (Busy)
 {
     <MudProgressLinear Indeterminate="true" Class="mb-2" />
+}
+@if (!IsNew && !Editing && AuditEntity is not null && AuditId is long subject && (AuditEntity == "FormRecord" || Erp.Forms.Application.BuiltInSubject.Find(AuditEntity) is not null))
+{
+    <ProcessBar Entity="@AuditEntity" Id="subject" Title="@Title" Changed="OnProcess" LockChanged="v => _inProcess = v" />
 }
 @if (LockReason is not null)
 {
@@ -132,7 +141,13 @@
 
     private bool Allowed(string action) => Permission is null || Session.Has($"{Permission}.{action}");
 
-    private bool EditAllowed => CanEdit && Allowed("edit");
+    /// <summary>فرم در فرایند است یا بعد از تأیید قفل مانده (ProcessBar می‌گوید).</summary>
+    private bool _inProcess;
+
+    private bool EditAllowed => CanEdit && !_inProcess && Allowed("edit");
+
+    /// <summary>فرم به فرایند رفت یا کاری رویش انجام شد؛ صفحه‌ای که قفل را نشان می‌دهد دوباره بخواند.</summary>
+    [Parameter] public EventCallback OnProcess { get; set; }
 
     [Parameter] public EventCallback OnNew { get; set; }
     [Parameter] public EventCallback OnEdit { get; set; }

@@ -66,6 +66,19 @@ public interface IVoucherPosting
         IReadOnlyCollection<long> documentIds, CancellationToken ct);
 }
 
+/// <summary>یک ردیف سند پیش‌نویس که فرم‌ساز یا فرایندساز می‌سازد: معین با کد، تفصیلی‌ها با کد یا موجودیت (خودشان در سطح درست می‌نشینند).</summary>
+public sealed record VoucherDraftLine(string AccountCode, IReadOnlyList<PostingDetail> Details, IReadOnlyList<string> DetailCodes, decimal Debit, decimal Credit, string? Description);
+
+/// <summary>
+/// سند پیش‌نویس از امکانات توسعه‌پذیری (فرم و فرایند خود شرکت). همیشه پیش‌نویس و دستی است: در مانده‌ها اثری ندارد تا حسابدار موقتش کند.
+/// مجوز کاربر کنترل نمی‌شود؛ کسی که طرح را منتشر کرده باید مجوز ثبت سند داشته باشد.
+/// </summary>
+public interface IVoucherDrafts
+{
+    /// <returns>شناسه و شماره موقت.</returns>
+    Task<(long Id, int TempNo)> CreateAsync(DateOnly date, string description, IReadOnlyList<VoucherDraftLine> lines, CancellationToken ct);
+}
+
 /// <summary>موجودیت خزانه‌داری که تفصیلی حسابداری دارد.</summary>
 public enum TreasuryDetailKind : byte
 {

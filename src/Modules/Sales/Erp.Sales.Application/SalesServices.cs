@@ -16,7 +16,7 @@ namespace Erp.Sales.Application;
 /// مودیان ارسال شده اصلاح و حذف نمی‌شود. دریافت وجه از خزانه‌داری ثبت می‌شود.
 /// </summary>
 public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user,
-    TimeProvider clock, IAccessControl access, IInvoiceSettlements settlements, CustomerTermsService credit)
+    TimeProvider clock, IAccessControl access, IInvoiceSettlements settlements, CustomerTermsService credit, IProcessGate gate)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<SalesInvoiceListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
@@ -214,6 +214,7 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
             request.Description);
         if (request.QuoteId is long quoteId && await db.Quotes.Where(q => q.Id == quoteId).Select(q => (int?)q.CustomerId).FirstOrDefaultAsync(ct) != customer.Id)
             throw new DomainException("پیش‌فاکتور مال مشتری این فاکتور نیست.");
+        if (request.QuoteId is long approved && invoice.QuoteId != approved) await gate.DemandApprovedAsync("Quote", approved, ct);
         invoice.SetTerms(string.IsNullOrWhiteSpace(request.DueDate) ? null : PersianDate.Parse(request.DueDate), request.QuoteId);
         invoice.SetLines(request.Lines.Select(l => new SalesLineInput(l.ItemId, l.Quantity, l.UnitPrice, l.Discount, l.VatAmount, l.Description,
                 items[l.ItemId].Kind == ItemKind.Goods ? l.IssueLineId : null)),

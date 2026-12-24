@@ -18,10 +18,10 @@ public static partial class HelpTopics
     public static readonly IReadOnlyList<HelpTopic> All;
 
     // ترتیب مقداردهی فیلدها بین فایل‌های یک کلاس partial معلوم نیست؛ سازنده ایستا بعد از همه اجرا می‌شود
-    static HelpTopics() => All = [.. General, .. Trade, .. Stock, .. ProductionAndCost, .. People, .. Finance, .. TreasuryTopics, .. CompanyForms, .. Admin];
+    static HelpTopics() => All = [.. General, .. Trade, .. Stock, .. ProductionAndCost, .. People, .. Finance, .. TreasuryTopics, .. CompanyForms, .. Processes, .. Admin];
 
     /// <summary>صفحه‌هایی که فقط با یک رکورد باز می‌شوند (آدرس مستقیم ندارند).</summary>
-    public static readonly string[] RecordPages = ["/payroll/runs/new", "/payroll/runs/new/payslips", "/detail-types/new", "/treasury/cheque-ops/new", "/print", "/forms/new/design", "/f"];
+    public static readonly string[] RecordPages = ["/payroll/runs/new", "/payroll/runs/new/payslips", "/detail-types/new", "/treasury/cheque-ops/new", "/print", "/forms/new/design", "/f", "/tasks/new", "/processes/new/design", "/processes/runs/new"];
 
     /// <summary>راهنمای صفحه با طولانی‌ترین مسیر منطبق؛ null اگر صفحه راهنما ندارد.</summary>
     public static HelpTopic? Find(string? path)

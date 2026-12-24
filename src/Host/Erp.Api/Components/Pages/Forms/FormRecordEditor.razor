@@ -16,7 +16,7 @@
 }
 
 <FormWithList Title="@form.Title" Find="LoadSideAsync" NewUrl="@($"/f/{Code}/new")" CurrentUrl="@(Id is long self ? $"/f/{Code}/{self}" : null)" Version="_listVersion">
-<FormToolbar Title="@Heading" Permission="@($"ff.{Code}")" AuditEntity="FormRecord" AuditId="Id" IsNew="IsNew" Editing="_editing" Busy="_saving" Version="_version"
+<FormToolbar Title="@Heading" Permission="@($"ff.{Code}")" AuditEntity="FormRecord" AuditId="Id" IsNew="IsNew" Editing="_editing" Busy="_saving" Version="_version" CanEdit="@(_record?.Lock is null)" CanDelete="@(_record?.Lock is null)" LockReason="@_record?.Lock" OnProcess="ReloadAsync"
              OnNew="@(() => Tabs.Go($"/f/{Code}/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>@if (_record is { } r) { <span class="muted">@r.CreatedByName</span> }</Chips>
 </FormToolbar>
@@ -26,7 +26,7 @@
 @if (IsNew && form.Description is not null) { <PageHelp>@form.Description</PageHelp> }
 
 <div class="@(_editing ? null : "view-mode")">
-    <FormBody Definition="form.Definition" Values="_values" ReadOnly="!_editing">
+    <FormBody Definition="form.Definition" Values="_values" ReadOnly="!_editing" OnEvent="EventAsync">
         <Header><MudItem xs="12" sm="6"><PersianDateField @bind-Value="_date" Label="تاریخ" Required="true" Disabled="!_editing" /></MudItem></Header>
     </FormBody>
 </div>
@@ -35,6 +35,11 @@
 @code {
     [Parameter] public string Code { get; set; } = "";
     [Parameter] public long? Id { get; set; }
+    // از «فرم‌های وابسته» یک فرم برنامه آمده است
+    [SupplyParameterFromQuery(Name = "entity")] public string? LinkEntity { get; set; }
+    [SupplyParameterFromQuery(Name = "id")] public long? LinkId { get; set; }
+    [SupplyParameterFromQuery(Name = "title")] public string? LinkTitle { get; set; }
+    [SupplyParameterFromQuery(Name = "url")] public string? LinkUrl { get; set; }
 
     private FormViewDto? _form;
     private FormRecordDto? _record;
@@ -69,9 +74,11 @@
         else
         {
             var code = Code;
-            var r = await Backend.Run<FormRecordService, (FormViewDto Form, FormValues Values)>(s => s.NewAsync(code, default));
+            (string, long, string, string)? link = LinkEntity is { } e && LinkId is long l && LinkUrl is { } u ? (e, l, LinkTitle ?? "فرم مبدأ", u) : null;
+            var r = await Backend.Run<FormRecordService, NewFormDto>(s => s.NewAsync(code, default, link));
             if (!r.Success) { _error = r.Error; return; }
-            (_form, _values, _date) = (r.Value.Form, r.Value.Values, Format.Today());
+            (_form, _values, _date) = (r.Value!.Form, r.Value.Values, Format.Today());
+            Show(r.Value.Messages);
         }
     }
 
@@ -83,6 +90,39 @@
         // زیرنویس = اولین ستون متنی یا مرجع فهرست، تا رکوردها از هم شناخته شوند
         var name = list.Columns.FirstOrDefault(c => !c.Type.IsNumeric() && c.Type is not (FieldType.YesNo or FieldType.Date));
         return list.Rows.Select(x => new SideItem($"/f/{Code}/{x.Id}", $"{Format.No(x.RecordNo)} — {(name is null ? x.CreatedByName : FormRecordList.Show(name, x.Cells.GetValueOrDefault(name.Key)) ?? x.CreatedByName)}", x.Date, null)).ToList();
+    }
+
+    private void Show(IEnumerable<ActionMessage> messages)
+    {
+        foreach (var m in messages) Snackbar.Add(m.Text, m.Level switch { MessageLevel.Success => Severity.Success, MessageLevel.Warning => Severity.Warning, _ => Severity.Info });
+    }
+
+    /// <summary>دکمه یا فیلدی که کار خودکار دارد؛ نتیجه در همین فرم می‌نشیند و با ذخیره ثبت می‌شود.</summary>
+    private async Task EventAsync(FormEvent e)
+    {
+        _error = null;
+        var (code, id, view) = (Code, Id, !_editing);
+        var request = new FormEventRequest(e.Field.Key, e.Table?.Key, e.Row, _date, _values.Copy());
+        var r = await Backend.Run<FormRecordService, ActionResult>(s => s.EventAsync(code, id, request, view, default));
+        if (!r.Success) { _error = r.Error; StateHasChanged(); return; }
+        Show(r.Value!.Messages);
+        if (view) await LoadAsync();
+        else
+        {
+            _values.Take(r.Value.Values);
+            if (r.Value.Submit) { _submit = true; await SaveAsync(); _submit = false; }
+        }
+        if (r.Value.Url is { } url && _error is null) Tabs.Go(url);
+        StateHasChanged();
+    }
+
+    private bool _submit;
+
+    private async Task ReloadAsync()
+    {
+        await LoadAsync();
+        _listVersion++;
+        StateHasChanged();
     }
 
     private async Task CancelAsync()
@@ -97,12 +137,14 @@
         if (_date is null) { _error = "تاریخ الزامی است."; return; }
         var request = new SaveFormRecordRequest(_date, _values);
         var code = Code;
+        var submit = _submit;
         _saving = true;
         if (Id is long id)
         {
             var r = await Backend.Run<FormRecordService>(s => s.UpdateAsync(id, request, default), _version);
             _saving = false;
             if (!r.Success) { _error = r.Error; return; }
+            if (_submit && await Backend.Run<ProcessTaskService, long>(s => s.StartAsync("FormRecord", id, default)) is { Success: false } sent) Snackbar.Add(sent.Error!, Severity.Warning);
             _listVersion++;
             await LoadAsync();
             _editing = false;
@@ -110,7 +152,7 @@
         }
         else
         {
-            var r = await Backend.Run<FormRecordService, long>(s => s.CreateAsync(code, request, default));
+            var r = await Backend.Run<FormRecordService, long>(s => s.CreateAsync(code, request, default, submit));
             _saving = false;
             if (!r.Success) { _error = r.Error; return; }
             Snackbar.Add($"{_form!.Title} ثبت شد.", Severity.Success);

@@ -70,14 +70,7 @@ else { <MudProgressLinear Indeterminate="true" Color="Color.Primary" /> }
     }
 
     /// <summary>متن یک مقدار برای فهرست، چاپ و اکسل.</summary>
-    public static string? Show(FormField f, FieldValue? v) => v is null ? (f.Type == FieldType.YesNo ? "خیر" : null) : f.Type switch
-    {
-        FieldType.Number or FieldType.Amount or FieldType.Computed => v.Number?.ToString("#,0.######", System.Globalization.CultureInfo.InvariantCulture),
-        FieldType.Date => v.Date is { } d ? PersianDate.ToPersian(d) : null,
-        FieldType.YesNo => v.Number == 1 ? "بله" : "خیر",
-        _ when f.Type.IsReference() => v.Title,
-        _ => v.Text,
-    };
+    public static string? Show(FormField f, FieldValue? v) => FormText.Show(f, v);
 
     private static object SortKey(FormField f, FormRecordRowDto r) => f.Type.IsNumeric() ? r.Cells.GetValueOrDefault(f.Key)?.Number ?? decimal.MinValue : Show(f, r.Cells.GetValueOrDefault(f.Key)) ?? "";
 

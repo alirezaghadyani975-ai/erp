@@ -1,0 +1,78 @@
+@page "/processes"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="فرایندساز" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">فرایندساز</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/processes/new"))">فرایند جدید</MudButton>
+</MudStack>
+<PageHelp>
+    فرایند، مسیر یک فرم بین آدم‌هاست: چه کسی تأیید کند، بعدش چه شود، اگر دیر شد یا رد شد کجا برود. هم روی فرم‌های خود شرکت می‌نشیند و هم روی فرم‌های برنامه مثل پیش‌فاکتور.
+    کارها در «کارتابل» هر نفر می‌آید.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable T="ProcessListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" SortLabel="مرتب‌سازی" Dense="true" Hover="true" Elevation="0" Loading="_loading" OnRowClick="@(a => Tabs.Go($"/processes/{a.Item!.Id}/design"))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="ProcessListItemDto" SortBy="@(x => x.Title)">فرایند</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ProcessListItemDto" SortBy="@(x => x.SubjectTitle)">روی فرم</MudTableSortLabel></MudTh>
+            <MudTh>وضعیت</MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="ProcessListItemDto" SortBy="@(x => x.Running)">در جریان</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="ProcessListItemDto" SortBy="@(x => x.Total)">همه اجراها</MudTableSortLabel></MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Title</MudTd>
+            <MudTd>@context.SubjectTitle</MudTd>
+            <MudTd><FormStatus Version="context.CurrentVersion" HasChanges="context.HasChanges" IsActive="context.IsActive" /></MudTd>
+            <MudTd Class="num">@context.Running</MudTd>
+            <MudTd Class="num">@context.Total</MudTd>
+            <MudTd>
+                <span @onclick:stopPropagation="true">
+                    <MudMenu Icon="@Icons.Material.Outlined.MoreVert" Dense="true" Size="Size.Small" AriaLabel="@($"کارهای {context.Title}")">
+                        @if (context.CurrentVersion is not null) { <MudMenuItem Icon="@(context.IsActive ? Icons.Material.Outlined.VisibilityOff : Icons.Material.Outlined.Visibility)" OnClick="() => SetActiveAsync(context)">@(context.IsActive ? "غیرفعال کردن" : "فعال کردن")</MudMenuItem> }
+                        <MudMenuItem Icon="@Icons.Material.Outlined.ContentCopy" OnClick="@(() => Tabs.Go($"/processes/new?copy={context.Id}"))">کپی به فرایند جدید</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Delete" Disabled="context.Total > 0" OnClick="() => DeleteAsync(context)">حذف</MudMenuItem>
+                    </MudMenu>
+                </span>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">هنوز فرایندی ساخته نشده است. «فرایند جدید» را بزنید؛ چند الگوی آماده هم هست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private List<ProcessListItemDto> _rows = [];
+    private bool _loading = true;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var r = await Backend.Run<ProcessDesignService, List<ProcessListItemDto>>(s => s.ListAsync(default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private async Task SetActiveAsync(ProcessListItemDto p)
+    {
+        if (p.IsActive && p.Running > 0 && !await Dialogs.AskAsync("غیرفعال کردن", $"{p.Running} کار در جریان تا آخر می‌روند ولی فرم تازه‌ای وارد «{p.Title}» نمی‌شود.", "غیرفعال شود")) return;
+        var r = await Backend.Run<ProcessDesignService>(s => s.SetActiveAsync(p.Id, !p.IsActive, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(ProcessListItemDto p)
+    {
+        if (!await Dialogs.DeleteAsync($"فرایند «{p.Title}»")) return;
+        var r = await Backend.Run<ProcessDesignService>(s => s.DeleteAsync(p.Id, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        await LoadAsync();
+    }
+}

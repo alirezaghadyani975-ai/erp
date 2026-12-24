@@ -22,6 +22,15 @@
     <script src="@Assets["js/grid.js"]"></script>
     <script src="@Assets["js/columns.js"]"></script>
     <script>
+        // کپی متن بلند؛ روی http شبکه داخلی navigator.clipboard نیست و راه قدیمی به کار می‌رود
+        window.erpCopy = async text => {
+            try { await navigator.clipboard.writeText(text); return true; } catch { }
+            const t = Object.assign(document.createElement('textarea'), { value: text });
+            t.style.cssText = 'position:fixed;opacity:0';
+            (document.querySelector('.mud-dialog') ?? document.body).append(t);
+            t.select();
+            try { return document.execCommand('copy'); } catch { return false; } finally { t.remove(); }
+        };
         // تاریخ شمسی: با تایپ رقم‌ها «/» خودش می‌افتد (14050825 ← 1405/08/25)؛ ارقام فارسی و عربی هم پذیرفته می‌شوند.
         // در مرحله capture و پیش از Blazor اجرا می‌شود تا مقدار نهایی خوانده شود؛ در پاک کردن کاری نمی‌کند.
         document.addEventListener('input', e => {

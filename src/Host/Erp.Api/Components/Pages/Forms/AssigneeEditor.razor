@@ -1,0 +1,105 @@
+@* انتخاب مسئول یک مرحله یا گیرنده اعلان: از چارت سازمانی، کاربران و نقش‌های برنامه، یا خود فرم. *@
+
+<MudStack Spacing="2">
+    <MudSelect T="AssigneeKind" Value="Value.Kind" ValueChanged="SetKind" Label="@Label" ToStringFunc="AssigneeRule.TitleOf" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+        @foreach (var k in Kinds) { <MudSelectItem T="AssigneeKind" Value="k.Kind">@AssigneeRule.TitleOf(k.Kind) <span class="muted">@k.Group</span></MudSelectItem> }
+    </MudSelect>
+    @switch (Value.Kind)
+    {
+        case AssigneeKind.Manager:
+            <MudSelect T="int" Value="Value.Levels ?? 1" ValueChanged="v => Set(() => Value.Levels = v)" Label="چند پله بالاتر" ToStringFunc="Level" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var n in Enumerable.Range(1, 5)) { <MudSelectItem T="int" Value="n">@Level(n)</MudSelectItem> }
+            </MudSelect>
+            break;
+        case AssigneeKind.ManagerChain:
+            <MudSelect T="int" Value="Value.Levels ?? 0" ValueChanged="v => Set(() => Value.Levels = v == 0 ? null : v)" Label="حداکثر چند پله" ToStringFunc="ChainLevel" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var n in Enumerable.Range(0, 9)) { <MudSelectItem T="int" Value="n">@ChainLevel(n)</MudSelectItem> }
+            </MudSelect>
+            <MudSelect T="long" Value="Value.UntilRank?.Id ?? 0" ValueChanged="v => Set(() => Value.UntilRank = Catalog.People.Ranks.FirstOrDefault(r => r.Id == v))" Label="تا این رده سازمانی" ToStringFunc="RankTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                <MudSelectItem T="long" Value="0L">@RankTitle(0)</MudSelectItem>
+                @foreach (var r in Catalog.People.Ranks) { <MudSelectItem T="long" Value="r.Id">@r.Title</MudSelectItem> }
+            </MudSelect>
+            break;
+        case AssigneeKind.UnitHead:
+            <MudSelect T="string" Value="@(Value.Field ?? "")" ValueChanged="@(v => Set(() => Value.Field = v is "" or null ? null : v))" Label="کدام واحد" ToStringFunc="UnitSource" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                <MudSelectItem T="string" Value="@("")">@UnitSource(null)</MudSelectItem>
+                @foreach (var f in FieldsOf(FieldType.OrgUnit)) { <MudSelectItem T="string" Value="f.Key">@UnitSource(f.Key)</MudSelectItem> }
+            </MudSelect>
+            @if (Value.Field is null) { @Refs(Catalog.People.Units, "واحد") }
+            break;
+        case AssigneeKind.Position: @Refs(Catalog.People.Positions, "پست") break;
+        case AssigneeKind.Employee: @Refs(Catalog.People.Employees, "کارمند") break;
+        case AssigneeKind.User: @Refs(Catalog.People.Users, "کاربر") break;
+        case AssigneeKind.Role: @Refs(Catalog.People.Roles, "نقش") break;
+        case AssigneeKind.Field:
+            <MudSelect T="string" Value="Value.Field" ValueChanged="v => Set(() => Value.Field = v)" Label="کدام فیلد کارمند" ToStringFunc="k => k is null ? null : FormText.NameOf(k, Definition)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                       HelperText="@(FieldsOf(FieldType.Employee).Any() ? null : "این فرم فیلد کارمند ندارد.")">
+                @foreach (var f in FieldsOf(FieldType.Employee)) { <MudSelectItem T="string" Value="f.Key">@f.Title</MudSelectItem> }
+            </MudSelect>
+            break;
+        case AssigneeKind.Actor:
+            <MudSelect T="string" Value="Value.Field" ValueChanged="v => Set(() => Value.Field = v)" Label="کدام مرحله" ToStringFunc="k => Process?.Find(k)?.Title" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var n in Process?.Nodes.Where(n => n.Kind == NodeKind.Task && n.Assignee != Value) ?? []) { <MudSelectItem T="string" Value="n.Key">@n.Title</MudSelectItem> }
+            </MudSelect>
+            break;
+    }
+    @if (Hint is { } hint) { <MudText Typo="Typo.caption" Color="Color.Secondary">@hint</MudText> }
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired] public AssigneeRule Value { get; set; } = null!;
+    [Parameter, EditorRequired] public FormDefinition Definition { get; set; } = null!;
+    [Parameter] public ProcessDefinition? Process { get; set; }
+    [Parameter] public string Label { get; set; } = "چه کسی";
+    [Parameter] public EventCallback Changed { get; set; }
+    [CascadingParameter] public DesignCatalog Catalog { get; set; } = new();
+
+    private const string Chart = "از چارت سازمانی", Fixed = "مشخص", FromForm = "از خود فرم";
+
+    private IEnumerable<(AssigneeKind Kind, string Group)> Kinds => new (AssigneeKind Kind, string Group)[]
+    {
+        (AssigneeKind.Manager, Chart), (AssigneeKind.ManagerChain, Chart), (AssigneeKind.UnitHead, Chart), (AssigneeKind.Position, Chart),
+        (AssigneeKind.User, Fixed), (AssigneeKind.Role, Fixed), (AssigneeKind.Employee, Fixed),
+        (AssigneeKind.Requester, FromForm), (AssigneeKind.Field, FromForm), (AssigneeKind.Actor, FromForm),
+    }.Where(k => k.Kind != AssigneeKind.Actor || Process is not null);
+
+    private string? Hint => Value.Kind switch
+    {
+        AssigneeKind.Manager or AssigneeKind.ManagerChain => "پست خالی یا غایبِ بی‌جانشین رد می‌شود و کار به نفر بالاتر می‌رسد.",
+        AssigneeKind.Position or AssigneeKind.UnitHead => "کسی که همان روز در این پست است؛ با عوض شدن آدم‌ها فرایند عوض نمی‌شود.",
+        AssigneeKind.User or AssigneeKind.Role => "بدون چارت سازمانی هم کار می‌کند.",
+        _ => null,
+    };
+
+    private IEnumerable<FormField> FieldsOf(FieldType type) => Definition.Fields.Where(f => f.Type == type);
+
+    private static string Level(int n) => n == 1 ? "مدیر مستقیم" : n == 2 ? "مدیرِ مدیر" : $"{n} پله بالاتر";
+    private static string ChainLevel(int n) => n == 0 ? "تا بالاترین" : $"{n} پله";
+    private string? RankTitle(long id) => id == 0 ? "فرقی ندارد" : Catalog.People.Ranks.FirstOrDefault(r => r.Id == id)?.Title;
+    private string UnitSource(string? key) => string.IsNullOrEmpty(key) ? "واحد ثابت" : $"واحدی که در «{FormText.NameOf(key, Definition)}» آمده";
+
+    private Task Set(Action set)
+    {
+        set();
+        return Changed.InvokeAsync();
+    }
+
+    private Task SetKind(AssigneeKind kind) => Set(() => (Value.Kind, Value.Refs, Value.Field, Value.Levels, Value.UntilRank) = (kind, [], null, null, null));
+
+    private Task Add(AssigneeRef? r) => r is null ? Task.CompletedTask : Set(() => Value.Refs.Add(r));
+
+    private RenderFragment Refs(List<AssigneeRef> all, string title) => __builder =>
+    {
+        <MudAutocomplete T="AssigneeRef" @key="@($"{title}{Value.Refs.Count}")" ValueChanged="Add" SearchFunc="(t, _) => Task.FromResult(Find(all, t))" ToStringFunc="r => r?.Title" Label="@(Value.Refs.Count == 0 ? $"انتخاب {title}" : $"{title} دیگر")"
+                         MaxItems="60" Dense="true" OpenOnFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        <div>
+            @foreach (var r in Value.Refs) { <MudChip T="string" @key="r.Id" Size="Size.Small" OnClose="() => Set(() => Value.Refs.RemoveAll(x => x.Id == r.Id))">@r.Title</MudChip> }
+        </div>
+    };
+
+    private IEnumerable<AssigneeRef> Find(List<AssigneeRef> all, string? term)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        return all.Where(r => Value.Refs.All(x => x.Id != r.Id) && (t is null || r.Title.Contains(t)));
+    }
+}

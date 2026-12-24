@@ -1,0 +1,144 @@
+@page "/tasks/{Id:long}"
+@* یک کار کارتابل: فرم با فیلدهایی که این مرحله باز کرده، دکمه‌های تصمیم، سرگذشت و نقشه. *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject TabService Tabs
+
+<TabTitle Text="@(_task is null ? "کارتابل" : $"{_task.Step}: {_task.Title}")" />
+
+@if (_task is not { } t)
+{
+    @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+    else { <MudProgressLinear Indeterminate="true" /> }
+    return;
+}
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2" Wrap="Wrap.Wrap">
+    <MudIconButton Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" OnClick="@(() => Tabs.Go("/tasks"))" aria-label="برگشت به کارتابل" title="کارتابل" />
+    <MudText Typo="Typo.h5">@t.Step</MudText>
+    <MudSpacer />
+    @if (t.Entity == "FormRecord") { <AttachmentButton Entity="FormRecord" Id="t.EntityId" Title="@t.Title" CanAdd="false" CanDelete="false" /> }
+    @if (t.CanOpenForm) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.OpenInNew" OnClick="() => Tabs.Go(t.Url)">باز کردن فرم</MudButton> }
+    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.AccountTree" OnClick="() => _mapOpen = !_mapOpen">@(_mapOpen ? "بستن نقشه" : "نقشه مسیر")</MudButton>
+    @if (t.CanDelegate) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.PersonAddAlt" OnClick="OpenDelegateAsync">دادن به دیگری</MudButton> }
+</MudStack>
+<MudText Class="mb-3"><b>@t.Title</b> <span class="muted">@t.Process، از @(t.Requester ?? "؟") در <span class="code">@PersianDate.ToPersianDateTime(t.StartedAt)</span>@if (t.DueAt is { } due && t.CanAct) { <span>، مهلت <span class="code @(due < DateTime.UtcNow ? "late" : null)">@PersianDate.ToPersianDateTime(due)</span></span> }</span></MudText>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert> }
+@if (t.DoneText is not null) { <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@t.DoneText</MudAlert> }
+else if (!t.CanAct) { <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">این کار پیش شما نیست و فقط آن را می‌بینید.</MudAlert> }
+@if (t.Help is not null && t.CanAct) { <MudAlert Severity="Severity.Normal" Dense="true" Class="mb-3" Style="white-space:pre-line">@t.Help</MudAlert> }
+
+@if (_mapOpen) { <MudPaper Class="pa-3 mb-3" Elevation="1"><ProcessMap Definition="t.Map.Definition" Form="t.Map.Form" Visited="t.Map.Visited" Active="t.Map.Active" Walked="t.Map.Walked" /></MudPaper> }
+
+<div class="task-layout">
+    <div>
+        <div class="@(t.Editable.Count > 0 ? null : "view-mode")">
+            <FormBody Definition="_form" Values="_values" ReadOnly="t.Editable.Count == 0" Editable="t.Editable" />
+        </div>
+        @if (t.CanAct)
+        {
+            <MudPaper Class="pa-4 task-decide" Elevation="3">
+                <MudTextField T="string" @bind-Value="_note" Label="توضیح" Lines="2" Sizing="InputSizing.Auto" MaxLength="2000" Variant="Variant.Outlined" Margin="Margin.Dense" Error="_noteMissing" ErrorText="@(_noteMissing ? "برای این تصمیم توضیح لازم است." : null)" />
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mt-3">
+                    @foreach (var (o, i) in t.Outcomes.Select((o, i) => (o, i)))
+                    {
+                        <MudButton Variant="@(o.Style == OutcomeStyle.Approve && i == t.Outcomes.FindIndex(x => x.Style == OutcomeStyle.Approve) ? Variant.Filled : Variant.Outlined)" Color="ProcessText.ColorOf(o.Style)" Disabled="_busy" OnClick="() => DecideAsync(o)">@o.Title</MudButton>
+                    }
+                    @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" /> }
+                </MudStack>
+            </MudPaper>
+        }
+    </div>
+    <MudPaper Class="pa-4" Elevation="1">
+        <MudText Typo="Typo.subtitle2" Class="mb-3">سرگذشت</MudText>
+        <Timeline Events="t.Map.Events" />
+    </MudPaper>
+</div>
+
+<MudDialog @bind-Visible="_delegateOpen" Options="new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">دادن کار به دیگری</MudText></TitleContent>
+    <DialogContent>
+        <MudAutocomplete T="AppUserRef" @bind-Value="_to" SearchFunc="FindUser" ToStringFunc="u => u?.Name" Label="به چه کسی" MaxItems="60" Dense="true" OpenOnFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        <MudTextField T="string" @bind-Value="_delegateNote" Label="توضیح برای او" Lines="2" MaxLength="500" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _delegateOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_to is null" OnClick="DelegateAsync">داده شود</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public long Id { get; set; }
+    [CascadingParameter] public TabContext? Context { get; set; }
+
+    private TaskDetailDto? _task;
+    private FormDefinition _form = new();
+    private FormValues _values = new();
+    private string? _error, _note, _delegateNote;
+    private bool _busy, _mapOpen, _noteMissing, _delegateOpen;
+    private List<AppUserRef> _users = [];
+    private AppUserRef? _to;
+    private long _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == Id) return;
+        _loaded = Id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var id = Id;
+        var r = await Backend.Run<ProcessTaskService, TaskDetailDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { (_error, _task) = (r.Error, null); return; }
+        _task = r.Value!;
+        (_values, _note, _noteMissing) = (_task.Values, null, false);
+        // ستاره اجباری فقط برای فیلدی که همین مرحله می‌خواهد
+        _form = _task.Form.Clone();
+        foreach (var f in _form.Fields)
+        {
+            f.Steps = [];
+            if (_task.Required.Contains(f.Key)) f.Required = true;
+            else if (!_task.Editable.Contains(f.Key)) f.Required = false;
+            if (_task.Editable.Contains(f.Key)) f.Locked = false;
+        }
+    }
+
+    private async Task DecideAsync(NodeOutcome o)
+    {
+        _error = null;
+        _noteMissing = o.NoteRequired && string.IsNullOrWhiteSpace(_note);
+        if (_noteMissing) return;
+        _busy = true;
+        var (id, note, values) = (Id, _note, _task!.Editable.Count > 0 ? _values : null);
+        var r = await Backend.Run<ProcessTaskService, string>(s => s.DecideAsync(id, o.Key, note, values, default));
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add(r.Value!, Severity.Success);
+        Tabs.CloseCurrentAndGo("/tasks");
+    }
+
+    private async Task OpenDelegateAsync()
+    {
+        if (_users.Count == 0) _users = (await Backend.Run<ProcessTaskService, List<AppUserRef>>(s => s.UsersAsync(default))).Value ?? [];
+        (_to, _delegateNote, _delegateOpen) = (null, null, true);
+    }
+
+    private Task<IEnumerable<AppUserRef>> FindUser(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        return Task.FromResult(_users.Where(u => t is null || t == _to?.Name || u.Name.Contains(t) || u.UserName.Contains(t)));
+    }
+
+    private async Task DelegateAsync()
+    {
+        var (id, to, note) = (Id, _to!, _delegateNote);
+        var r = await Backend.Run<ProcessTaskService>(s => s.DelegateAsync(id, to.Id, note, default));
+        _delegateOpen = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add($"کار به {to.Name} داده شد.", Severity.Success);
+        Tabs.CloseCurrentAndGo("/tasks");
+    }
+}

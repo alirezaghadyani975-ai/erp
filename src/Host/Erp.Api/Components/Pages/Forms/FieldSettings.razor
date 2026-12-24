@@ -83,11 +83,11 @@
         <MudNumericField T="decimal?" Value="@(decimal.TryParse(Field.Default, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null)" Format="#,0.######" HideSpinButtons="true" Class="num" Label="مقدار اولیه"
                          ValueChanged="v => Set(() => Field.Default = v?.ToString(System.Globalization.CultureInfo.InvariantCulture))" Variant="Variant.Outlined" Margin="Margin.Dense" />
     }
-    @if (Field.Type != FieldType.Heading)
+    @if (Field.Type != FieldType.Heading && Field.Type != FieldType.Button)
     {
         <MudTextField T="string" Value="Field.Help" ValueChanged="v => Set(() => Field.Help = v)" Label="راهنمای زیر فیلد" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" />
     }
-    @if (Field.Type is not (FieldType.Heading or FieldType.Computed or FieldType.YesNo))
+    @if (Field.Type is not (FieldType.Heading or FieldType.Computed or FieldType.YesNo or FieldType.Button))
     {
         <MudSwitch T="bool" Value="Field.Required" ValueChanged="v => Set(() => Field.Required = v)" Label="@(Field.IsTable ? "حداقل یک ردیف لازم است" : "اجباری")" Color="Color.Primary" />
     }
@@ -97,7 +97,7 @@
     }
     @if (Table is null && Field.Type is not (FieldType.Heading or FieldType.Table))
     {
-        <MudSwitch T="bool" Value="Field.InList" ValueChanged="v => Set(() => Field.InList = v)" Label="در فهرست بیاید" Color="Color.Primary" />
+        @if (Field.Type != FieldType.Button) { <MudSwitch T="bool" Value="Field.InList" ValueChanged="v => Set(() => Field.InList = v)" Label="در فهرست بیاید" Color="Color.Primary" /> }
         <MudSelect T="int" Value="Field.Width" ValueChanged="v => Set(() => Field.Width = v)" Label="پهنا" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
             <MudSelectItem T="int" Value="12">تمام سطر</MudSelectItem>
             <MudSelectItem T="int" Value="6">نصف سطر</MudSelectItem>
@@ -111,6 +111,21 @@
             <MudSelectItem T="string" Value="Always">همیشه</MudSelectItem>
             @foreach (var (rule, title) in Sources) { <MudSelectItem T="string" Value="KeyOf(rule)">@title</MudSelectItem> }
         </MudSelect>
+    }
+    @if (Field.Type.IsInput() && !Field.IsTable)
+    {
+        <MudSwitch T="bool" Value="Field.Locked" ValueChanged="v => Set(() => Field.Locked = v)" Label="کاربر نتواند تغییرش دهد" Color="Color.Primary" />
+    }
+    @if (Field.Type == FieldType.Button)
+    {
+        <div class="step-section">با زدن دکمه این کارها به ترتیب انجام شود</div>
+        <StepsEditor Steps="Field.Steps" Definition="Definition" Table="Table" Changed="Changed" />
+        @if (Table is null) { <MudSwitch T="bool" Value="Field.InView" ValueChanged="v => Set(() => Field.InView = v)" Label="در فرم ثبت‌شده هم کار کند" Color="Color.Primary" /> }
+    }
+    else if (Field.Type.IsInput() && !Field.IsTable)
+    {
+        <div class="step-section">وقتی کاربر مقدارش را عوض کرد</div>
+        <StepsEditor Steps="Field.Steps" Definition="Definition" Table="Table" Changed="Changed" />
     }
 </MudStack>
 
