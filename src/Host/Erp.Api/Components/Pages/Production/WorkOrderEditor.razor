@@ -1,0 +1,374 @@
+@page "/production/orders/new"
+@page "/production/orders/{Id:long}"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="@Heading" />
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
+<FormWithList Title="دستور تولید" Find="LoadSideAsync" NewUrl="/production/orders/new" CurrentUrl="@SelfUrl" Version="_listVersion">
+<FormToolbar Title="@Heading" Permission="prd.order" AuditEntity="WorkOrder" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!Closed" CanDelete="@(_dto is not { Reports.Count: > 0 })" Busy="_saving"
+             LockReason="@(Closed ? "این دستور بسته شده است؛ برای تغییر اول «دوباره باز» کنید." : null)" Version="_version"
+             OnNew="@(() => Tabs.Go("/production/orders/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+    <Chips>
+        @if (_dto is { } d)
+        {
+            <WorkOrderState Status="d.Status" Quantity="d.Quantity" Done="d.Done" Late="d.Late" />
+            @if (d.SalesOrderId is long so) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/sales/orders/{so}"))">برای سفارش فروش @Format.No(d.SalesOrderNo ?? 0)</MudLink> }
+        }
+    </Chips>
+    <Extra>
+        @if (_dto is { } o && !_editing)
+        {
+            <IfAllowed Permission="@ProductionPermissions.OrderRelease">
+                @if (o.Status == WorkOrderStatus.Planned)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PlayArrow" Disabled="_saving" OnClick="ReleaseAsync">آزادسازی</MudButton>
+                }
+            </IfAllowed>
+            @if (o.Status == WorkOrderStatus.Released && o.Remaining > 0)
+            {
+                <IfAllowed Url="/production/reports/new">
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Assignment" OnClick="@(() => Tabs.Go($"/production/reports/new?order={Id}"))">گزارش تولید</MudButton>
+                </IfAllowed>
+            }
+            <IfAllowed Permission="@ProductionPermissions.OrderRelease">
+                @if (o.Status == WorkOrderStatus.Released && o.Done == 0) { <MudButton Variant="Variant.Text" OnClick="HoldAsync">برگشت به برنامه</MudButton> }
+                @if (Closed) { <MudButton Variant="Variant.Text" OnClick="ReopenAsync">دوباره باز</MudButton> }
+                else if (o.Remaining > 0) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Block" OnClick="() => _close!.Open()">بستن دستور</MudButton> }
+            </IfAllowed>
+        }
+    </Extra>
+</FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Locked="Closed" Restored="RestoredAsync"
+           Fields="@([nameof(_version), nameof(_date), nameof(_productId), nameof(_bomId), nameof(_quantity), nameof(_start), nameof(_due), nameof(_warehouseId), nameof(_description)])" />
+<CloseOrderDialog @ref="_close" Title="بستن دستور تولید" Text="باقی‌مانده این دستور دیگر تولید نمی‌شود و مواد و محصولش از برنامه‌ریزی بیرون می‌رود." OnConfirm="CloseAsync" />
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+@if (_dto is { CloseReason: { } reason }) { <MudAlert Severity="Severity.Normal" Dense="true" Class="mb-3">علت بستن: @reason</MudAlert> }
+
+<div class="@(ReadOnly ? "view-mode" : null)">
+<MudPaper Class="pa-4 mb-3" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="6">
+            <ProdItemPicker Value="_productId" ValueChanged="ProductChanged" Items="_items" Filter="@(i => i.CanOutput)" Label="محصول" Required="true" Disabled="@(ReadOnly || Started)" />
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudSelect T="int?" Value="_bomId" ValueChanged="BomChanged" Label="فرمول ساخت" Disabled="@(ReadOnly || _productId is null)" Error="@(_check && _bomId is null)" ErrorText="فرمول را انتخاب کنید"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" HelperText="@(_productId is not null && _boms.Count == 0 ? "این محصول فرمول فعال و معتبر ندارد" : null)">
+                @foreach (var b in _boms) { <MudSelectItem T="int?" Value="b.Id">@b.Title</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudNumericField T="decimal" Value="_quantity" ValueChanged="QuantityChanged" Label="@(Unit is { Length: > 0 } u ? $"مقدار ({u})" : "مقدار")" Min="0" HideSpinButtons="true" Class="num" Format="#,0.######"
+                             Disabled="ReadOnly" Error="@(_check && _quantity <= 0)" ErrorText="مقدار را وارد کنید" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="6" md="3"><PersianDateField @bind-Value="_due" Label="موعد" Required="true" Disabled="ReadOnly" ShowErrors="_check" /></MudItem>
+        <MudItem xs="6" md="3"><PersianDateField @bind-Value="_start" Label="شروع (خالی = هر وقت)" Disabled="ReadOnly" /></MudItem>
+        <MudItem xs="6" md="3"><PersianDateField @bind-Value="_date" Label="تاریخ دستور" Required="true" Disabled="ReadOnly" ShowErrors="_check" /></MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="int?" @bind-Value="_warehouseId" Label="انبار رسید محصول" Disabled="ReadOnly" Error="@(_check && _warehouseId is null)" ErrorText="انبار را انتخاب کنید" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var w in _warehouses) { <MudSelectItem T="int?" Value="w.Id">@w.Title</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="9"><MudTextField @bind-Value="_description" Label="شرح" MaxLength="500" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    </MudGrid>
+    @if (_dto is { } p && p.Done > 0)
+    {
+        <MudText Typo="Typo.body2" Class="mt-3">تولیدشده <b>@N(p.Done)</b> از @N(p.Quantity) @p.Unit@(p.Remaining > 0 ? $"، مانده {N(p.Remaining)}" : null)</MudText>
+        <MudProgressLinear Value="@((double)Math.Min(100, p.Done / p.Quantity * 100))" Color="@(p.Done >= p.Quantity ? Color.Success : Color.Primary)" Size="Size.Medium" Rounded="true" Class="mt-1" aria-label="پیشرفت تولید" />
+    }
+</MudPaper>
+
+<MudPaper Class="pa-3 mb-3" Elevation="1">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Wrap="Wrap.Wrap">
+        <MudText Typo="Typo.subtitle1"><b>@(Finished ? "مواد استاندارد دستور" : _dto is { Done: > 0, Remaining: > 0 } ? "مواد لازم برای مانده" : "مواد لازم")</b></MudText>
+        <MudSpacer />
+        @if (!_editing && !Finished && ToBuy.Count > 0)
+        {
+            <IfAllowed Url="/purchases/requests/new">
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.AddShoppingCart" Disabled="_saving" OnClick="RequestAsync">درخواست خرید @ToBuy.Count ماده کم</MudButton>
+            </IfAllowed>
+        }
+    </MudStack>
+    @if (_materials.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Color="Color.Secondary">با انتخاب فرمول و مقدار، مواد لازم و موجودی امروزشان اینجا می‌آید.</MudText>
+    }
+    else
+    {
+        <MudTable T="WorkOrderMaterialDto" Items="_materials" Dense="true" Elevation="0" Hover="true">
+            <HeaderContent>
+                <MudTh>کد</MudTh><MudTh>ماده</MudTh><MudTh>انبار برداشت</MudTh><MudTh Class="num">لازم</MudTh>
+                @if (!Finished) { <MudTh Class="num">موجودی این انبار</MudTh><MudTh Class="num">انبارهای دیگر</MudTh><MudTh Class="num">در راه</MudTh><MudTh Class="num">کم دارد</MudTh> }
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd><span class="code">@context.ItemCode</span></MudTd>
+                <MudTd>@context.ItemTitle <span class="select-hint">(@context.Unit@(context.HasBom ? "، ساختنی" : null))</span></MudTd>
+                <MudTd>@context.Warehouse</MudTd>
+                <MudTd Class="num">@N(context.Required)</MudTd>
+                @if (!Finished)
+                {
+                    <MudTd Class="num">@N(context.InWarehouse)</MudTd>
+                    <MudTd Class="num">@N(context.Elsewhere)</MudTd>
+                    <MudTd Class="num">@N(context.Coming)</MudTd>
+                    <MudTd Class="num">
+                        @if (context.Short == 0) { <MudIcon Icon="@Icons.Material.Outlined.Check" Color="Color.Success" Size="Size.Small" Title="کافی است" /> }
+                        else
+                        {
+                            <MudText Typo="Typo.body2" Color="@(context.ToBuy > 0 ? Color.Error : Color.Warning)"><b>@N(context.Short)</b></MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">@Hint(context)</MudText>
+                        }
+                    </MudTd>
+                }
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
+@if (_dto is { } x && (x.Operations.Count > 0 || x.Reports.Count > 0))
+{
+    <MudGrid Spacing="3">
+        @if (x.Operations.Count > 0)
+        {
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-3" Elevation="1">
+                    <MudText Typo="Typo.subtitle1" Class="mb-2"><b>زمان استاندارد مراکز</b></MudText>
+                    <MudSimpleTable Dense="true" Elevation="0">
+                        <thead><tr><th>مرکز</th><th class="num">نفر-ساعت</th><th class="num">ماشین-ساعت</th></tr></thead>
+                        <tbody>@foreach (var o in x.Operations) { <tr><td>@o.Center</td><td class="num">@N(o.ManHours)</td><td class="num">@N(o.MachineHours)</td></tr> }</tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            </MudItem>
+        }
+        @if (x.Reports.Count > 0)
+        {
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-3" Elevation="1">
+                    <MudText Typo="Typo.subtitle1" Class="mb-2"><b>گزارش‌های تولید</b></MudText>
+                    <MudSimpleTable Dense="true" Elevation="0">
+                        <thead><tr><th>شماره</th><th>تاریخ</th><th class="num">مقدار</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in x.Reports)
+                            {
+                                <tr><td><MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/production/reports/{r.Id}"))"><span class="code">@Format.No(r.DocNo)</span></MudLink></td><td><span class="code">@r.Date</span></td><td class="num">@N(r.Quantity)</td></tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+}
+</div>
+</FormWithList>
+
+@code {
+    [Parameter] public long? Id { get; set; }
+
+    private bool IsNew => Id is null;
+    private string? SelfUrl => Id is long id ? $"/production/orders/{id}" : null;
+    private string Heading => IsNew ? "دستور تولید جدید" : $"دستور تولید {Format.No(_dto?.DocNo ?? 0)}";
+    private bool Closed => _dto?.Status == WorkOrderStatus.Closed;
+    /// <summary>دیگر چیزی از این دستور ساخته نمی‌شود (بسته یا کامل).</summary>
+    private bool Finished => Closed || _dto is { Remaining: 0 } && !_editing;
+    private bool Started => _dto?.Done > 0;
+    private bool ReadOnly => !_editing || Closed;
+    private string? Unit => _items.FirstOrDefault(i => i.Id == _productId)?.Unit;
+    private List<WorkOrderMaterialDto> ToBuy => _materials.Where(m => m.ToBuy > 0 && m.CanPurchase && !m.HasBom).ToList();
+
+    private List<ProductionItemDto> _items = [];
+    private List<LookupDto> _warehouses = [], _boms = [];
+    private List<WorkOrderMaterialDto> _materials = [];
+    private WorkOrderDto? _dto;
+    private CloseOrderDialog? _close;
+    private int? _productId, _bomId, _warehouseId;
+    private decimal _quantity;
+    private string? _date = Format.Today(), _start, _due, _description, _error;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+    private bool _loading = true, _loaded, _saving, _editing, _check;
+    private int _listVersion;
+    private long? _loadedFor;
+
+    private static string N(decimal v) => v.ToString("#,0.######");
+
+    private static string Hint(WorkOrderMaterialDto m) => m.ToBuy == 0
+        ? m.Elsewhere >= m.Short ? "از انبار دیگر منتقل شود" : "در راه است"
+        : m.HasBom ? "دستور تولید می‌خواهد" : m.CanPurchase ? "باید خریده شود" : "نه خریدنی است و نه فرمول دارد";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded && _loadedFor == Id) return; // فقط تب عوض شده است
+        (_loaded, _loadedFor, _loading, _error) = (true, Id, true, null);
+        _items = (await Backend.Run<BomService, List<ProductionItemDto>>(s => s.ItemsAsync(default))).Value ?? [];
+        _warehouses = (await Backend.Run<BomService, List<LookupDto>>(s => s.WarehousesAsync(default))).Value ?? [];
+        if (Id is long id) await LoadAsync(id);
+        _editing = IsNew;
+        _loading = false;
+    }
+
+    private async Task LoadAsync(long id)
+    {
+        _version = await Backend.VersionAsync("WorkOrder", id);
+        var r = await Backend.Run<WorkOrderService, WorkOrderDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var x = _dto = r.Value!;
+        (_date, _productId, _bomId, _quantity, _start, _due, _warehouseId, _description, _materials) = (x.Date, x.ProductId, x.BomId, x.Quantity, x.StartDate, x.DueDate, x.OutputWarehouseId, x.Description, x.Materials);
+        // محصول یا انباری که دیگر فعال نیست هم در فرم خوانده شود
+        if (_items.All(i => i.Id != x.ProductId)) _items.Add(new ProductionItemDto(x.ProductId, x.ProductCode, x.Product, x.Unit, null, false, true, false));
+        if (_warehouses.All(w => w.Id != x.OutputWarehouseId)) _warehouses.Add(new LookupDto(x.OutputWarehouseId, x.Warehouse));
+        await LoadBomsAsync();
+    }
+
+    private async Task<List<SideItem>> LoadSideAsync(string? term)
+    {
+        var r = await Backend.Run<WorkOrderService, List<WorkOrderListItemDto>>(s => s.ListAsync(term, null, null, null, false, default, FormWithList.Latest(term)));
+        return (r.Value ?? []).Select(x => new SideItem($"/production/orders/{x.Id}", $"{Format.No(x.DocNo)} — {x.Product}", $"موعد {x.DueDate} · {WorkOrderState.Text(x.Status, x.Quantity, x.Done)}", N(x.Quantity))).ToList();
+    }
+
+    private async Task RestoredAsync()
+    {
+        _editing = true;
+        await LoadBomsAsync();
+        await PreviewAsync();
+    }
+
+    private async Task LoadBomsAsync()
+    {
+        if (_productId is not int product) { _boms = []; return; }
+        var today = Format.Today();
+        _boms = (await Backend.Run<ProductionReportService, List<LookupDto>>(s => s.BomsForAsync(product, today, default))).Value ?? [];
+        if (_dto is { } d && d.ProductId == product && _boms.All(b => b.Id != d.BomId)) _boms.Add(new LookupDto(d.BomId, d.Bom));
+    }
+
+    private async Task ProductChanged(int? id)
+    {
+        if (id == _productId) return;
+        (_productId, _bomId) = (id, null);
+        await LoadBomsAsync();
+        await BomChanged(_boms.FirstOrDefault()?.Id);
+    }
+
+    private async Task BomChanged(int? id)
+    {
+        _bomId = id;
+        if (await PreviewAsync() is { } warehouse && _warehouses.Any(w => w.Id == warehouse)) _warehouseId = warehouse;
+    }
+
+    private Task QuantityChanged(decimal quantity)
+    {
+        _quantity = quantity;
+        return PreviewAsync();
+    }
+
+    /// <summary>مواد مقدار تولیدنشده با موجودی امروز؛ انبار محصول فرمول را برمی‌گرداند.</summary>
+    private async Task<int?> PreviewAsync()
+    {
+        if (_bomId is not int bom) { _materials = []; return null; }
+        var quantity = _dto is { Done: > 0 } d && _quantity > d.Done ? _quantity - d.Done : _quantity;
+        var r = await Backend.Run<WorkOrderService, WorkOrderPreviewDto>(s => s.PreviewAsync(bom, quantity, default));
+        _materials = r.Value?.Materials ?? [];
+        return r.Value?.OutputWarehouseId;
+    }
+
+    private async Task CancelAsync()
+    {
+        (_error, _check) = (null, false);
+        if (Id is long id) { await LoadAsync(id); _editing = false; }
+        else (_productId, _bomId, _quantity, _start, _due, _warehouseId, _description, _boms, _materials) = (null, null, 0, null, null, null, null, [], []);
+    }
+
+    private async Task SaveAsync()
+    {
+        (_error, _check) = (null, true);
+        List<string> errors = [];
+        if (_productId is null) errors.Add("محصول را انتخاب کنید.");
+        else if (_bomId is null) errors.Add(_boms.Count == 0 ? "این محصول فرمول ساخت فعال و معتبر ندارد." : "فرمول ساخت را انتخاب کنید.");
+        if (_quantity <= 0) errors.Add("مقدار را وارد کنید.");
+        if (_due is null) errors.Add("موعد را وارد کنید.");
+        if (_date is null) errors.Add("تاریخ دستور الزامی است.");
+        if (_warehouseId is null) errors.Add("انبار رسید محصول را انتخاب کنید.");
+        if (errors.Count > 0) { _error = string.Join("\n", errors); return; }
+        var request = new SaveWorkOrderRequest(_date!, _bomId!.Value, _quantity, _start, _due!, _warehouseId!.Value, _description);
+
+        _saving = true;
+        if (Id is long id)
+        {
+            var r = await Backend.Run<WorkOrderService>(s => s.UpdateAsync(id, request, default), _version);
+            _saving = false;
+            if (!r.Success) { _error = r.Error; return; }
+            Snackbar.Add("دستور تولید ذخیره شد.", Severity.Success);
+            await RefreshAsync(id);
+        }
+        else
+        {
+            var r = await Backend.Run<WorkOrderService, long>(s => s.CreateAsync(request, default));
+            _saving = false;
+            if (!r.Success) { _error = r.Error; return; }
+            Snackbar.Add("دستور تولید ثبت شد؛ برای شروع تولید آن را آزاد کنید.", Severity.Success);
+            Tabs.Go($"/production/orders/{r.Value}");
+        }
+    }
+
+    private async Task RefreshAsync(long id)
+    {
+        _listVersion++;
+        await LoadAsync(id);
+        (_editing, _check) = (false, false);
+    }
+
+    private async Task DoAsync(Func<WorkOrderService, long, Task> action, string done)
+    {
+        if (Id is not long id) return;
+        _saving = true;
+        var r = await Backend.Run<WorkOrderService>(s => action(s, id), _version);
+        _saving = false;
+        if (!r.Success) { _error = r.Error; return; }
+        _error = null;
+        Snackbar.Add(done, Severity.Success);
+        await RefreshAsync(id);
+    }
+
+    private Task ReleaseAsync() => DoAsync((s, id) => s.ReleaseAsync(id, default), "دستور آزاد شد؛ از این پس گزارش تولید می‌پذیرد.");
+    private Task HoldAsync() => DoAsync((s, id) => s.HoldAsync(id, default), "دستور به برنامه برگشت.");
+    private Task CloseAsync(string? reason) => DoAsync((s, id) => s.CloseAsync(id, reason, default), "دستور بسته شد.");
+    private Task ReopenAsync() => DoAsync((s, id) => s.ReopenAsync(id, default), "دستور دوباره باز شد.");
+
+    private async Task RequestAsync()
+    {
+        if (_dto is not { } d) return;
+        var lines = ToBuy.GroupBy(m => m.ItemId).Select(g => new PurchaseRequestLineRequest(null, g.Key, g.Sum(m => m.ToBuy))).ToList();
+        if (!await Dialogs.AskAsync("درخواست خرید", $"برای {lines.Count} ماده که با موجودی انبارها و در راه هم کم می‌آید یک درخواست خرید ثبت شود؟", "ثبت درخواست")) return;
+        var today = Format.Today();
+        var need = d.StartDate ?? d.DueDate;
+        if (string.CompareOrdinal(need, today) < 0) need = today;
+        _saving = true;
+        var r = await Backend.Run<PurchaseRequestService, long>(s => s.CreateAsync(new SavePurchaseRequestRequest(today, null, null, need, $"مواد دستور تولید {Format.No(d.DocNo)}", lines), default));
+        _saving = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("درخواست خرید ثبت شد.", Severity.Success);
+        await RefreshAsync(d.Id);
+        Tabs.Go($"/purchases/requests/{r.Value}");
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Id is not long id) return;
+        if (!await Dialogs.DeleteAsync($"دستور تولید شماره {Format.No(_dto?.DocNo ?? 0)}")) return;
+        var r = await Backend.Run<WorkOrderService>(s => s.DeleteAsync(id, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("دستور تولید حذف شد.", Severity.Success);
+        Tabs.CloseCurrentAndGo("/production/orders");
+    }
+}

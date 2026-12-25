@@ -10,6 +10,19 @@ public interface IProductionDbContext
 {
     IQueryable<Bom> Boms { get; }
     IQueryable<ProductionReport> Reports { get; }
+    IQueryable<WorkOrder> WorkOrders { get; }
+    IQueryable<CenterCapacity> Capacities { get; }
+
+    /// <summary>فقط‌خواندنی: تولیدشده و مانده هر دستور، و مواد مانده آن‌ها.</summary>
+    IQueryable<WorkOrderProgressRef> WorkOrderProgress { get; }
+    IQueryable<WorkOrderNeedRef> WorkOrderNeeds { get; }
+    /// <summary>فقط‌خواندنی: موجودی قابل مصرف هر کالا در هر انبار (بی سری مسدود، قرنطینه و منقضی).</summary>
+    IQueryable<UsableStockRef> Stock { get; }
+    /// <summary>فقط‌خواندنی: وضعیت تأمین هر کالا در همه انبارها.</summary>
+    IQueryable<ItemSupplyRef> Supply { get; }
+    IQueryable<SalesOrderLineRef> SalesLines { get; }
+    IQueryable<PurchaseOrderLineRef> PurchaseLines { get; }
+    IQueryable<PurchaseNeedRef> PurchaseRequests { get; }
 
     /// <summary>فقط‌خواندنی: کالاها با قاعده‌های نوع کالا.</summary>
     IQueryable<ProductionItemRef> Items { get; }
@@ -43,6 +56,60 @@ public sealed class ProductionItemRef
     public bool IsScrap { get; init; }
     public bool IsActive { get; init; }
     public LotTracking LotTracking { get; init; }
+    public bool CanPurchase { get; init; }
+    public int? LeadTimeDays { get; init; }
+    public decimal? MinOrderQuantity { get; init; }
+    public decimal? OrderMultiple { get; init; }
+
+    public string Text => $"{Code} {Title}";
+}
+
+public sealed class WorkOrderProgressRef
+{
+    public long OrderId { get; init; }
+    public int DocNo { get; init; }
+    public int BomId { get; init; }
+    public int ItemId { get; init; }
+    public int WarehouseId { get; init; }
+    public WorkOrderStatus Status { get; init; }
+    public DateOnly? StartDate { get; init; }
+    public DateOnly DueDate { get; init; }
+    public long? SalesOrderLineId { get; init; }
+    public decimal Quantity { get; init; }
+    public decimal Done { get; init; }
+    public decimal Remaining { get; init; }
+}
+
+public sealed class WorkOrderNeedRef
+{
+    public long OrderId { get; init; }
+    public int DocNo { get; init; }
+    public int ItemId { get; init; }
+    public DateOnly NeedDate { get; init; }
+    public decimal Quantity { get; init; }
+}
+
+public sealed class UsableStockRef
+{
+    public int ItemId { get; init; }
+    public int WarehouseId { get; init; }
+    public decimal Quantity { get; init; }
+}
+
+public sealed class ItemSupplyRef
+{
+    public int ItemId { get; init; }
+    public decimal OnHand { get; init; }
+    public decimal MinStock { get; init; }
+}
+
+/// <summary>ردیف درخواست خرید سفارش‌نشده.</summary>
+public sealed class PurchaseNeedRef
+{
+    public int DocNo { get; init; }
+    public int ItemId { get; init; }
+    public DateOnly? NeededBy { get; init; }
+    public decimal Remaining { get; init; }
 }
 
 public sealed class WarehouseRef
@@ -81,10 +148,20 @@ public static class ProductionPermissions
     public const string ReportEdit = "prd.report.edit";
     public const string ReportDelete = "prd.report.delete";
     public const string AnalysisView = "prd.analysis.view";
+    public const string OrderView = "prd.order.view";
+    public const string OrderCreate = "prd.order.create";
+    public const string OrderEdit = "prd.order.edit";
+    public const string OrderDelete = "prd.order.delete";
+    /// <summary>آزادسازی، بستن و دوباره باز کردن دستور تولید، و ظرفیت مراکز.</summary>
+    public const string OrderRelease = "prd.order.release";
+    public const string Plan = "prd.plan.view";
 
     public static IPermissionSource List { get; } = new PermissionList("تولید")
         .Crud("prd.bom", "فرمول ساخت")
         .Crud("prd.report", "گزارش تولید")
+        .Crud("prd.order", "دستور تولید")
+        .Add("prd.order", "دستور تولید", ("release", "آزادسازی و بستن"))
+        .Add("prd.plan", "برنامه‌ریزی مواد و بار مراکز", ("view", "اجرا و مشاهده"))
         .Add("prd.analysis", "گزارش‌های تحلیلی تولید", ("view", "مشاهده"));
 }
 
@@ -115,7 +192,7 @@ public sealed record ProductionDraftDto(int BomId, int ProductId, decimal Quanti
     List<ProductionScrapInput> Scraps, List<ProductionOperationInput> Operations);
 
 public sealed record ProductionReportListItemDto(long Id, int DocNo, string Date, int ProductId, string Product, string Bom, decimal Quantity, string Unit,
-    int OperatorCount, decimal OperatorHours, string? Description);
+    int OperatorCount, decimal OperatorHours, string? Description, int? WorkOrderNo = null);
 
 public sealed record StockDocLinkDto(long Id, StockDocType Type, int DocNo, string Warehouse);
 
@@ -124,6 +201,8 @@ public sealed record ProductionReportDto(long Id, int DocNo, string Date, int Bo
     List<ProductionOperatorInput> Operators, List<StockDocLinkDto> StockDocs)
 {
     public List<ProductionLotsDto> Lots { get; init; } = [];
+    public long? WorkOrderId { get; init; }
+    public int? WorkOrderNo { get; init; }
 }
 
 /// <summary>سری‌های یک کالای گزارش در یک انبار: مواد مصرفی یا محصول تولیدشده.</summary>
@@ -134,7 +213,7 @@ public sealed record ProductionLotsInput(int ItemId, int WarehouseId, bool Outpu
 
 public sealed record SaveProductionReportRequest(string Date, int BomId, decimal Quantity, int OutputWarehouseId, string? Description,
     List<ProductionMaterialInput> Materials, List<ProductionScrapInput> Scraps, List<ProductionOperationInput> Operations,
-    List<ProductionOperatorInput> Operators, List<ProductionLotsInput>? Lots = null);
+    List<ProductionOperatorInput> Operators, List<ProductionLotsInput>? Lots = null, long? WorkOrderId = null);
 
 public static class DependencyInjection
 {
@@ -144,6 +223,9 @@ public static class DependencyInjection
         services.AddScoped<BomService>();
         services.AddScoped<ProductionReportService>();
         services.AddScoped<ProductionAnalysisService>();
+        services.AddScoped<WorkOrderService>();
+        services.AddScoped<PlanningService>();
+        services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, ProductionReminders>();
         return services;
     }
 }

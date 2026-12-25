@@ -152,6 +152,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         if (!request.IsActive) item.Deactivate();
         await SetPacksAsync(item, request.Packs, ct);
         if (request.Lots is { } lots) item.SetLots(lots.Tracking, lots.ShelfLifeDays, lots.ExpiryAlertDays, lots.Quarantine);
+        if (request.Planning is { } plan) item.SetPlanning(plan.LeadTimeDays, plan.MinOrderQuantity, plan.OrderMultiple);
         await EnsureUniqueAsync(item, ct);
         db.Add(item);
         await db.SaveChangesAsync(ct);
@@ -190,6 +191,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
                 var item = new Item(string.IsNullOrWhiteSpace(r.Code) ? (++next).ToString("000000") : r.Code, r.Title, group, r.UnitId, r.TaxItemId, r.VatExempt,
                     r.Barcode, r.SalesPrice, r.Notes, now, r.CategoryId, r.MinStock, r.AssetTypeId);
                 if (r.Lots is { } lots) item.SetLots(lots.Tracking, lots.ShelfLifeDays, lots.ExpiryAlertDays, lots.Quarantine);
+                if (r.Planning is { } plan) item.SetPlanning(plan.LeadTimeDays, plan.MinOrderQuantity, plan.OrderMultiple);
                 if (!codes.Add(item.Code)) throw new DomainException($"کد کالای «{item.Code}» تکراری است (در برنامه یا همین فایل).");
                 if (item.Barcode is { } b && !barcodes.Add(b)) throw new DomainException($"بارکد «{b}» تکراری است (در برنامه یا همین فایل).");
                 if (!titles.Add(item.Title)) throw new DomainException($"کالایی با عنوان «{item.Title}» هست (در برنامه یا همین فایل).");
@@ -233,6 +235,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         if (request.IsActive) item.Activate(); else item.Deactivate();
         await EnsureUniqueAsync(item, ct);
         await SetLotsAsync(item, request.Lots, ct);
+        if (request.Planning is { } plan) item.SetPlanning(plan.LeadTimeDays, plan.MinOrderQuantity, plan.OrderMultiple);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }
@@ -332,7 +335,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
             i.UnitId, units.GetValueOrDefault(i.UnitId, "?"), i.TaxItemId, i.VatExempt, i.Barcode, i.SalesPrice, i.IsActive, i.Notes, i.CategoryId,
             i.CategoryId is byte c ? categories.GetValueOrDefault(c) : null, i.MinStock, i.AssetTypeId, i.AssetTypeId is int t ? types.GetValueOrDefault(t) : null)
         {
-            LotTracking = i.LotTracking, ShelfLifeDays = i.ShelfLifeDays, ExpiryAlertDays = i.ExpiryAlertDays, LotQuarantine = i.LotQuarantine,
+            LotTracking = i.LotTracking, ShelfLifeDays = i.ShelfLifeDays, ExpiryAlertDays = i.ExpiryAlertDays, LotQuarantine = i.LotQuarantine, LeadTimeDays = i.LeadTimeDays, MinOrderQuantity = i.MinOrderQuantity, OrderMultiple = i.OrderMultiple,
             Packs = packs[i.Id].OrderBy(p => p.Factor).Select(p => new ItemPackDto(p.UnitId, units.GetValueOrDefault(p.UnitId, "?"), p.Factor)).ToList()
         }).ToList();
     }

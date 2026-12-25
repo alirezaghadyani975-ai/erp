@@ -98,6 +98,12 @@ public sealed record BuiltInSubject(string Entity, string Title, string Url, str
                    (SELECT ISNULL(SUM(x.Amount), 0) FROM pur.ImportCosts x WHERE x.FileId = f.Id) AS F5, f.RegistrationNo AS F6, f.[Description] AS F7
             FROM pur.ImportFiles f JOIN base.Persons p ON p.Id = f.SupplierId JOIN base.Currencies c ON c.Id = f.CurrencyId WHERE f.Id = @id
             """),
+        new("WorkOrder", "دستور تولید", "/production/orders", "prd.order.view", "آزادسازی دستور تولید",
+            Fields((1, FieldType.Text, "محصول"), (2, FieldType.Number, "مقدار"), (3, FieldType.Date, "شروع"), (4, FieldType.Date, "موعد"), (5, FieldType.Text, "انبار محصول"), (6, FieldType.LongText, "شرح")),
+            """
+            SELECT o.DocNo, o.DocDate, o.CreatedBy, CONCAT(i.Code, N' ', i.Title) AS F1, o.Quantity AS F2, o.StartDate AS F3, o.DueDate AS F4, w.Title AS F5, o.[Description] AS F6
+            FROM prd.WorkOrders o JOIN inv.Items i ON i.Id = o.ProductId JOIN inv.Warehouses w ON w.Id = o.OutputWarehouseId WHERE o.Id = @id
+            """),
         new("PurchaseInvoice", "فاکتور خرید", "/purchases", "pur.invoice.view", "تسویه و پرداخت فاکتور",
             Fields((1, FieldType.Person, "فروشنده"), (2, FieldType.Amount, "مبلغ کل"), (3, FieldType.Text, "شماره فاکتور فروشنده"), (4, FieldType.Amount, "پرداخت‌شده"), (5, FieldType.Amount, "مانده"), (6, FieldType.LongText, "شرح")),
             """

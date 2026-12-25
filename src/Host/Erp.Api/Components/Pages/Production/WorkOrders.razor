@@ -1,0 +1,114 @@
+@page "/production/orders"
+@inject Backend Backend
+@inject TabService Tabs
+@inject ISnackbar Snackbar
+
+<TabTitle Text="دستورهای تولید" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">دستورهای تولید</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
+    <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />
+    <IfAllowed Url="/production/orders/new">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/production/orders/new"))">دستور جدید</MudButton>
+    </IfAllowed>
+</MudStack>
+<PageHelp>
+    دستور تولید می‌گوید چه محصولی، چقدر و تا کی ساخته شود. سند انبار و حسابداری ندارد؛ تولید واقعی با «گزارش تولید» ثبت می‌شود و مانده دستور را کم می‌کند.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudTextField T="string" @bind-Value="_term" Immediate="true" DebounceInterval="300" OnDebounceIntervalElapsed="_ => LoadAsync()"
+                      Placeholder="محصول، شماره، سفارش فروش یا شرح" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px" />
+        <MudSelect T="WorkOrderStatus?" Value="_status" ValueChanged="async v => { _status = v; await LoadAsync(); }" Label="وضعیت" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width:150px">
+            <MudSelectItem T="WorkOrderStatus?" Value="WorkOrderStatus.Planned">در برنامه</MudSelectItem>
+            <MudSelectItem T="WorkOrderStatus?" Value="WorkOrderStatus.Released">آزادشده</MudSelectItem>
+            <MudSelectItem T="WorkOrderStatus?" Value="WorkOrderStatus.Closed">بسته</MudSelectItem>
+        </MudSelect>
+        <div style="width:170px"><PersianDateField Value="@_from" ValueChanged="async v => { _from = v; await LoadAsync(); }" Label="موعد از" /></div>
+        <div style="width:170px"><PersianDateField Value="@_to" ValueChanged="async v => { _to = v; await LoadAsync(); }" Label="موعد تا" /></div>
+        <MudCheckBox T="bool" Value="_openOnly" ValueChanged="async v => { _openOnly = v; await LoadAsync(); }" Label="فقط مانده‌دارها" Dense="true" />
+    </MudStack>
+
+    <MudTable SortLabel="مرتب‌سازی" T="WorkOrderListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => Tabs.Go($"/production/orders/{a.Item!.Id}"))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="WorkOrderListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WorkOrderListItemDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WorkOrderListItemDto" SortBy="@(x => x.Product)">محصول</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WorkOrderListItemDto" SortBy="@(x => x.StartDate)">شروع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WorkOrderListItemDto" SortBy="@(x => x.DueDate)">موعد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WorkOrderListItemDto" SortBy="@(x => State(x))">وضعیت</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="WorkOrderListItemDto" SortBy="@(x => x.Quantity)">مقدار</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="WorkOrderListItemDto" SortBy="@(x => x.Done)">تولیدشده</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="WorkOrderListItemDto" SortBy="@(x => x.Remaining)">مانده</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WorkOrderListItemDto" SortBy="@(x => x.Unit)">واحد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WorkOrderListItemDto" SortBy="@(x => x.SalesOrder)">برای</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="WorkOrderListItemDto" SortBy="@(x => x.Description)">شرح</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@Format.No(context.DocNo)</span></MudTd>
+            <MudTd><span class="code">@context.Date</span></MudTd>
+            <MudTd>@context.Product</MudTd>
+            <MudTd><span class="code">@context.StartDate</span></MudTd>
+            <MudTd><span class="code">@context.DueDate</span></MudTd>
+            <MudTd><WorkOrderState Status="context.Status" Quantity="context.Quantity" Done="context.Done" Late="context.Late" /></MudTd>
+            <MudTd Class="num">@N(context.Quantity)</MudTd>
+            <MudTd Class="num">@N(context.Done)</MudTd>
+            <MudTd Class="num"><b>@N(context.Remaining)</b></MudTd>
+            <MudTd>@context.Unit</MudTd>
+            <MudTd>@context.SalesOrder</MudTd>
+            <MudTd>@context.Description</MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">دستور تولیدی نیست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    /// <summary>از یادآوری: فقط مانده‌دارها.</summary>
+    [SupplyParameterFromQuery(Name = "open")] public bool? Open { get; set; }
+
+    private List<WorkOrderListItemDto> _rows = [];
+    private bool _loading = true, _openOnly;
+    private string? _term, _from, _to;
+    private WorkOrderStatus? _status;
+
+    private static string N(decimal v) => v.ToString("#,0.######");
+    private static string State(WorkOrderListItemDto x) => WorkOrderState.Text(x.Status, x.Quantity, x.Done);
+
+    protected override Task OnInitializedAsync()
+    {
+        _openOnly = Open == true;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<WorkOrderService, List<WorkOrderListItemDto>>(s => s.ListAsync(_term, _from, _to, _status, _openOnly, default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build("دستورهای تولید", [_from is null && _to is null ? null : $"موعد از {_from} تا {_to}"],
+    [
+        new ExcelColumn<WorkOrderListItemDto>("شماره", r => Format.No(r.DocNo), ExcelKind.Code),
+        new("تاریخ", r => r.Date, ExcelKind.Code),
+        new("محصول", r => r.Product),
+        new("فرمول", r => r.Bom, ExcelKind.Code),
+        new("شروع", r => r.StartDate, ExcelKind.Code),
+        new("موعد", r => r.DueDate, ExcelKind.Code),
+        new("وضعیت", r => State(r) + (r.Late ? "، دیرکرد" : "")),
+        new("مقدار", r => r.Quantity, ExcelKind.Number),
+        new("تولیدشده", r => r.Done, ExcelKind.Number),
+        new("مانده", r => r.Remaining, ExcelKind.Number),
+        new("واحد", r => r.Unit),
+        new("برای", r => r.SalesOrder),
+        new("شرح", r => r.Description),
+    ], _rows);
+}

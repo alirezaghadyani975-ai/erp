@@ -39,6 +39,8 @@ public class ProductionReport : AggregateRoot<long>
     public decimal Quantity { get; private set; }
     public int OutputWarehouseId { get; private set; }
     public string? Description { get; private set; }
+    /// <summary>دستور تولیدی که این گزارش بخشی از آن است؛ خالی = تولید بی دستور.</summary>
+    public long? WorkOrderId { get; private set; }
     public int CreatedBy { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
@@ -110,6 +112,8 @@ public class ProductionReport : AggregateRoot<long>
         _operations.Clear(); _operations.AddRange(ops);
         _operators.Clear(); _operators.AddRange(opr);
     }
+
+    public void SetWorkOrder(long? id) => WorkOrderId = id;
 
     public void SetStockDocs(IEnumerable<long> ids)
     {

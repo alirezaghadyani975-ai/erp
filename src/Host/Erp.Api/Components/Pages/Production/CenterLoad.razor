@@ -1,0 +1,105 @@
+@page "/production/load"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+
+<TabTitle Text="بار مراکز تولید" />
+
+<div class="no-print">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+        <MudText Typo="Typo.h5">بار مراکز تولید</MudText>
+        <MudSpacer />
+        <IfAllowed Permission="@ProductionPermissions.OrderRelease">
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Speed" OnClick="OpenAsync">ظرفیت مراکز</MudButton>
+        </IfAllowed>
+    </MudStack>
+    <PageHelp>
+        ساعت استاندارد مانده دستورهای تولید در هر هفته، در برابر ظرفیت روزهای کاری همان هفته. بیش از ۱۰۰٪ یعنی باید موعدی جابه‌جا شود یا اضافه‌کاری گذاشت.
+    </PageHelp>
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+            <MudSelect T="int" Value="_weeks" ValueChanged="async v => { _weeks = v; await LoadAsync(); }" Label="چند هفته" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="width:160px">
+                <MudSelectItem T="int" Value="4">۴ هفته</MudSelectItem>
+                <MudSelectItem T="int" Value="8">۸ هفته</MudSelectItem>
+                <MudSelectItem T="int" Value="13">۱۳ هفته</MudSelectItem>
+                <MudSelectItem T="int" Value="26">۲۶ هفته</MudSelectItem>
+            </MudSelect>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadAsync" Disabled="_busy">نمایش</MudButton>
+        </MudStack>
+    </MudPaper>
+</div>
+
+@if (_busy) { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="no-print" /> }
+<ReportTableView Report="_report" Kind="load" />
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">ظرفیت روزانه مراکز تولیدی</MudText></TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">ساعت قابل کار هر مرکز در یک روز کاری؛ خالی یعنی حساب نشود. روزهای تعطیل از تقویم کاری می‌آید.</MudText>
+        @if (_caps.Count == 0) { <MudText Typo="Typo.body2" Color="Color.Secondary">مرکز هزینه تولیدی فعالی تعریف نشده است.</MudText> }
+        else
+        {
+            <MudSimpleTable Dense="true" Elevation="0">
+                <thead><tr><th>مرکز</th><th class="num">نفر-ساعت در روز</th><th class="num">ماشین-ساعت در روز</th></tr></thead>
+                <tbody>
+                    @foreach (var c in _caps)
+                    {
+                        <tr @key="c">
+                            <td>@c.Center</td>
+                            <td><MudNumericField T="decimal?" @bind-Value="c.Man" Min="0" HideSpinButtons="true" Class="num" Format="#,0.##" aria-label="@($"نفر-ساعت {c.Center}")" Variant="Variant.Outlined" Margin="Margin.Dense" /></td>
+                            <td><MudNumericField T="decimal?" @bind-Value="c.Machine" Min="0" HideSpinButtons="true" Class="num" Format="#,0.##" aria-label="@($"ماشین-ساعت {c.Center}")" Variant="Variant.Outlined" Margin="Margin.Dense" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_caps.Count == 0">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private sealed class Cap
+    {
+        public required int CenterId { get; init; }
+        public required string Center { get; init; }
+        public decimal? Man { get; set; }
+        public decimal? Machine { get; set; }
+    }
+
+    private int _weeks = 8;
+    private bool _busy, _open;
+    private ReportTable? _report;
+    private List<Cap> _caps = [];
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _busy = true;
+        var weeks = _weeks;
+        var r = await Backend.Run<PlanningService, ReportTable>(s => s.LoadAsync(weeks, default));
+        if (r.Success) _report = r.Value; else Snackbar.Add(r.Error!, Severity.Error);
+        _busy = false;
+    }
+
+    private async Task OpenAsync()
+    {
+        var r = await Backend.Run<PlanningService, List<CenterCapacityDto>>(s => s.CapacitiesAsync(default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _caps = r.Value!.Select(c => new Cap { CenterId = c.CenterId, Center = c.Center, Man = c.ManHoursPerDay, Machine = c.MachineHoursPerDay }).ToList();
+        _open = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        static decimal? Value(decimal? v) => v is > 0 ? v : null;
+        var rows = _caps.Select(c => new CenterCapacityDto(c.CenterId, c.Center, Value(c.Man), Value(c.Machine))).ToList();
+        var r = await Backend.Run<PlanningService>(s => s.SaveCapacitiesAsync(rows, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _open = false;
+        Snackbar.Add("ظرفیت مراکز ذخیره شد.", Severity.Success);
+        await LoadAsync();
+    }
+}

@@ -1,0 +1,196 @@
+@page "/production/plan"
+@inject Backend Backend
+@inject TabService Tabs
+@inject ISnackbar Snackbar
+@inject UserPrefs Prefs
+
+<TabTitle Text="برنامه‌ریزی مواد" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">برنامه‌ریزی مواد</MudText>
+    <MudSpacer />
+    <ExcelButton Build="BuildExcel" Disabled="@(_make.Count + _buy.Count == 0)" />
+</MudStack>
+<PageHelp>
+    سفارش‌های فروش، دستورهای تولید باز و نقطه سفارش را در برابر موجودی و کالاهای در راه می‌گذارد و می‌گوید چه چیزی، چقدر و از چه روزی باید ساخته یا خریده شود.
+    چیزی ذخیره نمی‌شود؛ ردیف‌ها را انتخاب کنید تا دستور تولید یا درخواست خریدشان ثبت شود.
+</PageHelp>
+
+<MudPaper Class="pa-3 mb-3" Elevation="1">
+    <MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+        <div style="width:200px"><PersianDateField @bind-Value="_until" Label="تقاضا تا تاریخ (خالی = همه)" /></div>
+        <MudSelect T="int" @bind-Value="_bucket" Label="تجمیع نیازها" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="width:170px">
+            <MudSelectItem T="int" Value="1">هر روز جدا</MudSelectItem>
+            <MudSelectItem T="int" Value="7">هر ۷ روز</MudSelectItem>
+            <MudSelectItem T="int" Value="14">هر ۱۴ روز</MudSelectItem>
+            <MudSelectItem T="int" Value="30">هر ۳۰ روز</MudSelectItem>
+        </MudSelect>
+        <MudSwitch T="bool" @bind-Value="_minStock" Label="نقطه سفارش هم پر شود" Color="Color.Primary" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RunAsync" Disabled="_busy">محاسبه</MudButton>
+    </MudStack>
+</MudPaper>
+
+@if (_busy) { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" /> }
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+
+@if (_plan is { } plan)
+{
+    @if (plan.Problems.Count > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3">
+            <b>این کالاها کم می‌آید ولی نه خریدنی است و نه فرمول ساخت فعال دارد:</b>
+            @foreach (var p in plan.Problems) { <div>@p.Item، @N(p.Quantity) @p.Unit تا <span class="code">@p.Need</span> (@p.Reasons)</div> }
+        </MudAlert>
+    }
+
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Wrap="Wrap.Wrap">
+            <MudText Typo="Typo.subtitle1"><b>ساخته شود</b></MudText>
+            <MudSpacer />
+            <IfAllowed Permission="@ProductionPermissions.OrderCreate">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PrecisionManufacturing" OnClick="MakeAsync" Disabled="@(_makePicked.Count == 0 || _busy)">دستور تولید برای @_makePicked.Count ردیف</MudButton>
+            </IfAllowed>
+        </MudStack>
+        @Rows(_make, _makePicked, v => _makePicked = v, "شروع", "چیزی برای ساختن کم نیست.")
+    </MudPaper>
+
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Wrap="Wrap.Wrap">
+            <MudText Typo="Typo.subtitle1"><b>خریده شود</b></MudText>
+            <MudSpacer />
+            <IfAllowed Url="/purchases/requests/new">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.AddShoppingCart" OnClick="BuyAsync" Disabled="@(_buyPicked.Count == 0 || _busy)">درخواست خرید برای @_buyPicked.Count ردیف</MudButton>
+            </IfAllowed>
+        </MudStack>
+        @Rows(_buy, _buyPicked, v => _buyPicked = v, "سفارش تا", "چیزی برای خریدن کم نیست.")
+    </MudPaper>
+
+    @if (plan.PullIns.Count > 0)
+    {
+        <MudPaper Class="pa-3 mb-3" Elevation="1">
+            <MudText Typo="Typo.subtitle1"><b>جلو بیفتد</b></MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">این سفارش‌ها و دستورها ثبت شده‌اند ولی دیرتر از روز نیاز می‌رسند؛ اگر جلو بیفتند سفارش تازه لازم نیست.</MudText>
+            <MudTable T="PlanPullInDto" Items="plan.PullIns" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0">
+                <HeaderContent><MudTh>کالا</MudTh><MudTh>کدام</MudTh><MudTh Class="num">مقدار</MudTh><MudTh>موعد فعلی</MudTh><MudTh>لازم در</MudTh></HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.Item</MudTd><MudTd>@context.Source</MudTd><MudTd Class="num">@N(context.Quantity) @context.Unit</MudTd>
+                    <MudTd><span class="code">@context.From</span></MudTd><MudTd><span class="code">@context.To</span></MudTd>
+                </RowTemplate>
+                <PagerContent><ListPager Count="plan.PullIns.Count" /></PagerContent>
+            </MudTable>
+        </MudPaper>
+    }
+}
+
+@code {
+    private sealed class Row(PlanRowDto data)
+    {
+        public PlanRowDto Data { get; } = data;
+        public decimal Quantity { get; set; } = data.Quantity;
+    }
+
+    private sealed class Saved { public int Bucket { get; set; } = 7; public bool MinStock { get; set; } = true; }
+
+    private const string PrefKey = "/production/plan";
+
+    private PlanDto? _plan;
+    private List<Row> _make = [], _buy = [];
+    private HashSet<Row> _makePicked = [], _buyPicked = [];
+    private string? _until, _error;
+    private int _bucket = 7;
+    private bool _minStock = true, _busy;
+
+    private static string N(decimal v) => v.ToString("#,0.######");
+
+    private RenderFragment Rows(List<Row> rows, HashSet<Row> picked, Action<HashSet<Row>> pick, string start, string empty) => @<MudTable SortLabel="مرتب‌سازی" T="Row" Items="rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0"
+            MultiSelection="true" SelectedItems="picked" SelectedItemsChanged="pick">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="Row" SortBy="@(x => x.Data.ItemCode)">کد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="Row" SortBy="@(x => x.Data.ItemTitle)">کالا</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.OnHand)">موجودی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="Row" SortBy="@(x => x.Data.Start)">@start</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="Row" SortBy="@(x => x.Data.Need)">لازم در</MudTableSortLabel></MudTh>
+            <MudTh>برای</MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Quantity)">مقدار</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate Context="row">
+            <MudTd><span class="code">@row.Data.ItemCode</span></MudTd>
+            <MudTd>@row.Data.ItemTitle <span class="select-hint">(@row.Data.Unit)</span></MudTd>
+            <MudTd Class="num">@N(row.Data.OnHand)</MudTd>
+            <MudTd><span class="code">@row.Data.Start</span> @if (row.Data.Late) { <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">دیر شده</MudChip> }</MudTd>
+            <MudTd><span class="code">@row.Data.Need</span></MudTd>
+            <MudTd>@row.Data.Reasons</MudTd>
+            <MudTd Class="num">
+                <MudNumericField T="decimal" @bind-Value="row.Quantity" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" aria-label="@($"مقدار {row.Data.ItemTitle}")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:100px" />
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-3" Typo="Typo.body2">@empty</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="rows.Count" /></PagerContent>
+    </MudTable>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (await Prefs.GetAsync(PrefKey) is { Length: > 0 } json && System.Text.Json.JsonSerializer.Deserialize<Saved>(json) is { } saved) (_bucket, _minStock) = (saved.Bucket, saved.MinStock);
+        }
+        catch (System.Text.Json.JsonException) { } // ترجیح خراب = پیش‌فرض
+        await LoadAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        await LoadAsync();
+        if (_error is null) await Prefs.SetAsync(PrefKey, System.Text.Json.JsonSerializer.Serialize(new Saved { Bucket = _bucket, MinStock = _minStock }));
+    }
+
+    private async Task LoadAsync()
+    {
+        _busy = true;
+        var request = new PlanRequest(_until, _bucket, _minStock);
+        var r = await Backend.Run<PlanningService, PlanDto>(s => s.RunAsync(request, default));
+        (_error, _plan) = (r.Error, r.Value);
+        var rows = (_plan?.Rows ?? []).Select(x => new Row(x)).ToList();
+        (_make, _buy, _makePicked, _buyPicked) = (rows.Where(x => x.Data.Make).ToList(), rows.Where(x => !x.Data.Make).ToList(), [], []);
+        _busy = false;
+    }
+
+    private async Task MakeAsync()
+    {
+        var picked = _make.Where(r => _makePicked.Contains(r) && r.Quantity > 0).Select(r => new PlannedWorkOrder(r.Data.ItemId, r.Quantity, r.Data.Start, r.Data.Need, Short(r.Data.Reasons))).ToList();
+        if (picked.Count == 0) { Snackbar.Add("مقدار ردیف‌های انتخاب‌شده صفر است.", Severity.Warning); return; }
+        _busy = true;
+        var r = await Backend.Run<WorkOrderService, int>(s => s.CreateManyAsync(picked, default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        Snackbar.Add($"{r.Value} دستور تولید «در برنامه» ثبت شد.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private static string? Short(string reasons) => reasons.Length <= 400 ? reasons : reasons[..400];
+
+    /// <summary>برای هر «لازم در» یک درخواست، چون تاریخ نیاز روی سربرگ درخواست است.</summary>
+    private async Task BuyAsync()
+    {
+        var groups = _buy.Where(r => _buyPicked.Contains(r) && r.Quantity > 0).GroupBy(r => r.Data.Need).OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => (Need: g.Key, Lines: g.Select(r => new PurchaseRequestLineRequest(null, r.Data.ItemId, r.Quantity, Short(r.Data.Reasons))).ToList())).ToList();
+        if (groups.Count == 0) { Snackbar.Add("مقدار ردیف‌های انتخاب‌شده صفر است.", Severity.Warning); return; }
+        _busy = true;
+        var (count, last) = (0, 0L);
+        foreach (var (need, lines) in groups)
+        {
+            var r = await Backend.Run<PurchaseRequestService, long>(s => s.CreateAsync(new SavePurchaseRequestRequest(Format.Today(), null, null, need, "از برنامه‌ریزی مواد", lines), default));
+            if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); break; }
+            (count, last) = (count + 1, r.Value);
+        }
+        if (count > 0) Snackbar.Add(count == 1 ? "درخواست خرید ثبت شد." : $"{count} درخواست خرید ثبت شد (برای هر تاریخ نیاز یکی).", Severity.Success);
+        await LoadAsync();
+        if (count == 1 && groups.Count == 1) Tabs.Go($"/purchases/requests/{last}");
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build("برنامه‌ریزی مواد", [_until is null ? null : $"تقاضا تا {_until}"],
+    [
+        new ExcelColumn<Row>("کار", r => r.Data.Make ? "ساخته شود" : "خریده شود"), new("کد", r => r.Data.ItemCode, ExcelKind.Code), new("کالا", r => r.Data.ItemTitle), new("واحد", r => r.Data.Unit), new("موجودی", r => r.Data.OnHand, ExcelKind.Number),
+        new("مقدار", r => r.Quantity, ExcelKind.Number), new("شروع یا سفارش", r => r.Data.Start, ExcelKind.Code), new("لازم در", r => r.Data.Need, ExcelKind.Code), new("دیر شده", r => r.Data.Late ? "بله" : null), new("برای", r => r.Data.Reasons),
+    ], [.. _make, .. _buy]);
+}

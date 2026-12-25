@@ -98,6 +98,21 @@ public class Item : AggregateRoot<int>
 
     public const int DefaultAlertDays = 30;
 
+    /// <summary>برنامه‌ریزی مواد: روز کاری از سفارش (یا شروع تولید) تا رسیدن.</summary>
+    public int? LeadTimeDays { get; private set; }
+    /// <summary>کمترین مقدار یک سفارش یا دستور تولید.</summary>
+    public decimal? MinOrderQuantity { get; private set; }
+    /// <summary>مضرب سفارش (مثلاً فقط ۲۵ تایی).</summary>
+    public decimal? OrderMultiple { get; private set; }
+
+    public void SetPlanning(int? leadTimeDays, decimal? minOrder, decimal? multiple)
+    {
+        if (Kind != ItemKind.Goods) (leadTimeDays, minOrder, multiple) = (null, null, null);
+        if (leadTimeDays is < 0 or > 730) throw new DomainException("مدت تأمین باید بین صفر تا ۷۳۰ روز کاری باشد.");
+        if (minOrder is <= 0 || multiple is <= 0) throw new DomainException("کمترین مقدار و مضرب سفارش باید بزرگتر از صفر باشد.");
+        (LeadTimeDays, MinOrderQuantity, OrderMultiple) = (leadTimeDays, minOrder is { } m ? Math.Round(m, 6) : null, multiple is { } x ? Math.Round(x, 6) : null);
+    }
+
     public void SetLots(LotTracking tracking, int? shelfLifeDays, int? expiryAlertDays, bool quarantine)
     {
         if (!Enum.IsDefined(tracking)) throw new DomainException("نوع رهگیری سری معتبر نیست.");

@@ -31,6 +31,12 @@
         {
             @if (o.Lines.Any(l => l.ItemKind == ItemKind.Goods && l.Remaining > 0))
             {
+                <IfAllowed Permission="@ProductionPermissions.OrderCreate">
+                    @if (_items.Any(i => o.Lines.Any(l => l.ItemId == i.Id && l.Remaining > 0) && i.CategoryId is Erp.Inventory.Domain.ItemCategory.Product or Erp.Inventory.Domain.ItemCategory.SemiFinished))
+                    {
+                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.PrecisionManufacturing" Disabled="_saving" OnClick="ProduceAsync">دستور تولید</MudButton>
+                    }
+                </IfAllowed>
                 <IfAllowed Url="/inventory/issues/new">
                     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Outbox" OnClick="@(() => Tabs.Go($"/inventory/issues/new?type=11&order={Id}"))">حواله فروش</MudButton>
                 </IfAllowed>
@@ -265,6 +271,18 @@
         await LoadAsync(id);
         await LoadAvailabilityAsync();
         (_editing, _check) = (false, false);
+    }
+
+    /// <summary>برای مانده کالاهای ساختنی این سفارش که هنوز دستور ندارند.</summary>
+    private async Task ProduceAsync()
+    {
+        if (Id is not long id || !await Dialogs.AskAsync("دستور تولید", "برای مانده کالاهای این سفارش که فرمول ساخت دارند و هنوز دستور ندارند، دستور تولید «در برنامه» ثبت شود؟ موجودی انبار در این کار حساب نمی‌شود؛ برای آن از «برنامه‌ریزی مواد» استفاده کنید.", "ثبت دستور")) return;
+        _saving = true;
+        var r = await Backend.Run<WorkOrderService, int>(s => s.CreateFromSalesAsync(id, default));
+        _saving = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add($"{r.Value} دستور تولید ثبت شد.", Severity.Success);
+        Tabs.Go("/production/orders?open=true");
     }
 
     private async Task CloseAsync(string? reason)

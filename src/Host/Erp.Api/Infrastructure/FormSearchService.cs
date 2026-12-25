@@ -104,6 +104,9 @@ public sealed class FormSearchService(IServiceProvider services, IAccessControl 
             if (access.Has(TreasuryPermissions.ImprestView))
                 foreach (var f in await cash.ImprestSettlements.AsNoTracking().Where(f => f.DocNo == n).Select(f => new { f.Id, f.DocDate }).ToListAsync(ct))
                     Add($"صورت‌هزینه تنخواه {No(n)}", f.DocDate, null, "/treasury/imprest", "ImprestSettlement", f.Id);
+            if (access.Has(ProductionPermissions.OrderView))
+                foreach (var f in await S<IProductionDbContext>().WorkOrders.AsNoTracking().Where(f => f.DocNo == n).Select(f => new { f.Id, f.DocDate }).ToListAsync(ct))
+                    Add($"دستور تولید {No(n)}", f.DocDate, null, "/production/orders", "WorkOrder", f.Id);
             if (access.Has(ProductionPermissions.ReportView))
                 foreach (var f in await S<IProductionDbContext>().Reports.AsNoTracking().Where(f => f.DocNo == n).Select(f => new { f.Id, f.ReportDate }).ToListAsync(ct))
                     Add($"گزارش تولید {No(n)}", f.ReportDate, null, "/production/reports", "ProductionReport", f.Id);

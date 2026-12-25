@@ -14,7 +14,7 @@ namespace Erp.Production.Application;
 /// کنترل‌های انبار (موجودی منفی، ماه قفل، نوع کالا) همان‌جا اعمال می‌شود.
 /// </summary>
 public class ProductionReportService(IProductionDbContext db, IAccessControl access, ICurrentUser user, TimeProvider clock,
-    IProductionStock stock, IUnitOfWork uow)
+    IProductionStock stock, IUnitOfWork uow, Confirmations confirmations)
 {
     public async Task<List<ProductionReportListItemDto>> ListAsync(string? fromDate, string? toDate, int? productId, CancellationToken ct)
     {
@@ -28,9 +28,10 @@ public class ProductionReportService(IProductionDbContext db, IAccessControl acc
         var items = await db.Items.Where(i => itemIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
         var bomIds = reports.Select(r => r.BomId).Distinct().ToList();
         var boms = await db.Boms.Where(b => bomIds.Contains(b.Id)).ToDictionaryAsync(b => b.Id, b => b.Code, ct);
+        var orders = await db.WorkOrders.AsNoTracking().ToDictionaryAsync(o => o.Id, o => o.DocNo, ct);
         return reports.Select(r => new ProductionReportListItemDto(r.Id, r.DocNo, PersianDate.ToPersian(r.ReportDate), r.ProductId,
             $"{items[r.ProductId].Code} {items[r.ProductId].Title}", boms.GetValueOrDefault(r.BomId, "?"), r.Quantity, items[r.ProductId].Unit,
-            r.Operators.Count, r.Operators.Sum(o => o.Hours), r.Description)).ToList();
+            r.Operators.Count, r.Operators.Sum(o => o.Hours), r.Description, r.WorkOrderId is long w ? orders.GetValueOrDefault(w) : null)).ToList();
     }
 
     /// <summary>کارکنان شاغل برای پنجره اپراتورها.</summary>
@@ -83,6 +84,7 @@ public class ProductionReportService(IProductionDbContext db, IAccessControl acc
             r.Operators.Select(o => new ProductionOperatorInput(o.EmployeeId, o.CostCenterId, o.Hours)).ToList(),
             docs.OrderBy(d => d.DocType).Select(d => new StockDocLinkDto(d.Id, d.DocType, d.DocNo, warehouses.GetValueOrDefault(d.WarehouseId, "?"))).ToList())
         {
+            WorkOrderId = r.WorkOrderId, WorkOrderNo = await db.WorkOrders.Where(o => o.Id == r.WorkOrderId).Select(o => (int?)o.DocNo).FirstOrDefaultAsync(ct),
             Lots = lots.Select(l => (l.Key, l.Value, Doc: docs.First(d => d.Id == l.Key.DocId))).Select(l => new ProductionLotsDto(l.Key.ItemId, l.Doc.WarehouseId, l.Doc.DocType.IsReceipt(), l.Value)).ToList()
         };
     }
@@ -142,6 +144,7 @@ public class ProductionReportService(IProductionDbContext db, IAccessControl acc
 
         report.SetHeader(date, bom, r.Quantity, r.OutputWarehouseId, r.Description, clock.GetUtcNow().UtcDateTime);
         report.SetLines(r.Materials, r.Scraps, r.Operations, r.Operators);
+        await SetOrderAsync(report, r.WorkOrderId, ct);
         foreach (var wh in report.Materials.Select(m => m.WarehouseId).Append(report.OutputWarehouseId).Distinct())
             access.DemandScope(ScopeKind.Warehouse, wh);
 
@@ -163,6 +166,21 @@ public class ProductionReportService(IProductionDbContext db, IAccessControl acc
         if (centers.Count != centerIds.Count) throw new DomainException("مرکز هزینه پیدا نشد.");
         if (centers.FirstOrDefault(c => !c.IsProduction) is { } nonProd)
             throw new DomainException($"مرکز «{nonProd.Title}» تولیدی نیست؛ زمان و اپراتور گزارش تولید فقط روی مراکز تولیدی ثبت می‌شود.");
+    }
+
+    /// <summary>گزارش تازه فقط از دستور آزادشده؛ تولید بیش از دستور با تأیید کاربر.</summary>
+    private async Task SetOrderAsync(ProductionReport report, long? orderId, CancellationToken ct)
+    {
+        var previous = report.WorkOrderId;
+        report.SetWorkOrder(orderId);
+        if (orderId is not long id) return;
+        var order = await db.WorkOrderProgress.FirstOrDefaultAsync(o => o.OrderId == id, ct) ?? throw new DomainException("دستور تولید پیدا نشد.");
+        var name = $"دستور تولید {order.DocNo:000000}";
+        if (order.ItemId != report.ProductId) throw new DomainException($"محصول این گزارش با محصول {name} یکی نیست.");
+        if (id != previous && order.Status != WorkOrderStatus.Released)
+            throw new DomainException(order.Status == WorkOrderStatus.Closed ? $"{name} بسته شده است؛ اگر هنوز تولید دارد اول «دوباره باز» کنید." : $"{name} هنوز آزاد نشده است؛ اول «آزادسازی» را بزنید.");
+        var total = report.Quantity + (await db.Reports.Where(x => x.WorkOrderId == id && x.Id != report.Id).SumAsync(x => (decimal?)x.Quantity, ct) ?? 0);
+        if (total > order.Quantity) confirmations.Demand($"work-order-over:{id}", $"مقدار {name} {order.Quantity:#,0.######} است و با این گزارش {total:#,0.######} می‌شود. بیشتر از دستور ثبت شود؟");
     }
 
     /// <summary>سندهای انبار گزارش: حواله مصرف تولید برای هر انبار مواد و یک رسید تولید؛ سندهای قبلی بازنویسی یا حذف می‌شوند.</summary>

@@ -5,6 +5,7 @@ using Erp.BaseData.Application.Companies;
 using Erp.Expenses.Application;
 using Erp.Inventory.Application;
 using Erp.Inventory.Contracts;
+using Erp.Production.Application;
 using Erp.Purchases.Application;
 using Erp.Sales.Application;
 using Erp.Sales.Domain;
@@ -59,7 +60,7 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
 {
     public static readonly IReadOnlySet<string> Entities = new HashSet<string>
     {
-        "Quote", "SalesOrder", "PurchaseRequest", "PurchaseInquiry", "PurchaseOrder", "ImportFile", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice", "Asset", "FormRecord",
+        "Quote", "SalesOrder", "PurchaseRequest", "PurchaseInquiry", "PurchaseOrder", "ImportFile", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "WorkOrder", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice", "Asset", "FormRecord",
     };
 
     private T S<T>() where T : notnull => services.GetRequiredService<T>();
@@ -220,6 +221,20 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                     Columns = columns,
                     Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", l.ItemCode, l.ItemTitle, Q(l.Quantity), l.UnitTitle, .. consumption ? [l.CostFactor, l.CostCenter] : Array.Empty<string?>(), .. lots ? [string.Join("؛ ", l.Lots.Select(k => LotModel.Text(k) + (l.Lots.Count > 1 ? $" ({Q(k.Quantity)})" : "")))] : Array.Empty<string?>(), PackText(l.Pack, l.PackUnit, l.Description)]).ToList(),
                     Description = f.Description, Signs = f.Type.IsReceipt() ? ["تحویل‌دهنده", "انباردار", "تأییدکننده"] : ["درخواست‌کننده", "انباردار", "تحویل‌گیرنده"],
+                };
+            }
+            case "WorkOrder":
+            {
+                var f = await S<WorkOrderService>().GetAsync(id, ct);
+                return new PrintDoc
+                {
+                    Title = "دستور تولید", No = Format.No(f.DocNo), Date = f.Date,
+                    Info = [("محصول", $"{f.ProductCode} {f.Product}"), ("مقدار", $"{Q(f.Quantity)} {f.Unit}"), ("مانده", f.Done > 0 && f.Remaining > 0 ? $"{Q(f.Remaining)} {f.Unit}" : null), ("فرمول", f.Bom), ("شروع", f.StartDate), ("موعد", f.DueDate), ("انبار محصول", f.Warehouse), ("سفارش فروش", f.SalesOrderNo is int s ? Format.No(s) : null)],
+                    Columns = [RowNo, new("کد", "c code", 11), new("ماده"), new("انبار برداشت", null, 18), new("مقدار لازم", "num", 13), new("واحد", "c", 9), new("تحویل‌شده", "num", 13)],
+                    Rows = f.Materials.Select((m, i) => (string?[])[$"{i + 1}", m.ItemCode, m.ItemTitle, m.Warehouse, Q(m.Required), m.Unit, null]).ToList(),
+                    Tables = f.Operations.Count == 0 ? [] : [new PrintTable("مراکز", [RowNo, new("مرکز"), new("نفر-ساعت استاندارد", "num", 16), new("ماشین-ساعت استاندارد", "num", 16), new("شروع واقعی", null, 15), new("پایان واقعی", null, 15)],
+                        f.Operations.Select((o, i) => (string?[])[$"{i + 1}", o.Center, Q(o.ManHours), Q(o.MachineHours), null, null]).ToList(), null)],
+                    Description = f.Description, Signs = ["برنامه‌ریز", "سرپرست تولید", "انباردار"],
                 };
             }
             case "StockCount":

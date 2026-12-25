@@ -28,6 +28,7 @@
             <MudTh><MudTableSortLabel T="ProductionReportListItemDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ProductionReportListItemDto" SortBy="@(x => x.Product)">محصول</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ProductionReportListItemDto" SortBy="@(x => x.Bom)">فرمول</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ProductionReportListItemDto" SortBy="@(x => x.WorkOrderNo)">دستور</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="ProductionReportListItemDto" SortBy="@(x => x.Quantity)">مقدار</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="ProductionReportListItemDto" SortBy="@(x => x.OperatorCount)">اپراتور</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="ProductionReportListItemDto" SortBy="@(x => x.OperatorHours)">ساعت اپراتور</MudTableSortLabel></MudTh>
@@ -38,6 +39,7 @@
             <MudTd><span class="code">@context.Date</span></MudTd>
             <MudTd>@context.Product</MudTd>
             <MudTd><span class="code">@context.Bom</span></MudTd>
+            <MudTd><span class="code">@(context.WorkOrderNo is int no ? Format.No(no) : null)</span></MudTd>
             <MudTd Class="num">@context.Quantity.ToString("#,0.######") @context.Unit</MudTd>
             <MudTd Class="num">@context.OperatorCount</MudTd>
             <MudTd Class="num">@context.OperatorHours.ToString("#,0.##")</MudTd>

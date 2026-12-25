@@ -14,7 +14,7 @@
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.AddShoppingCart" OnClick="CreateAsync" Disabled="@(_picked.Count == 0 || _busy)">درخواست خرید برای @_picked.Count کالا</MudButton>
 </MudStack>
 <PageHelp>
-    کالایی که موجودی‌اش برای سفارش‌های فروش و نقطه سفارش کافی نیست. مقدار پیشنهادی = تعهد فروش + نقطه سفارش − موجودی − در راه − درخواست‌شده.
+    کالایی که موجودی‌اش برای سفارش‌های فروش، دستورهای تولید و نقطه سفارش کافی نیست. مقدار پیشنهادی = تعهد فروش و تولید + نقطه سفارش − موجودی − در راه − درخواست‌شده.
     موجودی جمع همه انبارهاست. ردیف‌ها را انتخاب و مقدار را در صورت نیاز عوض کنید.
 </PageHelp>
 
@@ -26,7 +26,7 @@
             <MudTh><MudTableSortLabel T="Row" SortBy="@(x => x.Data.ItemCode)">کد</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="Row" SortBy="@(x => x.Data.ItemTitle)">کالا</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.OnHand)">موجودی</MudTableSortLabel></MudTh>
-            <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.Demand)">تعهد فروش</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.Demand)">تعهد فروش و تولید</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.MinStock)">نقطه سفارش</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.OnOrder)">در راه</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.Requested)">درخواست‌شده</MudTableSortLabel></MudTh>
@@ -92,7 +92,7 @@
 
     private ExcelFile BuildExcel() => ExcelExport.Build("پیشنهاد خرید", [],
     [
-        new ExcelColumn<Row>("کد", r => r.Data.ItemCode, ExcelKind.Code), new("کالا", r => r.Data.ItemTitle), new("واحد", r => r.Data.UnitTitle), new("موجودی", r => r.Data.OnHand, ExcelKind.Number), new("تعهد فروش", r => r.Data.Demand, ExcelKind.Number),
+        new ExcelColumn<Row>("کد", r => r.Data.ItemCode, ExcelKind.Code), new("کالا", r => r.Data.ItemTitle), new("واحد", r => r.Data.UnitTitle), new("موجودی", r => r.Data.OnHand, ExcelKind.Number), new("تعهد فروش و تولید", r => r.Data.Demand, ExcelKind.Number),
         new("نقطه سفارش", r => r.Data.MinStock, ExcelKind.Number), new("در راه", r => r.Data.OnOrder, ExcelKind.Number), new("درخواست‌شده", r => r.Data.Requested, ExcelKind.Number),
         new("آخرین فی خرید", r => r.Data.Last?.UnitPrice, ExcelKind.Amount), new("آخرین فروشنده", r => r.Data.Last?.Supplier), new("مقدار پیشنهادی", r => r.Quantity, ExcelKind.Number),
     ], _rows);

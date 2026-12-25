@@ -8,7 +8,7 @@ namespace Erp.Inventory.Application;
 
 /// <summary>وضعیت تأمین یک کالا در یک انبار (یا همه).</summary>
 /// <param name="Reserved">مانده سفارش‌های فروش باز با رزرو.</param>
-/// <param name="OnOrder">در راه: مانده سفارش‌های خرید باز.</param>
+/// <param name="OnOrder">در راه: مانده سفارش‌های خرید و دستورهای تولید باز.</param>
 /// <param name="Held">سری منقضی، قرنطینه یا مسدود.</param>
 public sealed record AvailabilityDto(int ItemId, decimal OnHand, decimal Reserved, decimal OnOrder, decimal Held = 0)
 {
@@ -55,6 +55,8 @@ public class SupplyService(IInventoryDbContext db, IAccessControl access, TimePr
             .Where(l => allowed == null || allowed.Contains(l.WarehouseId!.Value)).GroupBy(l => l.ItemId).Select(g => new { g.Key, Qty = g.Sum(l => l.Remaining) }).ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
         var coming = await db.PurchaseOrderLines.Where(l => l.Remaining > 0 && ids.Contains(l.ItemId) && (warehouseId == null || l.WarehouseId == warehouseId))
             .Where(l => allowed == null || allowed.Contains(l.WarehouseId!.Value)).GroupBy(l => l.ItemId).Select(g => new { g.Key, Qty = g.Sum(l => l.Remaining) }).ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
+        foreach (var w in await db.IncomingProduction.Where(l => ids.Contains(l.ItemId) && (warehouseId == null || l.WarehouseId == warehouseId) && (allowed == null || allowed.Contains(l.WarehouseId))).GroupBy(l => l.ItemId).Select(g => new { g.Key, Qty = g.Sum(l => l.Remaining) }).ToListAsync(ct))
+            coming[w.Key] = coming.GetValueOrDefault(w.Key) + w.Qty;
         var held = (await StockLots.HeldAsync(db, ids, DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct))
             .Where(h => (warehouseId is null || h.Key.WarehouseId == warehouseId) && (allowed is null || allowed.Contains(h.Key.WarehouseId))).GroupBy(h => h.Key.ItemId).ToDictionary(g => g.Key, g => g.Sum(h => h.Value));
         return ids.ToDictionary(id => id, id => new AvailabilityDto(id, stock.GetValueOrDefault(id), reserved.GetValueOrDefault(id), coming.GetValueOrDefault(id), held.GetValueOrDefault(id)));

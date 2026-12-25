@@ -47,6 +47,7 @@ public class InventoryDbContext : DbContext, IInventoryDbContext
 
     public IQueryable<SalesOrderLineRef> SalesOrderLines => Set<SalesOrderLineRef>().AsNoTracking();
     public IQueryable<PurchaseOrderLineRef> PurchaseOrderLines => Set<PurchaseOrderLineRef>().AsNoTracking();
+    public IQueryable<IncomingProductionRef> IncomingProduction => Set<IncomingProductionRef>().AsNoTracking();
     public IQueryable<CostRun> CostRuns => Set<CostRun>();
     public IQueryable<CostBalance> CostBalances => Set<CostBalance>();
     public IQueryable<CostAdjustment> CostAdjustments => Set<CostAdjustment>();
@@ -217,6 +218,8 @@ internal class ItemConfiguration : IEntityTypeConfiguration<Item>
         b.Property(i => i.Barcode).HasMaxLength(50).IsUnicode(false);
         b.Property(i => i.SalesPrice).HasPrecision(24, 4);
         b.Property(i => i.MinStock).HasPrecision(24, 6);
+        b.Property(i => i.MinOrderQuantity).HasPrecision(24, 6);
+        b.Property(i => i.OrderMultiple).HasPrecision(24, 6);
         b.Property(i => i.Notes).HasMaxLength(500);
         b.Property(i => i.CreatedAt).HasColumnType("datetime2(0)");
         b.Ignore(i => i.DomainEvents);
@@ -384,6 +387,16 @@ internal class StockLineLotConfiguration : IEntityTypeConfiguration<StockLineLot
         b.ToTable("StockLineLots", "inv", t => t.HasTrigger("trg_StockLineLots_Check"));
         b.HasKey(l => new { l.LineId, l.LotId });
         b.Property(l => l.Quantity).HasPrecision(24, 6);
+    }
+}
+
+internal class IncomingProductionRefConfiguration : IEntityTypeConfiguration<IncomingProductionRef>
+{
+    public void Configure(EntityTypeBuilder<IncomingProductionRef> b)
+    {
+        b.HasKey(l => l.OrderId);
+        b.ToSqlQuery("SELECT OrderId, ItemId, WarehouseId, Remaining FROM prd.vWorkOrderProgress WHERE Remaining > 0");
+        b.Property(l => l.Remaining).HasPrecision(24, 6);
     }
 }
 

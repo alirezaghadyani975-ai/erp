@@ -105,7 +105,10 @@ public static class AppMenu
         ]),
         new("تولید", Icons.Material.Outlined.PrecisionManufacturing, Children:
         [
+            new("دستورهای تولید", Icons.Material.Outlined.PlaylistPlay, "/production/orders", P(PR.OrderView)),
             new("گزارش‌های تولید", Icons.Material.Outlined.Assignment, "/production/reports", P(PR.ReportView)),
+            new("برنامه‌ریزی مواد", Icons.Material.Outlined.EventNote, "/production/plan", P(PR.Plan)),
+            new("بار مراکز تولید", Icons.Material.Outlined.Speed, "/production/load", P(PR.Plan)),
             new("گزارش‌های تحلیلی تولید", Icons.Material.Outlined.Assessment, "/production/analysis", P(PR.AnalysisView)),
             new("فرمول‌های ساخت", Icons.Material.Outlined.AccountTree, "/production/boms", P(PR.BomView)),
         ]),
@@ -337,6 +340,10 @@ public static class AppMenu
         ("/production/reports/new", P(PR.ReportCreate)),
         ("/production/reports", P(PR.ReportView)),
         ("/production/analysis", P(PR.AnalysisView)),
+        ("/production/orders/new", P(PR.OrderCreate)),
+        ("/production/orders", P(PR.OrderView)),
+        ("/production/plan", P(PR.Plan)),
+        ("/production/load", P(PR.Plan)),
         ("/expenses/new", P(ExpensePermissions.Create)),
         ("/assets/new", P(AS.Create)),
         ("/assets/import", P(AS.Create)),

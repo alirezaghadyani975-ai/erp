@@ -792,6 +792,8 @@ public class StockReportService(IInventoryDbContext db, IAccessControl access, T
         var coming = await db.PurchaseOrderLines.Where(l => l.Remaining > 0 && (warehouseId == null || l.WarehouseId == warehouseId))
             .GroupBy(l => new { l.ItemId, l.WarehouseId }).Select(g => new { g.Key.ItemId, g.Key.WarehouseId, Qty = g.Sum(l => l.Remaining) }).ToDictionaryAsync(x => (x.ItemId, x.WarehouseId!.Value), x => x.Qty, ct);
 
+        foreach (var w in await db.IncomingProduction.Where(l => warehouseId == null || l.WarehouseId == warehouseId).GroupBy(l => new { l.ItemId, l.WarehouseId }).Select(g => new { g.Key.ItemId, g.Key.WarehouseId, Qty = g.Sum(l => l.Remaining) }).ToListAsync(ct))
+            coming[(w.ItemId, w.WarehouseId)] = coming.GetValueOrDefault((w.ItemId, w.WarehouseId)) + w.Qty;
         var held = await StockLots.HeldAsync(db, null, DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct);
         term = PersianText.NormalizeOrNull(term);
         return sums.Select(s =>

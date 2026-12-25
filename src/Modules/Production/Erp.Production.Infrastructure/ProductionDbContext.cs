@@ -1,4 +1,5 @@
 using Erp.Database;
+using Erp.Inventory.Contracts;
 using Erp.Personnel.Contracts;
 using Erp.Production.Application;
 using Erp.Production.Domain;
@@ -15,6 +16,15 @@ public class ProductionDbContext : DbContext, IProductionDbContext
 
     public IQueryable<Bom> Boms => Set<Bom>();
     public IQueryable<ProductionReport> Reports => Set<ProductionReport>();
+    public IQueryable<WorkOrder> WorkOrders => Set<WorkOrder>();
+    public IQueryable<CenterCapacity> Capacities => Set<CenterCapacity>();
+    public IQueryable<WorkOrderProgressRef> WorkOrderProgress => Set<WorkOrderProgressRef>();
+    public IQueryable<WorkOrderNeedRef> WorkOrderNeeds => Set<WorkOrderNeedRef>();
+    public IQueryable<UsableStockRef> Stock => Set<UsableStockRef>();
+    public IQueryable<ItemSupplyRef> Supply => Set<ItemSupplyRef>();
+    public IQueryable<SalesOrderLineRef> SalesLines => Set<SalesOrderLineRef>();
+    public IQueryable<PurchaseOrderLineRef> PurchaseLines => Set<PurchaseOrderLineRef>();
+    public IQueryable<PurchaseNeedRef> PurchaseRequests => Set<PurchaseNeedRef>();
     public IQueryable<ProductionItemRef> Items => Set<ProductionItemRef>().AsNoTracking();
     public IQueryable<WarehouseRef> Warehouses => Set<WarehouseRef>().AsNoTracking();
     public IQueryable<CenterRef> Centers => Set<CenterRef>().AsNoTracking();
@@ -80,7 +90,7 @@ public class ProductionDbContext : DbContext, IProductionDbContext
 
         b.Entity<ProductionReport>(e =>
         {
-            e.ToTable("ProductionReports", "prd");
+            e.ToTable("ProductionReports", "prd", t => t.HasTrigger("trg_ProductionReports_WorkOrder"));
             e.HasKey(x => x.Id);
             e.Property(x => x.Quantity).HasPrecision(18, 6);
             e.Property(x => x.Description).HasMaxLength(500);
@@ -139,10 +149,83 @@ public class ProductionDbContext : DbContext, IProductionDbContext
             e.ToSqlQuery("""
                 SELECT i.Id, i.Code, i.Title, u.Title AS Unit, i.CategoryId, c.Title AS Category, i.IsActive,
                        ISNULL(c.CanProductionInput, CAST(0 AS BIT)) AS CanInput, ISNULL(c.CanProductionOutput, CAST(0 AS BIT)) AS CanOutput,
-                       ISNULL(c.IsScrap, CAST(0 AS BIT)) AS IsScrap, i.LotTracking
+                       ISNULL(c.IsScrap, CAST(0 AS BIT)) AS IsScrap, i.LotTracking,
+                       ISNULL(c.CanPurchase, CAST(0 AS BIT)) AS CanPurchase, i.LeadTimeDays, i.MinOrderQuantity, i.OrderMultiple
                 FROM inv.Items i JOIN base.Units u ON u.Id = i.UnitId LEFT JOIN inv.ItemCategories c ON c.Id = i.CategoryId
                 WHERE i.Kind = 1
                 """);
+            e.Property(x => x.MinOrderQuantity).HasPrecision(24, 6);
+            e.Property(x => x.OrderMultiple).HasPrecision(24, 6);
+            e.Ignore(x => x.Text);
+        });
+        b.Entity<WorkOrder>(e =>
+        {
+            e.ToTable("WorkOrders", "prd");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Quantity).HasPrecision(18, 6);
+            e.Property(x => x.CloseReason).HasMaxLength(300);
+            e.Property(x => x.Description).HasMaxLength(500);
+            foreach (var at in new[] { nameof(WorkOrder.CreatedAt), nameof(WorkOrder.UpdatedAt), nameof(WorkOrder.ReleasedAt) }) e.Property(at).HasColumnType("datetime2(0)");
+            e.Ignore(x => x.DomainEvents);
+        });
+        b.Entity<CenterCapacity>(e =>
+        {
+            e.ToTable("CenterCapacities", "prd");
+            e.HasKey(x => x.CostCenterId);
+            e.Property(x => x.CostCenterId).ValueGeneratedNever();
+            e.Property(x => x.ManHoursPerDay).HasPrecision(10, 2);
+            e.Property(x => x.MachineHoursPerDay).HasPrecision(10, 2);
+        });
+        b.Entity<WorkOrderProgressRef>(e =>
+        {
+            e.HasKey(x => x.OrderId);
+            e.ToSqlQuery("SELECT OrderId, DocNo, BomId, ItemId, WarehouseId, [Status], StartDate, DueDate, SalesOrderLineId, Quantity, Done, Remaining FROM prd.vWorkOrderProgress");
+            foreach (var p in new[] { nameof(WorkOrderProgressRef.Quantity), nameof(WorkOrderProgressRef.Done), nameof(WorkOrderProgressRef.Remaining) }) e.Property(p).HasPrecision(24, 6);
+        });
+        b.Entity<WorkOrderNeedRef>(e =>
+        {
+            e.HasNoKey();
+            e.ToSqlQuery("SELECT OrderId, DocNo, ItemId, NeedDate, Quantity FROM prd.vWorkOrderNeeds");
+            e.Property(x => x.Quantity).HasPrecision(24, 6);
+        });
+        b.Entity<UsableStockRef>(e =>
+        {
+            e.HasNoKey();
+            e.ToSqlQuery("""
+                SELECT x.ItemId, x.WarehouseId, SUM(x.Quantity) AS Quantity
+                FROM (SELECT l.ItemId, d.WarehouseId, CASE WHEN d.DocType < 10 THEN l.Quantity ELSE -l.Quantity END AS Quantity FROM inv.StockDocLines l JOIN inv.StockDocs d ON d.Id = l.DocId
+                      UNION ALL
+                      SELECT m.ItemId, m.WarehouseId, -m.Quantity FROM inv.vLotMoves m WHERE m.[Status] <> 1 OR m.ExpiryDate < CAST(GETDATE() AS DATE)) x
+                GROUP BY x.ItemId, x.WarehouseId
+                """);
+            e.Property(x => x.Quantity).HasPrecision(24, 6);
+        });
+        b.Entity<ItemSupplyRef>(e =>
+        {
+            e.HasKey(x => x.ItemId);
+            e.ToSqlQuery("SELECT ItemId, OnHand, MinStock FROM inv.vItemSupply");
+            e.Property(x => x.OnHand).HasPrecision(24, 6);
+            e.Property(x => x.MinStock).HasPrecision(24, 6);
+        });
+        b.Entity<PurchaseNeedRef>(e =>
+        {
+            e.HasNoKey();
+            e.ToSqlQuery("SELECT DocNo, ItemId, NeededBy, Remaining FROM pur.vRequestProgress");
+            e.Property(x => x.Remaining).HasPrecision(24, 6);
+        });
+        b.Entity<SalesOrderLineRef>(e =>
+        {
+            e.HasKey(x => x.LineId);
+            e.ToSqlQuery(SalesOrderLineRef.Sql);
+            foreach (var p in new[] { "Quantity", "Done", "Remaining" }) e.Property(p).HasPrecision(24, 6);
+            foreach (var p in new[] { "UnitPrice", "Discount" }) e.Property(p).HasPrecision(24, 4);
+        });
+        b.Entity<PurchaseOrderLineRef>(e =>
+        {
+            e.HasKey(x => x.LineId);
+            e.ToSqlQuery(PurchaseOrderLineRef.Sql);
+            foreach (var p in new[] { "Quantity", "Done", "Remaining" }) e.Property(p).HasPrecision(24, 6);
+            foreach (var p in new[] { "UnitPrice", "Discount" }) e.Property(p).HasPrecision(24, 4);
         });
         b.Entity<WarehouseRef>(e =>
         {

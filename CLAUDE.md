@@ -199,6 +199,9 @@
 - **سری ساخت و انقضا** (اسکریپت ۵۴، طرح `docs/lots-design.md`، `/inventory/lots`): `Item.LotTracking`؛ سری‌های هر ردیف سند انبار در `inv.StockLineLots` (ردیف و فاکتور یکی می‌ماند، بها به سری ربط ندارد). همه قاعده‌ها در `StockLots`:
   ورود با `LotInput` (شماره و تاریخ، سری تازه خودکار)، خروج بی‌انتخاب = نزدیک‌ترین انقضا، مانده هیچ سری منفی نمی‌شود (تریگر 50542). سند انباری که ماژول دیگری برای کالای سری‌دار می‌سازد باید در ورود `Lots` بدهد.
   گردش از ویوی `inv.vLotMoves` (`LotMoveRef`؛ `AsNoTracking` آن کل پرس‌وجو را بی‌ردیابی می‌کند). در صفحه‌ها `LotRows` + `LotModel`، گزینه‌ها با `LotService.OptionsAsync`؛ ردیابی و فراخوان `TraceAsync`. وضعیت قرنطینه/مسدود و مجوز `inv.lot.expired`.
+- **دستور تولید و برنامه‌ریزی مواد** (اسکریپت ۵۵، طرح `docs/work-orders-design.md`، `/production/orders|plan|load`): `WorkOrder` اختیاری و بی سند است؛ تولیدشده، مانده و مواد لازم از ویوهای `prd.vWorkOrderProgress`/`vWorkOrderNeeds`
+  (فرمول امروز) حساب می‌شود، نه ذخیره. گزارش تولید فقط از دستور آزادشده با همان محصول (تریگر 50550). MRP در `MaterialPlanner` (بدون دیتابیس) و `PlanningService`؛ مدت تأمین، کمترین مقدار و مضرب روی `Item` (`SetPlanning`).
+  دستور باز در «در راه» و `inv.vItemSupply.Demand` هم هست. مدت‌ها روز کاری. قفل فرایند: `IProcessGate` با `WorkOrder`.
 - موجودیت ذخیره‌نشده با هیچ‌چیز برابر نیست، حتی خودش (`Entity.Equals`)؛ `List.Remove` رویش کار نمی‌کند، `RemoveAll(x => ReferenceEquals(...))`.
 - پارامتر آدرس (`SupplyParameterFromQuery`) از نوع short و byte پشتیبانی نمی‌شود و صفحه بی‌صدا باز نمی‌شود؛ int یا string بگذار.
 - **دوره قفل** برای سند انبار هم هست (اسکریپت ۴۰، `StockDocService.EnsurePeriodOpenAsync`؛ تریگر 50345). نوشتن بها آزاد است.
@@ -214,7 +217,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`55_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`56_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

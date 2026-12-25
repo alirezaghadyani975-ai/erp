@@ -133,6 +133,16 @@ public static class ReportDatasets
             FROM (SELECT d.WarehouseId, l.ItemId, SUM(CASE WHEN d.DocType < 10 THEN l.Quantity ELSE -l.Quantity END) AS Quantity, MAX(d.DocDate) AS LastMove
                   FROM inv.StockDocLines l JOIN inv.StockDocs d ON d.Id = l.DocId GROUP BY d.WarehouseId, l.ItemId) x JOIN inv.Warehouses w ON w.Id = x.WarehouseId {ItemJoins}
             """, null),
+        new("work_orders", "دستورهای تولید", "تولید", "هر دستور تولید با مقدار تولیدشده و مانده؛ مانده دستور بسته صفر است.", ["prd.order.view"],
+            [F("doc_no", "شماره", Number), F("date", "تاریخ", Date), F("start_date", "شروع", Date), F("due_date", "موعد", Date), F("status", "وضعیت", Text, pick: true), F("warehouse", "انبار محصول", Text, pick: true), .. ItemFields,
+                F("quantity", "مقدار", Number), F("done", "تولیدشده", Number), F("remaining", "مانده", Number), F("sales_order", "سفارش فروش", Number), F("description", "شرح", Text)],
+            $"""
+            SELECT o.DocNo AS doc_no, o.DocDate AS [date], o.StartDate AS start_date, o.DueDate AS due_date,
+                   CASE WHEN x.Done >= x.Quantity THEN N'کامل' WHEN x.[Status] = 3 THEN N'بسته' WHEN x.Done > 0 THEN N'در حال تولید' WHEN x.[Status] = 2 THEN N'آزادشده' ELSE N'در برنامه' END AS [status],
+                   w.Title AS warehouse, {ItemColumns}, x.Quantity AS quantity, x.Done AS done, x.Remaining AS remaining, so.DocNo AS sales_order, o.[Description] AS [description]
+            FROM prd.vWorkOrderProgress x JOIN prd.WorkOrders o ON o.Id = x.OrderId JOIN inv.Warehouses w ON w.Id = x.WarehouseId
+                 LEFT JOIN sls.OrderLines sl ON sl.Id = x.SalesOrderLineId LEFT JOIN sls.Orders so ON so.Id = sl.OrderId {ItemJoins}
+            """),
         new("lots", "سری‌های ساخت و انقضا", "انبار", "موجودی امروز هر سری در هر انبار با تاریخ انقضا و وضعیت.", ["inv.lot.view"],
             [F("warehouse", "انبار", Text, pick: true), .. ItemFields, F("lot_no", "سری ساخت", Text), F("production_date", "تاریخ تولید", Date), F("expiry_date", "تاریخ انقضا", Date), F("days_left", "روز مانده", Number),
                 F("status", "وضعیت", Text, pick: true), F("quantity", "موجودی", Number), F("note", "توضیح", Text)],

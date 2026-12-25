@@ -50,6 +50,8 @@ public interface IInventoryDbContext
     /// <summary>فقط‌خواندنی: مانده ردیف‌های سفارش فروش و سفارش خرید.</summary>
     IQueryable<SalesOrderLineRef> SalesOrderLines { get; }
     IQueryable<PurchaseOrderLineRef> PurchaseOrderLines { get; }
+    /// <summary>فقط‌خواندنی: مانده دستورهای تولید باز.</summary>
+    IQueryable<IncomingProductionRef> IncomingProduction { get; }
 
     IQueryable<CostRun> CostRuns { get; }
     IQueryable<CostBalance> CostBalances { get; }
@@ -85,6 +87,14 @@ public interface IInventoryDbContext
     void Add<T>(T entity) where T : class;
     void Remove<T>(T entity) where T : class;
     Task<int> SaveChangesAsync(CancellationToken ct);
+}
+
+public sealed class IncomingProductionRef
+{
+    public long OrderId { get; init; }
+    public int ItemId { get; init; }
+    public int WarehouseId { get; init; }
+    public decimal Remaining { get; init; }
 }
 
 public sealed class LotMoveRef
@@ -354,7 +364,7 @@ public sealed record KardexDto(int ItemId, string ItemCode, string ItemTitle, st
 public sealed record StockBalanceDto(int ItemId, string ItemCode, string ItemTitle, string GroupTitle, string UnitTitle,
     int WarehouseId, string Warehouse, decimal Quantity)
 {
-    /// <summary>رزرو سفارش‌های فروش و در راه از سفارش‌های خرید؛ همیشه وضعیت امروز.</summary>
+    /// <summary>رزرو سفارش‌های فروش، و در راه از سفارش‌های خرید و دستورهای تولید؛ همیشه وضعیت امروز.</summary>
     public decimal Reserved { get; init; }
     public decimal OnOrder { get; init; }
     /// <summary>سری منقضی، قرنطینه یا مسدود؛ قابل فروش نیست.</summary>
@@ -379,7 +389,13 @@ public sealed record ItemDto(int Id, string Code, string Title, ItemKind Kind, i
     public int? ShelfLifeDays { get; init; }
     public int? ExpiryAlertDays { get; init; }
     public bool LotQuarantine { get; init; }
+    public int? LeadTimeDays { get; init; }
+    public decimal? MinOrderQuantity { get; init; }
+    public decimal? OrderMultiple { get; init; }
 }
+
+/// <summary>پارامترهای برنامه‌ریزی مواد کالا.</summary>
+public sealed record ItemPlanningRequest(int? LeadTimeDays, decimal? MinOrderQuantity, decimal? OrderMultiple);
 
 /// <summary>تنظیم رهگیری سری ساخت کالا.</summary>
 public sealed record ItemLotRequest(LotTracking Tracking, int? ShelfLifeDays = null, int? ExpiryAlertDays = null, bool Quarantine = false);
@@ -391,9 +407,10 @@ public sealed record ItemPackRequest(short UnitId, decimal Factor);
 
 /// <param name="Code">خالی = کد بعدی خودکار.</param>
 /// <param name="Lots">null = رهگیری سری دست نخورد.</param>
+/// <param name="Planning">null = دست نخورد.</param>
 public sealed record SaveItemRequest(string? Code, string Title, int GroupId, short UnitId, string? TaxItemId = null,
     bool VatExempt = false, string? Barcode = null, decimal? SalesPrice = null, bool IsActive = true, string? Notes = null,
-    byte? CategoryId = null, decimal? MinStock = null, int? AssetTypeId = null, List<ItemPackRequest>? Packs = null, ItemLotRequest? Lots = null);
+    byte? CategoryId = null, decimal? MinStock = null, int? AssetTypeId = null, List<ItemPackRequest>? Packs = null, ItemLotRequest? Lots = null, ItemPlanningRequest? Planning = null);
 
 public sealed record ItemUnitDto(short Id, string Title);
 

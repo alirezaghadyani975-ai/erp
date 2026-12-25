@@ -218,6 +218,9 @@ public sealed class AuditLogService(CompanyConnection connection, IAccessControl
         ["JobId"] = ("hr.Jobs", "Title"),
         ["UnitTypeId"] = ("base.LookupItems", "Title"),
         ["RankId"] = ("base.LookupItems", "Title"),
+        ["ProductId"] = ("inv.Items", "Code + N' - ' + Title"),
+        ["BomId"] = ("prd.Boms", "Code + N' - ' + Title"),
+        ["OutputWarehouseId"] = ("inv.Warehouses", "Title"),
     };
 
     /// <summary>نوع (TypeId) فقط در فرم‌های خزانه نوع دریافت/پرداخت است.</summary>
@@ -326,7 +329,7 @@ public static class AuditLabels
         ["StockCount"] = "انبارگردانی", ["StockCountLine"] = "ردیف انبارگردانی", ["CostRun"] = "محاسبه بهای تمام‌شده", ["CostBalance"] = "مانده بهای کالا", ["CostAdjustment"] = "تعدیل بهای رسید",
         ["Asset"] = "دارایی ثابت", ["AssetGroup"] = "نوع دارایی", ["AssetDoc"] = "رویداد دارایی", ["SmallAssetLimit"] = "حد نصاب دارایی", ["DepreciationRun"] = "محاسبه استهلاک", ["DepreciationLine"] = "استهلاک دارایی",
         ["Bom"] = "فرمول ساخت", ["BomMaterial"] = "ماده فرمول ساخت", ["BomOperation"] = "عملیات فرمول ساخت", ["BomScrap"] = "ضایعات فرمول ساخت", ["BomSubstitute"] = "ماده جایگزین",
-        ["ProductionReport"] = "گزارش تولید", ["ProductionMaterial"] = "مواد گزارش تولید", ["ProductionOperation"] = "عملیات گزارش تولید", ["ProductionOperator"] = "اپراتور گزارش تولید",
+        ["WorkOrder"] = "دستور تولید", ["CenterCapacity"] = "ظرفیت مرکز تولید", ["ProductionReport"] = "گزارش تولید", ["ProductionMaterial"] = "مواد گزارش تولید", ["ProductionOperation"] = "عملیات گزارش تولید", ["ProductionOperator"] = "اپراتور گزارش تولید",
         ["ProductionScrap"] = "ضایعات گزارش تولید", ["ProductionStockDoc"] = "سند انبار گزارش تولید",
         ["Workshop"] = "کارگاه بیمه", ["Job"] = "شغل", ["Employee"] = "پرونده پرسنلی", ["OrgUnit"] = "واحد سازمانی", ["OrgUnitState"] = "وضعیت واحد", ["Position"] = "پست سازمانی", ["PositionState"] = "وضعیت پست",
         ["Assignment"] = "انتصاب", ["CustomForm"] = "طرح فرم", ["CustomFormVersion"] = "نسخه فرم", ["FormRecord"] = "فرم شرکت", ["FormRecordValue"] = "مقدار فرم", ["FormQuery"] = "پرس‌وجو", ["FormConnection"] = "وب‌سرویس", ["BusinessProcess"] = "طرح فرایند", ["CustomReport"] = "گزارش شرکت", ["Substitute"] = "جانشین", ["Decree"] = "حکم", ["DecreeItem"] = "قلم حکم", ["PayItem"] = "قلم حقوق", ["PaySettings"] = "تنظیمات حقوق",
@@ -408,6 +411,8 @@ public static class AuditLabels
         ["LotNo"] = "شماره سری", ["LotId"] = "سری ساخت", ["ProductionDate"] = "تاریخ تولید", ["ExpiryDate"] = "تاریخ انقضا", ["LotTracking"] = "رهگیری سری", ["ShelfLifeDays"] = "عمر مفید (روز)", ["ExpiryAlertDays"] = "یادآوری انقضا (روز)", ["LotQuarantine"] = "قرنطینه سری تازه", ["IsLegacy"] = "پیش از رهگیری", ["LineId"] = "ردیف",
         ["ImportFileId"] = "پرونده خرید خارجی", ["FileId"] = "پرونده", ["RegistrationNo"] = "ثبت سفارش", ["Incoterm"] = "شرایط تحویل", ["Weight"] = "وزن", ["Basis"] = "مبنای تقسیم", ["RateDate"] = "تاریخ نرخ", ["RunDate"] = "تاریخ تسعیر", ["Rate"] = "نرخ",
         ["PartyInCurrency"] = "حساب طرف مقابل ارزی", ["CurrencyFee"] = "کارمزد ارزی", ["DecimalPlaces"] = "رقم اعشار", ["FxRevaluation"] = "تسعیر", ["AsOf"] = "تا تاریخ", ["Gain"] = "سود تسعیر", ["Loss"] = "زیان تسعیر", ["Note"] = "توضیح", ["PayableKind"] = "طرف بستانکار",
+        ["ProductId"] = "محصول", ["BomId"] = "فرمول ساخت", ["OutputWarehouseId"] = "انبار محصول", ["WorkOrderId"] = "دستور تولید", ["ReleasedAt"] = "زمان آزادسازی", ["LeadTimeDays"] = "مدت تأمین (روز کاری)",
+        ["MinOrderQuantity"] = "کمترین مقدار سفارش", ["OrderMultiple"] = "مضرب سفارش", ["ManHoursPerDay"] = "نفر-ساعت در روز", ["MachineHoursPerDay"] = "ماشین-ساعت در روز",
         ["Reason"] = "علت", ["UserId"] = "کاربر برنامه",
     };
 
@@ -423,7 +428,7 @@ public static class AuditLabels
         ["Draft"] = "پیش‌نویس", ["Temporary"] = "موقت", ["Permanent"] = "دائم", ["Void"] = "باطل",
         ["Opening"] = "افتتاحیه", ["Normal"] = "عادی", ["Closing"] = "اختتامیه", ["ClosingTemporary"] = "بستن حساب‌های موقت",
         ["Open"] = "باز", ["Locked"] = "قفل", ["Closed"] = "بسته",
-        ["Counting"] = "در حال شمارش", ["StraightLine"] = "خط مستقیم", ["Declining"] = "نزولی", ["Immediate"] = "زیر حد نصاب", ["InUse"] = "در اختیار", ["InStock"] = "در انبار", ["PurchaseInvoice"] = "فاکتور خرید", ["Out"] = "خارج‌شده", ["Acquire"] = "تحصیل", ["Improve"] = "مخارج بعدی", ["Move"] = "جابه‌جایی", ["Sale"] = "فروش", ["Scrap"] = "کنارگذاری", ["Blank"] = "سفید", ["Used"] = "استفاده‌شده", ["Available"] = "نزد ما", ["Delivered"] = "نزد ذی‌نفع",
+        ["Planned"] = "در برنامه", ["Released"] = "آزادشده", ["Counting"] = "در حال شمارش", ["StraightLine"] = "خط مستقیم", ["Declining"] = "نزولی", ["Immediate"] = "زیر حد نصاب", ["InUse"] = "در اختیار", ["InStock"] = "در انبار", ["PurchaseInvoice"] = "فاکتور خرید", ["Out"] = "خارج‌شده", ["Acquire"] = "تحصیل", ["Improve"] = "مخارج بعدی", ["Move"] = "جابه‌جایی", ["Sale"] = "فروش", ["Scrap"] = "کنارگذاری", ["Blank"] = "سفید", ["Used"] = "استفاده‌شده", ["Available"] = "نزد ما", ["Delivered"] = "نزد ذی‌نفع",
         ["Basis:Value"] = "ارزش", ["Basis:Quantity"] = "مقدار", ["Basis:Weight"] = "وزن", ["FxRevaluation:None"] = "ندارد", ["Free"] = "آزاد", ["Quarantine"] = "قرنطینه", ["Blocked"] = "مسدود", ["LotTracking:None"] = "ندارد", ["LotTracking:Lot"] = "سری ساخت", ["LotExpiry"] = "سری ساخت و انقضا", ["Operating"] = "عملیاتی", ["NonOperating"] = "غیرعملیاتی",
         ["ChequeBook"] = "دسته‌چک", ["PromissoryNoteBook"] = "دفتر سفته",
         ["Expense"] = "هزینه", ["Kind:Payment"] = "پرداخت", ["LineKind:Payment"] = "پرداخت به طرف حساب", ["Kind:Receipt"] = "دریافت",
@@ -444,7 +449,7 @@ public static class AuditLabels
         "Person", "Account", "DetailType", "DetailAccount", "FiscalYear", "PostingTemplate", "CostCenter", "CostFactor",
         "CostCenterType", "CashBox", "BankAccount", "ImprestFund", "TransactionType", "InstrumentBook", "BankGuarantee",
         "Bank", "LookupItem", "PersonRoleType", "VatRate", "CompanyProfile", "WorkYear", "BusinessProcess", "FormQuery", "CustomReport",
-        "SalesInvoice", "SalesReturn", "Quote", "SalesOrder", "PurchaseRequest", "PurchaseInquiry", "PurchaseOrder", "ImportFile", "ImportCost", "ImportCostType", "Currency", "CurrencyRate", "Revaluation", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "MeasureUnit", "Warehouse", "Lot", "StockDoc", "StockCount", "Asset", "AssetGroup", "Employee", "OrgUnit", "Position", "Assignment", "Substitute", "CustomForm", "FormRecord",
+        "SalesInvoice", "SalesReturn", "Quote", "SalesOrder", "PurchaseRequest", "PurchaseInquiry", "PurchaseOrder", "ImportFile", "ImportCost", "ImportCostType", "Currency", "CurrencyRate", "Revaluation", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "MeasureUnit", "Warehouse", "Lot", "StockDoc", "StockCount", "Bom", "WorkOrder", "ProductionReport", "Asset", "AssetGroup", "Employee", "OrgUnit", "Position", "Assignment", "Substitute", "CustomForm", "FormRecord",
     ];
 
     public static string Field(string name) => Fields.GetValueOrDefault(name, name);

@@ -1,0 +1,16 @@
+@* وضعیت دستور تولید از روی وضعیت ثبت‌شده و مقدار تولیدشده *@
+<MudChip T="string" Size="Size.Small" Color="ColorOf(Status, Quantity, Done)" Variant="@(Status == WorkOrderStatus.Closed && Done < Quantity ? Variant.Outlined : Variant.Filled)">@Text(Status, Quantity, Done)</MudChip>
+@if (Late) { <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">دیرکرد</MudChip> }
+
+@code {
+    [Parameter, EditorRequired] public WorkOrderStatus Status { get; set; }
+    [Parameter] public decimal Quantity { get; set; }
+    [Parameter] public decimal Done { get; set; }
+    [Parameter] public bool Late { get; set; }
+
+    public static string Text(WorkOrderStatus status, decimal quantity, decimal done) =>
+        done >= quantity ? "کامل" : status == WorkOrderStatus.Closed ? "بسته" : done > 0 ? "در حال تولید" : status == WorkOrderStatus.Released ? "آزادشده" : "در برنامه";
+
+    private static Color ColorOf(WorkOrderStatus status, decimal quantity, decimal done) =>
+        done >= quantity ? Color.Success : status == WorkOrderStatus.Closed ? Color.Default : done > 0 ? Color.Warning : status == WorkOrderStatus.Released ? Color.Primary : Color.Info;
+}

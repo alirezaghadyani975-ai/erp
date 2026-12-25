@@ -16,6 +16,7 @@
 <FormToolbar Title="@(Id is null ? "گزارش تولید جدید" : $"گزارش تولید {Format.No(_docNo)}")" Permission="prd.report" AttachEntity="ProductionReport" AttachId="Id" IsNew="Id is null" Editing="_editing" Busy="_busy"
              OnNew="@(() => Tabs.Go("/production/reports/new"))" Version="_version" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
+        @if (Id is not null && _workOrderId is long wo) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/production/orders/{wo}"))">از دستور تولید @Format.No(_workOrderNo ?? 0)</MudLink> }
     </Chips>
     <Extra>
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Timer" OnClick="OpenTimes">زمان (@_ops.Count)</MudButton>
@@ -25,7 +26,7 @@
     </Extra>
 </FormToolbar>
 <FormDraft Owner="this" Title="@(Id is null ? "گزارش تولید جدید" : $"گزارش تولید {Format.No(_docNo)}")" Restored="DraftRestoredAsync"
-           Fields="@([nameof(_version), nameof(_date), nameof(_productId), nameof(_bomId), nameof(_quantity), nameof(_outWh), nameof(_description), nameof(_materials), nameof(_scraps), nameof(_ops), nameof(_operators), nameof(_lots)])" />
+           Fields="@([nameof(_version), nameof(_date), nameof(_productId), nameof(_bomId), nameof(_quantity), nameof(_outWh), nameof(_description), nameof(_materials), nameof(_scraps), nameof(_ops), nameof(_operators), nameof(_lots), nameof(_workOrderId), nameof(_workOrderNo)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm Spacing="0" ReadOnly="!_editing">
@@ -40,6 +41,15 @@
                 @foreach (var b in _boms) { <MudSelectItem T="int?" Value="b.Id">@b.Title</MudSelectItem> }
             </MudSelect>
         </MudItem>
+        @if (_orders.Count > 0 || _workOrderId is not null)
+        {
+            <MudItem xs="12">
+                <MudSelect T="long?" Value="_workOrderId" ValueChanged="OnOrder" Label="دستور تولید (اختیاری)" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var o in _orders) { <MudSelectItem T="long?" Value="o.Id">@($"{Format.No(o.DocNo)}، مانده {o.Remaining:#,0.######} {Unit(o.ProductId)}، موعد {o.DueDate}")</MudSelectItem> }
+                    @if (_workOrderId is long current && _orders.All(o => o.Id != current)) { <MudSelectItem T="long?" Value="current">@Format.No(_workOrderNo ?? 0)</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+        }
         <MudItem xs="6" sm="3">
             <MudNumericField T="decimal" @bind-Value="_quantity" Label="@UnitLabel("مقدار تولید", _productId)" Min="0" HideSpinButtons="true" Class="num" Format="#,0.######"
                              Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -244,6 +254,7 @@
     {
         _editing = true;
         await LoadBomsAsync();
+        await LoadOrdersAsync();
         if (_bomId is not int bom || _quantity <= 0) return;
         var quantity = _quantity;
         var d = await Backend.Run<ProductionReportService, ProductionDraftDto>(s => s.DraftAsync(bom, quantity, default));
@@ -251,6 +262,49 @@
     }
 
     [Parameter] public long? Id { get; set; }
+    /// <summary>گزارش از روی یک دستور تولید.</summary>
+    [SupplyParameterFromQuery(Name = "order")] public long? OrderParam { get; set; }
+
+    // ---------------- دستور تولید ----------------
+
+    private List<OpenWorkOrderDto> _orders = [];
+    private long? _workOrderId, _orderFor;
+    private int? _workOrderNo;
+    private bool _ready;
+
+    /// <summary>فقط با دستور تازه در آدرس؛ جابه‌جایی بین تب‌ها هم این را صدا می‌زند.</summary>
+    protected override Task OnParametersSetAsync() => _ready ? FromOrderAsync() : Task.CompletedTask;
+
+    private async Task FromOrderAsync()
+    {
+        if (Id is not null || OrderParam is not long id || _orderFor == id) return;
+        _orderFor = id;
+        var open = (await Backend.Run<WorkOrderService, List<OpenWorkOrderDto>>(s => s.OpenAsync(null, default))).Value ?? [];
+        if (open.FirstOrDefault(o => o.Id == id) is not { } order) { Snackbar.Add("این دستور تولید آزاد نشده یا مانده ندارد.", Severity.Warning); return; }
+        if (_materials.Count > 0 && !await Dialogs.AskAsync("گزارش از دستور تولید", "گزارش نیمه‌کاره این تب با دستور تازه جایگزین شود؟", "جایگزین کن")) return;
+        _productId = order.ProductId;
+        (_materials, _scraps, _ops, _quantity) = ([], [], [], 0);
+        await LoadBomsAsync();
+        await LoadOrdersAsync();
+        await OnOrder(id);
+        await FillAsync();
+    }
+
+    private async Task LoadOrdersAsync()
+    {
+        if (_productId is not int product) { _orders = []; return; }
+        _orders = (await Backend.Run<WorkOrderService, List<OpenWorkOrderDto>>(s => s.OpenAsync(product, default))).Value ?? [];
+    }
+
+    /// <summary>فرمول و انبار از دستور می‌آید و مقدار خالی با مانده‌اش پر می‌شود.</summary>
+    private async Task OnOrder(long? id)
+    {
+        _workOrderId = id;
+        if (_orders.FirstOrDefault(o => o.Id == id) is not { } order) { if (id is null) _workOrderNo = null; return; }
+        (_workOrderNo, _bomId, _outWh) = (order.DocNo, order.BomId, order.OutputWarehouseId);
+        if (_quantity <= 0) _quantity = order.Remaining;
+        await LoadBomsAsync();
+    }
 
     // ---------------- سری‌های ساخت ----------------
 
@@ -366,10 +420,12 @@
     private bool _editing;
     private string? _missing;
 
-    protected override Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync()
     {
         _editing = Id is null;
-        return LoadAsync();
+        await LoadAsync();
+        _ready = true;
+        await FromOrderAsync();
     }
 
     private async Task CancelAsync()
@@ -398,8 +454,10 @@
             }).ToList();
             _scraps = p.Scraps.Select(s => new ScrapRow { ItemId = s.ItemId, Std = s.StandardQty, Actual = s.ActualQty, Type = s.ScrapType }).ToList();
             (_ops, _operators, _stockDocs) = (p.Operations, p.Operators, p.StockDocs);
+            (_workOrderId, _workOrderNo) = (p.WorkOrderId, p.WorkOrderNo);
             SetLots(p.Lots);
             await LoadBomsAsync();
+            await LoadOrdersAsync();
             // گزینه‌های جایگزین فرمول برای تغییر انتخاب
             var (bomId, qty) = (p.BomId, p.Quantity);
             var d = await Backend.Run<ProductionReportService, ProductionDraftDto>(s => s.DraftAsync(bomId, qty, default));
@@ -418,8 +476,9 @@
     private async Task OnProduct(int? v)
     {
         _productId = v;
-        _bomId = null;
+        (_bomId, _workOrderId, _workOrderNo) = (null, null, null);
         await LoadBomsAsync();
+        await LoadOrdersAsync();
         _bomId ??= _boms.FirstOrDefault()?.Id;
     }
 
@@ -440,7 +499,7 @@
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
         var d = r.Value!;
         _draft = d.Materials.ToDictionary(m => m.BomMaterialId);
-        _outWh = d.OutputWarehouseId;
+        if (_workOrderId is null || _outWh is null) _outWh = d.OutputWarehouseId; // انبار دستور تولید مقدم است
         _materials = d.Materials.Select(m => new MaterialRow
         {
             ItemId = m.ItemId, WarehouseId = m.WarehouseId, Std = m.StandardQty, Actual = m.StandardQty, BomMaterialId = m.BomMaterialId
@@ -506,7 +565,7 @@
         _materials.Where(m => m.ItemId is not null || m.Actual != 0)
             .Select(m => new ProductionMaterialInput(m.ItemId ?? 0, m.WarehouseId ?? 0, m.Std, m.Actual, m.BomMaterialId, m.OptionNo)).ToList(),
         _scraps.Where(s => s.ItemId is not null || s.Actual != 0).Select(s => new ProductionScrapInput(s.ItemId ?? 0, s.Std, s.Actual, s.Type)).ToList(),
-        _ops, _operators, LotInputs());
+        _ops, _operators, LotInputs(), _workOrderId);
 
     private async Task SaveAsync()
     {

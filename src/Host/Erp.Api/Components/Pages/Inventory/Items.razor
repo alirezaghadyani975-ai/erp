@@ -192,6 +192,13 @@
                     <MudItem xs="12"><MudCheckBox @bind-Value="_quarantine" Label="سری تازه (خرید و تولید) در قرنطینه بماند تا کنترل کیفیت آزادش کند" Dense="true" /></MudItem>
                 }
             }
+            @if (IsGoods && !IsAsset)
+            {
+                <MudItem xs="12"><MudText Typo="Typo.subtitle2">برنامه‌ریزی مواد</MudText></MudItem>
+                <MudItem xs="12" sm="4"><MudNumericField T="int?" @bind-Value="_lead" Label="مدت تأمین (روز کاری)" HideSpinButtons="true" Min="0" Class="num" HelperText="از سفارش یا شروع تولید تا رسیدن" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="6" sm="4"><MudNumericField T="decimal?" @bind-Value="_minOrder" Label="کمترین مقدار هر سفارش" HideSpinButtons="true" Min="0" Format="#,0.######" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="6" sm="4"><MudNumericField T="decimal?" @bind-Value="_multiple" Label="مضرب سفارش" HideSpinButtons="true" Min="0" Format="#,0.######" Class="num" HelperText="مثلاً ۱۲ = فقط کارتن کامل" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            }
             <MudItem xs="12" sm="6" Class="d-flex align-center">
                 <MudSwitch T="bool" @bind-Value="_exempt" Color="Color.Warning" Label="معاف از ارزش افزوده" />
             </MudItem>
@@ -229,7 +236,8 @@
     private decimal? _price, _min;
     private bool _exempt, _active = true, _quarantine;
     private LotTracking _lot;
-    private int? _shelfLife, _alertDays;
+    private int? _shelfLife, _alertDays, _lead;
+    private decimal? _minOrder, _multiple;
 
     private sealed class PackModel { public short? UnitId { get; set; } public decimal? Factor { get; set; } }
     private List<PackModel> _packs = [];
@@ -264,6 +272,7 @@
         _unit = (_units.FirstOrDefault(u => u.Title == "عدد") ?? _units.FirstOrDefault())?.Id;
         (_category, _min, _assetType, _packs) = (null, null, null, []);
         (_lot, _shelfLife, _alertDays, _quarantine) = (LotTracking.None, null, null, false);
+        (_lead, _minOrder, _multiple) = (null, null, null);
         _editOpen = true;
         return Task.CompletedTask;
     }
@@ -281,6 +290,7 @@
             (i.Id, i.Code, i.Title, i.TaxItemId, i.Barcode, i.Notes, i.SalesPrice, i.VatExempt, i.IsActive, i.GroupId, i.UnitId);
         (_category, _min, _assetType) = (i.CategoryId, i.MinStock, i.AssetTypeId);
         (_lot, _shelfLife, _alertDays, _quarantine) = (i.LotTracking, i.ShelfLifeDays, i.ExpiryAlertDays, i.LotQuarantine);
+        (_lead, _minOrder, _multiple) = (i.LeadTimeDays, i.MinOrderQuantity, i.OrderMultiple);
         _packs = i.Packs.Select(p => new PackModel { UnitId = p.UnitId, Factor = p.Factor }).ToList();
         _editOpen = true;
     }
@@ -291,7 +301,8 @@
         if (IsGoods && packs.Any(p => p.UnitId is null || p.Factor is not > 0)) { Snackbar.Add("واحد و ضریب هر واحد فرعی را کامل کنید.", Severity.Error); return; }
         var request = new SaveItemRequest(_code, _title!, _groupEdit!.Value, _unit!.Value, _taxItemId, _exempt, _barcode, _price, _active, _notes, IsGoods ? _category : null, IsGoods ? _min : null, IsAsset ? _assetType : null,
             IsGoods ? packs.Select(p => new ItemPackRequest(p.UnitId!.Value, p.Factor!.Value)).ToList() : [],
-            new ItemLotRequest(IsGoods && !IsAsset && _category != Erp.Inventory.Domain.ItemCategory.Scrap ? _lot : LotTracking.None, _shelfLife, _alertDays, _quarantine));
+            new ItemLotRequest(IsGoods && !IsAsset && _category != Erp.Inventory.Domain.ItemCategory.Scrap ? _lot : LotTracking.None, _shelfLife, _alertDays, _quarantine),
+            IsGoods && !IsAsset ? new ItemPlanningRequest(_lead, _minOrder, _multiple) : new ItemPlanningRequest(null, null, null));
         var error = _editId is int id
             ? (await Backend.Run<ItemService>(s => s.UpdateAsync(id, request, default), _version)).Error
             : (await Backend.Run<ItemService, int>(s => s.CreateAsync(request, default))).Error;
@@ -323,6 +334,9 @@
         new("ارزش افزوده", i => i.VatExempt ? "معاف" : "مشمول"),
         new("قیمت فروش", i => i.SalesPrice, ExcelKind.Amount),
         new("نقطه سفارش", i => i.MinStock, ExcelKind.Number),
+        new("مدت تأمین (روز)", i => i.LeadTimeDays, ExcelKind.Number),
+        new("کمترین مقدار سفارش", i => i.MinOrderQuantity, ExcelKind.Number),
+        new("مضرب سفارش", i => i.OrderMultiple, ExcelKind.Number),
         new("رهگیری سری", i => Titles.Of(i.LotTracking)),
         new("عمر مفید (روز)", i => i.ShelfLifeDays, ExcelKind.Number),
     ], Visible.ToList());
