@@ -1,0 +1,63 @@
+@* انتخاب ردیف‌های سفارش‌نشده درخواست‌های خرید برای استعلام و سفارش خرید *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">درخواست‌های خرید سفارش‌نشده</MudText></TitleContent>
+    <DialogContent>
+        @if (_rows.Count == 0)
+        {
+            <MudText Class="pa-4" Color="Color.Secondary">درخواست خرید بازی با کالای سفارش‌نشده نیست.</MudText>
+        }
+        else
+        {
+            <MudTable SortLabel="مرتب‌سازی" T="OpenRequestLineDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" MultiSelection="true" @bind-SelectedItems="_picked">
+                <HeaderContent>
+                    <MudTh><MudTableSortLabel T="OpenRequestLineDto" SortBy="@(x => x.RequestNo)">درخواست</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="OpenRequestLineDto" SortBy="@(x => x.RequestDate)">تاریخ</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="OpenRequestLineDto" SortBy="@(x => x.NeededBy)">تاریخ نیاز</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="OpenRequestLineDto" SortBy="@(x => x.ItemCode)">کالا</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="OpenRequestLineDto" SortBy="@(x => x.Remaining)">مانده</MudTableSortLabel></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd><span class="code">@Format.No(context.RequestNo)</span> ردیف @context.RowNo</MudTd>
+                    <MudTd><span class="code">@context.RequestDate</span></MudTd>
+                    <MudTd><span class="code">@context.NeededBy</span></MudTd>
+                    <MudTd><span class="code ml-1">@context.ItemCode</span> @context.ItemTitle @if (context.Description is not null) { <span class="select-hint">(@context.Description)</span> }</MudTd>
+                    <MudTd Class="num"><b>@context.Remaining.ToString("#,0.######")</b> <span class="select-hint">@context.UnitTitle</span></MudTd>
+                </RowTemplate>
+                <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddAsync" Disabled="_picked.Count == 0">افزودن @_picked.Count ردیف</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public EventCallback<List<OpenRequestLineDto>> OnPicked { get; set; }
+
+    private List<OpenRequestLineDto> _rows = [];
+    private HashSet<OpenRequestLineDto> _picked = [];
+    private bool _open;
+
+    /// <param name="taken">ردیف‌هایی که همین حالا در فرم هستند.</param>
+    public async Task OpenAsync(IEnumerable<long?> taken)
+    {
+        var r = await Backend.Run<PurchaseRequestService, List<OpenRequestLineDto>>(s => s.OpenLinesAsync(null, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        var skip = taken.ToHashSet();
+        _rows = r.Value!.Where(x => !skip.Contains(x.LineId)).ToList();
+        _picked = [];
+        _open = true;
+        StateHasChanged();
+    }
+
+    private Task AddAsync()
+    {
+        _open = false;
+        return OnPicked.InvokeAsync(_picked.OrderBy(p => p.RequestNo).ThenBy(p => p.RowNo).ToList());
+    }
+}

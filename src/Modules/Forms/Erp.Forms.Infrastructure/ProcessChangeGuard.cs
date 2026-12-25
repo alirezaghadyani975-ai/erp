@@ -15,7 +15,7 @@ public sealed class ProcessChangeGuard(CompanyConnection company, IServiceProvid
     private static readonly HashSet<string> Entities = BuiltInSubject.All.Select(s => s.Entity).ToHashSet();
 
     /// <summary>ستون‌هایی که گردش خود برنامه عوضشان می‌کند، نه اصلاح فرم (تأیید مشتری، موقت و دائم کردن سند، شماره قطعی، وضعیت مودیان).</summary>
-    private static readonly HashSet<string> Workflow = ["Status", "VoucherNo", "UpdatedAt", "ApprovedBy", "ApprovedAt", "TaxStatus"];
+    private static readonly HashSet<string> Workflow = ["Status", "VoucherNo", "UpdatedAt", "ApprovedBy", "ApprovedAt", "TaxStatus", "CloseReason"];
 
     public bool Watches(string entity) => Entities.Contains(entity);
 

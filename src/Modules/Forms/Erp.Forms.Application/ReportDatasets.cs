@@ -59,6 +59,34 @@ public static class ReportDatasets
                    {ItemColumns}, x.Quantity AS quantity, x.UnitPrice AS price, x.Discount AS discount, x.Amount AS amount, x.VatAmount AS vat
             FROM sls.QuoteLines x JOIN sls.Quotes q ON q.Id = x.QuoteId JOIN base.Persons p ON p.Id = q.CustomerId {ItemJoins}
             """),
+        new("sales_orders", "سفارش‌های فروش", "فروش", "هر ردیف سفارش فروش با مقدار تحویل‌شده و مانده؛ مانده سفارش بسته صفر است.", ["sls.order.view"],
+            [F("doc_no", "شماره", Number), F("date", "تاریخ", Date), F("delivery_date", "موعد تحویل", Date), F("customer", "مشتری", Person, "customer_name"), F("warehouse", "انبار", Text, pick: true), F("status", "وضعیت", Text, pick: true), .. ItemFields,
+                F("quantity", "مقدار", Number), F("done", "تحویل‌شده", Number), F("remaining", "مانده", Number), F("price", "فی", Amount), F("discount", "تخفیف", Amount), F("amount", "مبلغ خالص", Amount), F("remaining_amount", "مبلغ مانده", Amount),
+                F("customer_ref", "سفارش مشتری", Text), F("description", "شرح", Text)],
+            $"""
+            SELECT o.DocNo AS doc_no, o.DocDate AS [date], o.DeliveryDate AS delivery_date, o.CustomerId AS customer, p.DisplayName AS customer_name, w.Title AS warehouse,
+                   CASE WHEN r.Done >= x.Quantity THEN N'کامل' WHEN o.[Status] = 2 THEN N'بسته' WHEN r.Done > 0 THEN N'بخشی' ELSE N'تحویل‌نشده' END AS [status],
+                   {ItemColumns}, x.Quantity AS quantity, r.Done AS done, r.Remaining AS remaining, x.UnitPrice AS price, x.Discount AS discount, x.Amount AS amount, ROUND(x.Amount * r.Remaining / x.Quantity, 0) AS remaining_amount,
+                   o.CustomerRef AS customer_ref, o.[Description] AS [description]
+            FROM sls.OrderLines x JOIN sls.Orders o ON o.Id = x.OrderId JOIN sls.vOrderProgress r ON r.LineId = x.Id JOIN base.Persons p ON p.Id = o.CustomerId LEFT JOIN inv.Warehouses w ON w.Id = o.WarehouseId {ItemJoins}
+            """),
+        new("purchase_requests", "درخواست‌های خرید", "خرید", "هر ردیف درخواست خرید با مقدار سفارش‌شده و مانده.", ["pur.request.view"],
+            [F("doc_no", "شماره", Number), F("date", "تاریخ", Date), F("needed_by", "تاریخ نیاز", Date), F("requester", "درخواست‌کننده", Text, pick: true), F("center", "مرکز هزینه", Text, pick: true), .. ItemFields,
+                F("quantity", "مقدار", Number), F("ordered", "سفارش‌شده", Number), F("remaining", "مانده", Number), F("description", "شرح", Text)],
+            $"""
+            SELECT o.DocNo AS doc_no, o.DocDate AS [date], o.NeededBy AS needed_by, p.DisplayName AS requester, c.Title AS center, {ItemColumns}, x.Quantity AS quantity, r.Ordered AS ordered, r.Remaining AS remaining, o.[Description] AS [description]
+            FROM pur.RequestLines x JOIN pur.Requests o ON o.Id = x.RequestId JOIN pur.vRequestProgress r ON r.LineId = x.Id LEFT JOIN hr.Employees e ON e.Id = o.RequesterId LEFT JOIN base.Persons p ON p.Id = e.PersonId
+                 LEFT JOIN cost.CostCenters c ON c.Id = o.CenterId {ItemJoins}
+            """),
+        new("purchase_orders", "سفارش‌های خرید", "خرید", "هر ردیف سفارش خرید با مقدار رسیده و مانده؛ مانده سفارش بسته صفر است.", ["pur.order.view"],
+            [F("doc_no", "شماره", Number), F("date", "تاریخ", Date), F("delivery_date", "موعد تحویل", Date), F("supplier", "فروشنده", Person, "supplier_name"), F("warehouse", "انبار", Text, pick: true), F("status", "وضعیت", Text, pick: true), .. ItemFields,
+                F("quantity", "مقدار", Number), F("done", "رسیده", Number), F("remaining", "مانده", Number), F("price", "فی", Amount), F("discount", "تخفیف", Amount), F("amount", "مبلغ خالص", Amount), F("remaining_amount", "مبلغ مانده", Amount), F("description", "شرح", Text)],
+            $"""
+            SELECT o.DocNo AS doc_no, o.DocDate AS [date], o.DeliveryDate AS delivery_date, o.SupplierId AS supplier, p.DisplayName AS supplier_name, w.Title AS warehouse,
+                   CASE WHEN r.Done >= x.Quantity THEN N'کامل' WHEN o.[Status] = 2 THEN N'بسته' WHEN r.Done > 0 THEN N'بخشی' ELSE N'نرسیده' END AS [status],
+                   {ItemColumns}, x.Quantity AS quantity, r.Done AS done, r.Remaining AS remaining, x.UnitPrice AS price, x.Discount AS discount, x.Amount AS amount, ROUND(x.Amount * r.Remaining / x.Quantity, 0) AS remaining_amount, o.[Description] AS [description]
+            FROM pur.OrderLines x JOIN pur.Orders o ON o.Id = x.OrderId JOIN pur.vOrderProgress r ON r.LineId = x.Id JOIN base.Persons p ON p.Id = o.SupplierId JOIN inv.Warehouses w ON w.Id = o.WarehouseId {ItemJoins}
+            """),
         new("purchases", "خرید و برگشت از خرید", "خرید", "هر ردیف فاکتور خرید و برگشت؛ برگشت با علامت منفی می‌آید.", ["pur.report.view"],
             [F("kind", "نوع", Text, pick: true), F("doc_no", "شماره", Number), F("date", "تاریخ", Date), F("supplier", "فروشنده", Person, "supplier_name"), F("invoice_no", "شماره فاکتور فروشنده", Text), .. ItemFields,
                 F("quantity", "مقدار", Number), F("price", "فی", Amount), F("discount", "تخفیف", Amount), F("amount", "مبلغ خالص", Amount), F("vat", "ارزش افزوده", Amount), F("total", "مبلغ با ارزش افزوده", Amount), F("description", "شرح", Text)],

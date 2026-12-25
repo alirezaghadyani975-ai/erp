@@ -1,0 +1,96 @@
+@page "/purchases/requests"
+@inject Backend Backend
+@inject TabService Tabs
+@inject ISnackbar Snackbar
+
+<TabTitle Text="درخواست‌های خرید" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">درخواست‌های خرید</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
+    <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />
+    <IfAllowed Url="/purchases/suggestions">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Lightbulb" OnClick="@(() => Tabs.Go("/purchases/suggestions"))">پیشنهاد خرید</MudButton>
+    </IfAllowed>
+    <IfAllowed Url="/purchases/requests/new">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/purchases/requests/new"))">درخواست جدید</MudButton>
+    </IfAllowed>
+</MudStack>
+<PageHelp>
+    چه کالایی، چقدر و تا کی لازم است. درخواست با استعلام قیمت یا مستقیم با سفارش خرید تأمین می‌شود و تا سفارش کامل باز می‌ماند.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudTextField T="string" @bind-Value="_term" Immediate="true" DebounceInterval="300" OnDebounceIntervalElapsed="_ => LoadAsync()"
+                      Placeholder="درخواست‌کننده، مرکز، شماره یا شرح" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px" />
+        <div style="width:170px"><PersianDateField Value="@_from" ValueChanged="async v => { _from = v; await LoadAsync(); }" Label="از تاریخ" /></div>
+        <div style="width:170px"><PersianDateField Value="@_to" ValueChanged="async v => { _to = v; await LoadAsync(); }" Label="تا تاریخ" /></div>
+        <DateRangePicks From="@_from" To="@_to" Picked="async r => { (_from, _to) = r; await LoadAsync(); }" />
+        <MudCheckBox T="bool" Value="_openOnly" ValueChanged="async v => { _openOnly = v; await LoadAsync(); }" Label="فقط سفارش‌نشده‌ها" Dense="true" />
+    </MudStack>
+
+    <MudTable SortLabel="مرتب‌سازی" T="PurchaseRequestListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => Tabs.Go($"/purchases/requests/{a.Item!.Id}"))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="PurchaseRequestListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PurchaseRequestListItemDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PurchaseRequestListItemDto" SortBy="@(x => x.Requester)">درخواست‌کننده</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PurchaseRequestListItemDto" SortBy="@(x => x.Center)">مرکز هزینه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PurchaseRequestListItemDto" SortBy="@(x => x.NeededBy)">تاریخ نیاز</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="PurchaseRequestListItemDto" SortBy="@(x => x.LineCount)">تعداد ردیف</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PurchaseRequestListItemDto" SortBy="@(x => x.Progress)">وضعیت</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="PurchaseRequestListItemDto" SortBy="@(x => x.Description)">شرح</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@Format.No(context.DocNo)</span></MudTd>
+            <MudTd><span class="code">@context.Date</span></MudTd>
+            <MudTd>@context.Requester</MudTd>
+            <MudTd>@context.Center</MudTd>
+            <MudTd><span class="code">@context.NeededBy</span></MudTd>
+            <MudTd Class="num">@context.LineCount</MudTd>
+            <MudTd><OrderState Progress="context.Progress" Kind="OrderState.OrderKind.Request" Late="context.Late" /></MudTd>
+            <MudTd>@context.Description</MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">درخواست خریدی نیست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    /// <summary>از یادآوری: فقط مانده‌دارها.</summary>
+    [SupplyParameterFromQuery(Name = "open")] public bool? Open { get; set; }
+
+    private List<PurchaseRequestListItemDto> _rows = [];
+    private bool _loading = true, _openOnly;
+    private string? _term, _from, _to;
+
+    protected override Task OnInitializedAsync()
+    {
+        _openOnly = Open == true;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<PurchaseRequestService, List<PurchaseRequestListItemDto>>(s => s.ListAsync(_term, _from, _to, _openOnly, default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build("درخواست‌های خرید", [_from is null && _to is null ? null : $"از {_from} تا {_to}"],
+    [
+        new ExcelColumn<PurchaseRequestListItemDto>("شماره", r => Format.No(r.DocNo), ExcelKind.Code),
+        new("تاریخ", r => r.Date, ExcelKind.Code),
+        new("درخواست‌کننده", r => r.Requester),
+        new("مرکز هزینه", r => r.Center),
+        new("تاریخ نیاز", r => r.NeededBy, ExcelKind.Code),
+        new("تعداد ردیف", r => r.LineCount, ExcelKind.Number),
+        new("وضعیت", r => OrderState.Text(OrderState.OrderKind.Request, r.Progress) + (r.Late ? "، دیرکرد" : "")),
+        new("شرح", r => r.Description),
+    ], _rows);
+}

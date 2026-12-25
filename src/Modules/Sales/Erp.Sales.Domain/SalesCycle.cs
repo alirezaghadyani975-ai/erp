@@ -69,7 +69,7 @@ public class Quote : AggregateRoot<long>
             var discount = TradeMath.Rial(l.Discount);
             if (discount > gross) throw new DomainException($"ردیف {row}: تخفیف از مبلغ ردیف بیشتر است.");
             _lines.Add(new QuoteLine(row, l.ItemId, Math.Round(l.Quantity, 6), Math.Round(l.UnitPrice, 4), discount, gross - discount, TradeMath.Rial(l.VatAmount),
-                Lines3.Optional(l.Description, $"شرح ردیف {row}", 500)));
+                Lines3.Optional(l.Description, $"شرح ردیف {row}", 500), l.Pack));
         }
         GrossAmount = _lines.Sum(l => l.Amount + l.Discount);
         DiscountAmount = _lines.Sum(l => l.Discount);
@@ -87,8 +87,9 @@ public class QuoteLine
 {
     private QuoteLine() { } // EF
 
-    internal QuoteLine(short rowNo, int itemId, decimal quantity, decimal unitPrice, decimal discount, decimal amount, decimal vatAmount, string? description) =>
-        (RowNo, ItemId, Quantity, UnitPrice, Discount, Amount, VatAmount, Description) = (rowNo, itemId, quantity, unitPrice, discount, amount, vatAmount, description);
+    internal QuoteLine(short rowNo, int itemId, decimal quantity, decimal unitPrice, decimal discount, decimal amount, decimal vatAmount, string? description, PackInput? pack) =>
+        (RowNo, ItemId, Quantity, UnitPrice, Discount, Amount, VatAmount, Description, PackUnitId, PackQuantity) =
+        (rowNo, itemId, quantity, unitPrice, discount, amount, vatAmount, description, pack?.UnitId, pack is null ? null : Math.Round(pack.Quantity, 6));
 
     public long Id { get; private set; }
     public long QuoteId { get; private set; }
@@ -101,6 +102,9 @@ public class QuoteLine
     public decimal Amount { get; private set; }
     public decimal VatAmount { get; private set; }
     public string? Description { get; private set; }
+    /// <summary>مقدار با واحد فرعی، همان‌طور که نوشته شده.</summary>
+    public short? PackUnitId { get; private set; }
+    public decimal? PackQuantity { get; private set; }
 }
 
 /// <summary>لیست قیمت تاریخ‌دار (sls.PriceLists). یکی می‌تواند پیش‌فرض باشد: برای مشتری‌ای که لیست خودش را ندارد.</summary>

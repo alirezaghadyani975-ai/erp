@@ -246,6 +246,9 @@ public class PersonService(
         };
     }
 
+    /// <summary>نام یک شخص برای انتخاب‌گر (فرمی که فقط شناسه را دارد، مثل پیش‌نویس بازیابی‌شده)؛ مثل جستجو مجوز نمی‌خواهد.</summary>
+    public Task<string?> NameAsync(int id, CancellationToken ct) => db.Persons.Where(p => p.Id == id).Select(p => p.DisplayName).FirstOrDefaultAsync(ct);
+
     /// <summary>جستجوی اشخاص با نام، کد ملی، موبایل یا کد تفصیلی؛ با فیلتر نقش و گروه.</summary>
     public async Task<List<PersonListItemDto>> SearchAsync(string? term, short? roleId, int? groupId, bool includeInactive,
         CancellationToken ct, int max = 200)

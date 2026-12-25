@@ -57,6 +57,8 @@ public class ItemGroup : AggregateRoot<int>
 /// </summary>
 public class Item : AggregateRoot<int>
 {
+    private readonly List<ItemPack> _packs = [];
+
     private Item() { } // EF
 
     public Item(string code, string title, ItemGroup group, short unitId, string? taxItemId, bool vatExempt, string? barcode,
@@ -84,6 +86,23 @@ public class Item : AggregateRoot<int>
     public bool IsActive { get; private set; } = true;
     public string? Notes { get; private set; }
     public DateTime CreatedAt { get; private set; }
+
+    /// <summary>واحدهای فرعی (کارتن، بسته، ...) با ضریب به واحد اصلی.</summary>
+    public IReadOnlyList<ItemPack> Packs => _packs.AsReadOnly();
+
+    /// <summary>ضریب تازه روی فرم‌های ثبت‌شده اثر ندارد؛ مقدار آن‌ها به واحد اصلی ذخیره شده است.</summary>
+    public void SetPacks(IReadOnlyCollection<(short UnitId, decimal Factor)> packs)
+    {
+        if (packs.Count > 5) throw new DomainException("هر کالا حداکثر ۵ واحد فرعی دارد.");
+        if (packs.Any(p => p.UnitId <= 0)) throw new DomainException("واحد فرعی انتخاب نشده است.");
+        if (packs.Any(p => p.UnitId == UnitId)) throw new DomainException("واحد فرعی نباید همان واحد اصلی کالا باشد.");
+        if (packs.GroupBy(p => p.UnitId).Any(g => g.Count() > 1)) throw new DomainException("یک واحد فرعی دو بار آمده است.");
+        if (packs.Any(p => Math.Round(p.Factor, 6) <= 0)) throw new DomainException("ضریب واحد فرعی باید بزرگتر از صفر باشد.");
+        _packs.RemoveAll(x => packs.All(p => p.UnitId != x.UnitId));
+        foreach (var (unit, factor) in packs)
+            if (_packs.FirstOrDefault(x => x.UnitId == unit) is { } existing) existing.SetFactor(factor);
+            else _packs.Add(new ItemPack(unit, factor));
+    }
 
     public void Update(string code, string title, ItemGroup group, short unitId, string? taxItemId, bool vatExempt, string? barcode,
         decimal? salesPrice, string? notes, byte? categoryId = null, decimal? minStock = null, int? assetTypeId = null)
@@ -164,4 +183,19 @@ public class ItemCategory
         (InventoryAccountId, CanPurchase, CanSell, CanConsume, CanProductionInput, CanProductionOutput) =
             (inventoryAccountId, canPurchase, canSell, canConsume, canProductionInput, canProductionOutput);
     }
+}
+
+/// <summary>واحد فرعی کالا (inv.ItemPacks): هر واحد فرعی چند واحد اصلی است.</summary>
+public class ItemPack
+{
+    private ItemPack() { } // EF
+
+    internal ItemPack(short unitId, decimal factor) => (UnitId, Factor) = (unitId, Math.Round(factor, 6));
+
+    public int Id { get; private set; }
+    public int ItemId { get; private set; }
+    public short UnitId { get; private set; }
+    public decimal Factor { get; private set; }
+
+    internal void SetFactor(decimal factor) => Factor = Math.Round(factor, 6);
 }

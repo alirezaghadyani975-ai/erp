@@ -1,4 +1,5 @@
 @* ردیف‌های فاکتور خرید و فروش: کالا، مقدار، فی، تخفیف، مبلغ پس از تخفیف و ارزش افزوده ردیفی (به ریال گرد). *@
+@inject TabService Tabs
 
 <div style="overflow-x:auto">
 <table class="voucher-grid trade-lines">
@@ -6,7 +7,7 @@
         <tr>
             <th style="width:24px">#</th>
             <th style="min-width:180px">کالا / خدمت</th>
-            <th style="width:72px">مقدار</th>
+            <th style="width:92px">مقدار</th>
             <th style="width:145px">فی</th>
             <th style="width:110px">تخفیف</th>
             <th style="width:100px">پس از تخفیف</th>
@@ -20,10 +21,10 @@
             <tr @key="line">
                 <td class="code">@(i + 1)</td>
                 <td>
-                    @if (line.StockLineId is not null)
+                    @if (line.StockLineId is not null || line.OrderLineId is not null || line.Done > 0)
                     {
                         <div><span class="code ml-1">@line.Item?.Code</span> @line.Item?.Title</div>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">از @line.StockRef</MudText>
+                        @if (line.StockRef is not null) { <MudText Typo="Typo.caption" Color="Color.Secondary">از @line.StockRef</MudText> }
                     }
                     else
                     {
@@ -31,15 +32,23 @@
                                     Placeholder="@(StockMode ? "خدمت: کد یا نام" : "کد، نام یا بارکد")" ErrorText="کالا یا خدمت را انتخاب کنید"
                                     NewKind="@(StockMode ? ItemKind.Service : ItemKind.Goods)" />
                     }
+                    @if (line.RefUrl is { } url) { <MudLink Typo="Typo.caption" OnClick="@(() => Tabs.Go(url))">@line.RefText</MudLink> }
+                    @if (line.Done > 0) { <div class="stock-hint">@DoneTitle @line.Done.ToString("#,0.######") از @line.Quantity.ToString("#,0.######")</div> }
+                    @if (line.Item is { Kind: ItemKind.Goods } goods && Availability?.GetValueOrDefault(goods.Id) is { } a)
+                    {
+                        var need = line.Quantity - line.Done;
+                        <div class="stock-hint @(AvailabilityText is null && a.Available < need ? "short" : null)">
+                            @(AvailabilityText?.Invoke(a) ?? $"قابل فروش {a.Available:#,0.######}" + (a.OnOrder > 0 ? $"، در راه {a.OnOrder:#,0.######}" : ""))
+                        </div>
+                    }
                     @if (line.Item?.TaxItemId is null && line.Item is not null && WarnTaxId)
                     {
                         <MudText Typo="Typo.caption" Color="Color.Warning">شناسه مودیان ندارد</MudText>
                     }
                 </td>
                 <td>
-                    <MudNumericField T="decimal" @bind-Value="line.Quantity" @bind-Value:after="Notify" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num"
-                                     Disabled="@(ReadOnly || line.StockLineId is not null)" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                     HelperText="@line.Item?.UnitTitle" />
+                    <QtyCell Item="line.Item" @bind-Quantity="line.Quantity" @bind-Pack="line.Pack" Changed="Notify" Disabled="@(ReadOnly || line.StockLineId is not null)" />
+                    @if (line.PackText is not null) { <span class="select-hint">@line.PackText</span> }
                 </td>
                 <td>
                     <MudNumericField T="decimal" @bind-Value="line.UnitPrice" @bind-Value:after="Notify" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num"
@@ -70,7 +79,7 @@
                                            Color="@(HasDescription(line) ? Color.Primary : Color.Default)" aria-label="شرح ردیف" />
                         </MudTooltip>
                         <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error"
-                                       Disabled="@(Lines.Count == 1 && !StockMode)" OnClick="() => RemoveAsync(line)" aria-label="حذف ردیف" />
+                                       Disabled="@((Lines.Count == 1 && !StockMode) || line.Done > 0)" OnClick="() => RemoveAsync(line)" aria-label="حذف ردیف" />
                         </div>
                     }
                 </td>
@@ -114,7 +123,7 @@
         }
         @if (Defaults is not null && Lines.Any(l => l.Item is not null))
         {
-            <MudTooltip Text="فی همه ردیف‌ها دوباره از لیست قیمت مشتری و تاریخ فرم"><MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Sell" OnClick="RepriceAsync">فی از لیست قیمت</MudButton></MudTooltip>
+            <MudTooltip Text="@($"فی همه ردیف‌ها دوباره از {RepriceText}")"><MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Sell" OnClick="RepriceAsync">فی از @RepriceText</MudButton></MudTooltip>
         }
     </MudStack>
 }
@@ -134,6 +143,7 @@
                     <MudTh><MudTableSortLabel T="PendingStockLineDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
                     <MudTh><MudTableSortLabel T="PendingStockLineDto" SortBy="@(x => x.Warehouse)">انبار</MudTableSortLabel></MudTh>
                     <MudTh><MudTableSortLabel T="PendingStockLineDto" SortBy="@(x => x.ItemCode)">کالا</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="PendingStockLineDto" SortBy="@(x => x.OrderNo)">سفارش</MudTableSortLabel></MudTh>
                     <MudTh Class="num"><MudTableSortLabel T="PendingStockLineDto" SortBy="@(x => x.Quantity)">مقدار</MudTableSortLabel></MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -141,7 +151,8 @@
                     <MudTd><span class="code">@context.Date</span></MudTd>
                     <MudTd>@context.Warehouse</MudTd>
                     <MudTd><span class="code ml-1">@context.ItemCode</span> @context.ItemTitle</MudTd>
-                    <MudTd Class="num">@context.Quantity.ToString("#,0.######") <span class="select-hint">@context.UnitTitle</span></MudTd>
+                    <MudTd>@if (context.OrderNo is int o) { <span class="code">@Format.No(o)</span> }</MudTd>
+                    <MudTd Class="num">@context.Quantity.ToString("#,0.######") <span class="select-hint">@context.UnitTitle@(context.PackText is { } p ? $" ({p})" : "")</span></MudTd>
                 </RowTemplate>
             </MudTable>
         }
@@ -167,6 +178,19 @@
         public string? StockRef { get; set; }
         /// <summary>فی پیشنهادشده؛ تا کاربر دستش نزده با عوض شدن کالا دوباره پیشنهاد می‌شود.</summary>
         public decimal? Suggested { get; set; }
+        /// <summary>مقدار با واحد فرعی، همان‌طور که نوشته شده.</summary>
+        public PackInput? Pack { get; set; }
+        /// <summary>واحد فرعی ردیفی که از سند انبار آمده (فقط نمایش).</summary>
+        public string? PackText { get; set; }
+        /// <summary>فاکتور فروش: ردیف خدمت سفارش فروش.</summary>
+        public long? OrderLineId { get; set; }
+        /// <summary>سفارش خرید: ردیف درخواست خرید.</summary>
+        public long? RequestLineId { get; set; }
+        /// <summary>سفارش: تحویل‌شده یا رسیده؛ کالایش عوض و ردیفش حذف نمی‌شود.</summary>
+        public decimal Done { get; set; }
+        /// <summary>پیوند به سفارش یا درخواست مرجع.</summary>
+        public string? RefText { get; set; }
+        public string? RefUrl { get; set; }
 
         public decimal Gross => Math.Round(Quantity * UnitPrice, 0, MidpointRounding.AwayFromZero);
         public decimal Net => Gross - Math.Round(Discount, 0, MidpointRounding.AwayFromZero);
@@ -188,6 +212,15 @@
     [Parameter] public EventCallback Changed { get; set; }
     /// <summary>بعد از تلاش برای ذخیره: ردیف بدون کالا قرمز شود.</summary>
     [Parameter] public bool ShowErrors { get; set; }
+    /// <summary>موجودی قابل فروش کالاها زیر نام کالا (سفارش و پیش‌فاکتور).</summary>
+    [Parameter] public IReadOnlyDictionary<int, AvailabilityDto>? Availability { get; set; }
+    /// <summary>متن دیگری به‌جای «قابل فروش» (سفارش خرید: موجودی و در راه).</summary>
+    [Parameter] public Func<AvailabilityDto, string>? AvailabilityText { get; set; }
+    [Parameter] public string RepriceText { get; set; } = "لیست قیمت";
+    [Parameter] public string DoneTitle { get; set; } = "تحویل‌شده";
+    /// <summary>صفحه سفارش مرجع ردیف‌های سند انبار.</summary>
+    [Parameter] public string OrderUrl { get; set; } = "/sales/orders";
+    [Parameter] public string OrderTitle { get; set; } = "سفارش";
 
     /// <summary>
     /// ردیف‌های فاکتورنشده سند انبار (رسید خرید یا حواله فروش) برای انتخاب؛ null یعنی طرف حساب انتخاب نشده.
@@ -216,8 +249,9 @@
         foreach (var p in _picked.OrderBy(x => x.DocNo).ThenBy(x => x.RowNo))
         {
             var item = Items.FirstOrDefault(i => i.Id == p.ItemId);
-            var line = new LineModel { Item = item, Quantity = p.Quantity, UnitPrice = p.Price ?? 0, StockLineId = p.LineId, StockRef = p.Title, Vat = 0 };
-            Defaults?.Invoke(line);
+            var line = new LineModel { Item = item, Quantity = p.Quantity, UnitPrice = p.Price ?? 0, StockLineId = p.LineId, StockRef = p.Title, Vat = 0, PackText = p.PackText };
+            if (p.OrderId is long order) (line.Discount, line.RefText, line.RefUrl) = (p.Discount, $"{OrderTitle} {Format.No(p.OrderNo ?? 0)}", $"{OrderUrl}/{order}"); // فی و تخفیف سفارش
+            else Defaults?.Invoke(line);
             Lines.Add(line);
         }
         _pendingOpen = false;
@@ -273,12 +307,13 @@
     /// <summary>فی همه ردیف‌ها دوباره از لیست قیمت (بعد از عوض شدن مشتری یا تاریخ).</summary>
     private Task RepriceAsync()
     {
-        foreach (var l in Lines.Where(l => l.Item is not null)) Suggest(l);
+        foreach (var l in Lines.Where(l => l.Item is not null && (l.RefUrl is null || l.RequestLineId is not null))) Suggest(l); // فی ردیف سفارش فروش عوض نمی‌شود
         return Notify();
     }
 
     private async Task ItemChanged(LineModel line, ItemDto? item)
     {
+        if (line.Item?.Id != item?.Id) (line.Pack, line.Quantity) = (null, line.Pack?.Quantity ?? line.Quantity);
         line.Item = item;
         if (item is not null && UseSalesPrice && (line.UnitPrice == 0 || line.Suggested == line.UnitPrice)) Suggest(line);
         if (item?.VatExempt == true) line.Vat = 0;

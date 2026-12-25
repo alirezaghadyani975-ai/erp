@@ -61,7 +61,12 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
         var supplier = await db.Parties.Where(s => s.Id == invoice.SupplierId).Select(s => s.DisplayName).FirstOrDefaultAsync(ct);
         var vouchers = await posting.FindAsync(PurchaseInvoice.Module, PurchaseInvoice.DocType, [id], ct);
         var receiptIds = invoice.Lines.Where(l => l.ReceiptLineId is not null).Select(l => l.ReceiptLineId!.Value).ToList();
-        var receipts = await db.StockLines.Where(s => receiptIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Title, ct);
+        var receiptLines = await db.StockLines.Where(s => receiptIds.Contains(s.Id)).ToListAsync(ct);
+        var receipts = receiptLines.ToDictionary(s => s.Id, s => s.Title);
+        var orderOfReceipt = receiptLines.Where(s => s.PurchaseOrderLineId is not null).ToDictionary(s => s.Id, s => s.PurchaseOrderLineId!.Value);
+        var orderIds = orderOfReceipt.Values.Distinct().ToList();
+        var orders = orderIds.Count == 0 ? [] : await db.OrderLines.Where(o => orderIds.Contains(o.LineId)).ToDictionaryAsync(o => o.LineId, ct);
+        PurchaseOrderLineRef? OrderOf(PurchaseInvoiceLine l) => l.ReceiptLineId is long r && orderOfReceipt.TryGetValue(r, out var o) ? orders.GetValueOrDefault(o) : null;
 
         return new PurchaseInvoiceDto(invoice.Id, invoice.DocNo, PersianDate.ToPersian(invoice.DocDate), invoice.SupplierId,
             supplier ?? "?", invoice.PayableKind, invoice.InvoiceNo, invoice.InvoiceDate is { } d ? PersianDate.ToPersian(d) : null,
@@ -72,7 +77,7 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
                 var item = items.GetValueOrDefault(l.ItemId);
                 return new PurchaseLineDto(l.Id, l.RowNo, l.ItemId, item?.Code ?? "?", item?.Title ?? "?", item?.UnitTitle ?? "",
                     l.Quantity, l.UnitPrice, l.Discount, l.Amount, l.VatAmount, l.Description, returned.GetValueOrDefault(l.Id),
-                    l.ReceiptLineId, l.ReceiptLineId is long r ? receipts.GetValueOrDefault(r) : null);
+                    l.ReceiptLineId, l.ReceiptLineId is long r ? receipts.GetValueOrDefault(r) : null, OrderOf(l)?.DocNo, OrderOf(l)?.OrderId);
             }).ToList(),
             PurchaseVoucherDto.Of(vouchers.GetValueOrDefault(id)), returnCount);
     }
@@ -88,11 +93,17 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
             .OrderBy(s => s.DocDate).ThenBy(s => s.DocNo).ThenBy(s => s.RowNo).ToListAsync(ct);
         var itemIds = lines.Select(l => l.ItemId).Distinct().ToList();
         var items = await db.Items.Where(i => itemIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
+        var orderIds = lines.Where(l => l.PurchaseOrderLineId is not null).Select(l => l.PurchaseOrderLineId!.Value).Distinct().ToList();
+        var orders = await db.OrderLines.Where(o => orderIds.Contains(o.LineId)).ToDictionaryAsync(o => o.LineId, ct);
         return lines.Select(s =>
         {
             var item = items.GetValueOrDefault(s.ItemId);
+            var order = s.PurchaseOrderLineId is long o ? orders.GetValueOrDefault(o) : null;
             return new PendingStockLineDto(s.Id, s.DocId, s.DocType, s.DocNo, PersianDate.ToPersian(s.DocDate), s.WarehouseTitle, s.RowNo,
-                s.ItemId, item?.Code ?? "?", item?.Title ?? "?", item?.UnitTitle ?? "", s.Quantity, s.EnteredPrice);
+                s.ItemId, item?.Code ?? "?", item?.Title ?? "?", item?.UnitTitle ?? "", s.Quantity, order?.UnitPrice ?? s.EnteredPrice)
+            {
+                PackText = s.PackText, OrderNo = order?.DocNo, OrderId = order?.OrderId, Discount = order is null ? 0 : TradeMath.Rial(order.Discount * s.Quantity / order.Quantity)
+            };
         }).ToList();
     }
 

@@ -40,8 +40,9 @@ public class Warehouse : AggregateRoot<int>
 /// <summary>ردیف ورودی سند انبار.</summary>
 /// <param name="SourceLineId">برگشت: ردیف حواله فروش یا رسید خرید مبدأ.</param>
 /// <param name="EnteredPrice">اول دوره: فی (الزامی)؛ رسید خرید: فی تقریبی تا رسیدن فاکتور.</param>
+/// <param name="OrderLineId">حواله فروش: ردیف سفارش فروش؛ رسید خرید: ردیف سفارش خرید.</param>
 public sealed record StockLineInput(int ItemId, decimal Quantity, long? SourceLineId = null, int? CostFactorId = null,
-    int? CostCenterId = null, decimal? EnteredPrice = null, string? Description = null);
+    int? CostCenterId = null, decimal? EnteredPrice = null, string? Description = null, PackInput? Pack = null, long? OrderLineId = null);
 
 /// <summary>
 /// رسید یا حواله انبار (inv.StockDocs). سند حسابداری مستقیم ندارد؛ بها و سند با محاسبه ماهانه بهای تمام‌شده می‌آید.
@@ -122,7 +123,8 @@ public class StockDoc : AggregateRoot<long>
                 DocType.IsReturn() ? l.SourceLineId : null,
                 DocType == StockDocType.Consumption ? l.CostFactorId : null,
                 DocType == StockDocType.Consumption ? l.CostCenterId : null,
-                price, Warehouse.Optional(l.Description, $"شرح ردیف {row}", 500)));
+                price, Warehouse.Optional(l.Description, $"شرح ردیف {row}", 500), l.Pack,
+                DocType == StockDocType.SalesIssue ? l.OrderLineId : null, DocType == StockDocType.PurchaseReceipt ? l.OrderLineId : null));
         }
     }
 
@@ -258,8 +260,10 @@ public class StockDocLine
     private StockDocLine() { } // EF
 
     internal StockDocLine(short rowNo, int itemId, decimal quantity, long? sourceLineId, int? costFactorId, int? costCenterId,
-        decimal? enteredPrice, string? description)
+        decimal? enteredPrice, string? description, PackInput? pack = null, long? salesOrderLineId = null, long? purchaseOrderLineId = null)
     {
+        (PackUnitId, PackQuantity) = (pack?.UnitId, pack is null ? null : Math.Round(pack.Quantity, 6));
+        (SalesOrderLineId, PurchaseOrderLineId) = (salesOrderLineId, purchaseOrderLineId);
         RowNo = rowNo;
         ItemId = itemId;
         Quantity = quantity;
@@ -283,4 +287,10 @@ public class StockDocLine
     public decimal? UnitCost { get; private set; }
     public decimal? Amount { get; private set; }
     public string? Description { get; private set; }
+    /// <summary>مقداری که کاربر با واحد فرعی نوشته؛ محاسبه‌ها همیشه با <see cref="Quantity"/> است.</summary>
+    public short? PackUnitId { get; private set; }
+    public decimal? PackQuantity { get; private set; }
+    public long? SalesOrderLineId { get; private set; }
+    public long? PurchaseOrderLineId { get; private set; }
+    public long? OrderLineId => SalesOrderLineId ?? PurchaseOrderLineId;
 }

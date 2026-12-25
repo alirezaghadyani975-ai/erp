@@ -64,7 +64,12 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
             : null;
         var vouchers = await posting.FindAsync(SalesInvoice.Module, SalesInvoice.DocType, [id], ct);
         var issueIds = invoice.Lines.Where(l => l.IssueLineId is not null).Select(l => l.IssueLineId!.Value).ToList();
-        var issues = await db.StockLines.Where(s => issueIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Title, ct);
+        var issueLines = await db.StockLines.Where(s => issueIds.Contains(s.Id)).ToListAsync(ct);
+        var issues = issueLines.ToDictionary(s => s.Id, s => s.Title);
+        var orderOfIssue = issueLines.Where(s => s.SalesOrderLineId is not null).ToDictionary(s => s.Id, s => s.SalesOrderLineId!.Value);
+        var orderIds = orderOfIssue.Values.Concat(invoice.Lines.Where(l => l.OrderLineId is not null).Select(l => l.OrderLineId!.Value)).Distinct().ToList();
+        var orders = orderIds.Count == 0 ? [] : await db.OrderLines.Where(o => orderIds.Contains(o.LineId)).ToDictionaryAsync(o => o.LineId, ct);
+        SalesOrderLineRef? OrderOf(SalesInvoiceLine l) => (l.OrderLineId ?? (l.IssueLineId is long i && orderOfIssue.TryGetValue(i, out var o) ? o : null)) is long line ? orders.GetValueOrDefault(line) : null;
 
         var status = (await settlements.StatusAsync(InvoiceKind.Sales, [id], ct)).GetValueOrDefault(id);
         var quoteNo = invoice.QuoteId is long q ? await db.Quotes.Where(x => x.Id == q).Select(x => (int?)x.DocNo).FirstOrDefaultAsync(ct) : null;
@@ -76,7 +81,7 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
                 var item = items.GetValueOrDefault(l.ItemId);
                 return new SalesLineDto(l.Id, l.RowNo, l.ItemId, item?.Code ?? "?", item?.Title ?? "?", item?.UnitTitle ?? "",
                     l.Quantity, l.UnitPrice, l.Discount, l.Amount, l.VatAmount, l.Description, returned.GetValueOrDefault(l.Id),
-                    l.IssueLineId, l.IssueLineId is long s ? issues.GetValueOrDefault(s) : null);
+                    l.IssueLineId, l.IssueLineId is long s ? issues.GetValueOrDefault(s) : null, l.OrderLineId, OrderOf(l)?.DocNo, OrderOf(l)?.OrderId);
             }).ToList(),
             SalesVoucherDto.Of(vouchers.GetValueOrDefault(id)), returnCount, invoice.DueDate is { } due ? PersianDate.ToPersian(due) : null, invoice.QuoteId, quoteNo,
             status?.Due ?? invoice.Total, status?.Settled ?? 0);
@@ -93,11 +98,17 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
             .OrderBy(s => s.DocDate).ThenBy(s => s.DocNo).ThenBy(s => s.RowNo).ToListAsync(ct);
         var itemIds = lines.Select(l => l.ItemId).Distinct().ToList();
         var items = await db.Items.Where(i => itemIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
+        var orderIds = lines.Where(l => l.SalesOrderLineId is not null).Select(l => l.SalesOrderLineId!.Value).Distinct().ToList();
+        var orders = await db.OrderLines.Where(o => orderIds.Contains(o.LineId)).ToDictionaryAsync(o => o.LineId, ct);
         return lines.Select(s =>
         {
             var item = items.GetValueOrDefault(s.ItemId);
+            var order = s.SalesOrderLineId is long o ? orders.GetValueOrDefault(o) : null;
             return new PendingStockLineDto(s.Id, s.DocId, s.DocType, s.DocNo, PersianDate.ToPersian(s.DocDate), s.WarehouseTitle, s.RowNo,
-                s.ItemId, item?.Code ?? "?", item?.Title ?? "?", item?.UnitTitle ?? "", s.Quantity, item?.SalesPrice);
+                s.ItemId, item?.Code ?? "?", item?.Title ?? "?", item?.UnitTitle ?? "", s.Quantity, order?.UnitPrice ?? item?.SalesPrice)
+            {
+                PackText = s.PackText, OrderNo = order?.DocNo, OrderId = order?.OrderId, Discount = order is null ? 0 : TradeMath.Rial(order.Discount * s.Quantity / order.Quantity)
+            };
         }).ToList();
     }
 
@@ -187,11 +198,24 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
             .Where(x => x.IssueLineId != null && issueIds.Contains(x.IssueLineId.Value))
             .ToDictionaryAsync(x => x.IssueLineId!.Value, x => x.DocNo, ct);
 
+        // خدمت سفارش: مانده بدون ردیف‌های همین فاکتور (در اصلاح، ردیف‌های قبلی پیش از این حذف شده‌اند)
+        var orderIds = request.Lines.Where(l => l.OrderLineId is not null).Select(l => l.OrderLineId!.Value).Distinct().ToList();
+        var orders = orderIds.Count == 0 ? [] : await db.OrderLines.Where(o => orderIds.Contains(o.LineId)).ToDictionaryAsync(o => o.LineId, ct);
+
         var row = 0;
         foreach (var line in request.Lines)
         {
             row++;
             var item = items.GetValueOrDefault(line.ItemId) ?? throw new DomainException($"ردیف {row}: کالا انتخاب نشده یا پیدا نشد.");
+            if (line.OrderLineId is long ol)
+            {
+                if (item.Kind != ItemKind.Service) throw new DomainException($"ردیف {row}: «{item.Title}» کالاست و از راه حواله به سفارش وصل می‌شود.");
+                var order = orders.GetValueOrDefault(ol) ?? throw new DomainException($"ردیف {row}: ردیف سفارش فروش پیدا نشد.");
+                if (order.PartyId != request.CustomerId || order.ItemId != line.ItemId) throw new DomainException($"ردیف {row}: سفارش فروش {order.DocNo:000000} مال این مشتری یا این خدمت نیست.");
+                var asked = request.Lines.Where(l => l.OrderLineId == ol).Sum(l => l.Quantity);
+                if (order.Done + asked > order.Quantity) throw new DomainException($"ردیف {row}: از «{item.Title}» در سفارش {order.DocNo:000000} فقط {Math.Max(order.Quantity - order.Done, 0):#,0.######} مانده است.");
+                await gate.DemandApprovedAsync("SalesOrder", order.OrderId, ct);
+            }
             if (!item.IsActive && !previous.Contains(item.Id)) throw new DomainException($"ردیف {row}: «{item.Title}» غیرفعال است.");
             if (item.VatExempt && line.VatAmount != 0) throw new DomainException($"ردیف {row}: «{item.Title}» معاف از ارزش افزوده است.");
             if (item.Kind == ItemKind.Service)
@@ -217,7 +241,7 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
         if (request.QuoteId is long approved && invoice.QuoteId != approved) await gate.DemandApprovedAsync("Quote", approved, ct);
         invoice.SetTerms(string.IsNullOrWhiteSpace(request.DueDate) ? null : PersianDate.Parse(request.DueDate), request.QuoteId);
         invoice.SetLines(request.Lines.Select(l => new SalesLineInput(l.ItemId, l.Quantity, l.UnitPrice, l.Discount, l.VatAmount, l.Description,
-                items[l.ItemId].Kind == ItemKind.Goods ? l.IssueLineId : null)),
+                items[l.ItemId].Kind == ItemKind.Goods ? l.IssueLineId : null, items[l.ItemId].Kind == ItemKind.Service ? l.OrderLineId : null)),
             request.CashAmount);
         return (customer, items);
     }

@@ -43,6 +43,15 @@ public sealed record BuiltInSubject(string Entity, string Title, string Url, str
                    CASE WHEN EXISTS (SELECT 1 FROM sls.SalesInvoices i WHERE i.QuoteId = q.Id) THEN 1 ELSE 0 END AS F8, q.[Description] AS F9
             FROM sls.Quotes q JOIN base.Persons p ON p.Id = q.CustomerId WHERE q.Id = @id
             """),
+        new("SalesOrder", "سفارش فروش", "/sales/orders", "sls.order.view", "حواله فروش و فاکتور از روی سفارش",
+            Fields((1, FieldType.Person, "مشتری"), (2, FieldType.Amount, "مبلغ کل"), (3, FieldType.Number, "درصد تخفیف"), (4, FieldType.Date, "تاریخ تحویل"), (5, FieldType.Number, "تعداد ردیف"),
+                (6, FieldType.Amount, "بدهی فعلی مشتری"), (7, FieldType.Number, "شماره پیش‌فاکتور"), (8, FieldType.LongText, "شرح")),
+            """
+            SELECT o.DocNo, o.DocDate, o.CreatedBy, o.CustomerId AS F1, p.DisplayName AS F1_T, o.GrossAmount - o.DiscountAmount + o.VatAmount AS F2,
+                   CASE WHEN o.GrossAmount = 0 THEN 0 ELSE ROUND(100 * o.DiscountAmount / o.GrossAmount, 2) END AS F3, o.DeliveryDate AS F4, (SELECT COUNT(*) FROM sls.OrderLines l WHERE l.OrderId = o.Id) AS F5,
+                   (SELECT x.Balance FROM sls.vCustomerExposure x WHERE x.PersonId = o.CustomerId) AS F6, (SELECT q.DocNo FROM sls.Quotes q WHERE q.Id = o.QuoteId) AS F7, o.[Description] AS F8
+            FROM sls.Orders o JOIN base.Persons p ON p.Id = o.CustomerId WHERE o.Id = @id
+            """),
         new("SalesInvoice", "فاکتور فروش", "/sales", "sls.invoice.view", null,
             Fields((1, FieldType.Person, "مشتری"), (2, FieldType.Amount, "مبلغ کل"), (3, FieldType.Number, "درصد تخفیف"), (4, FieldType.Amount, "تخفیف"), (5, FieldType.Date, "سررسید"),
                 (6, FieldType.Amount, "وصول‌شده"), (7, FieldType.Amount, "مانده"), (8, FieldType.LongText, "شرح")),
@@ -56,6 +65,31 @@ public sealed record BuiltInSubject(string Entity, string Title, string Url, str
             """
             SELECT r.DocNo, r.DocDate, r.CreatedBy, i.CustomerId AS F1, p.DisplayName AS F1_T, r.GrossAmount - r.DiscountAmount + r.VatAmount AS F2, i.DocNo AS F3, r.[Description] AS F4
             FROM sls.SalesReturns r JOIN sls.SalesInvoices i ON i.Id = r.InvoiceId JOIN base.Persons p ON p.Id = i.CustomerId WHERE r.Id = @id
+            """),
+        new("PurchaseRequest", "درخواست خرید", "/purchases/requests", "pur.request.view", "استعلام و سفارش خرید از روی درخواست",
+            Fields((1, FieldType.Text, "درخواست‌کننده"), (2, FieldType.CostCenter, "مرکز هزینه"), (3, FieldType.Date, "تاریخ نیاز"), (4, FieldType.Number, "تعداد ردیف"), (5, FieldType.Amount, "برآورد با آخرین فی خرید"), (6, FieldType.LongText, "شرح")),
+            """
+            SELECT r.DocNo, r.DocDate, r.CreatedBy, p.DisplayName AS F1, r.CenterId AS F2, c.Title AS F2_T, r.NeededBy AS F3, (SELECT COUNT(*) FROM pur.RequestLines l WHERE l.RequestId = r.Id) AS F4,
+                   (SELECT ISNULL(SUM(ROUND(l.Quantity * x.UnitPrice, 0)), 0) FROM pur.RequestLines l
+                    CROSS APPLY (SELECT TOP (1) v.UnitPrice FROM pur.PurchaseInvoiceLines v JOIN pur.PurchaseInvoices i ON i.Id = v.InvoiceId WHERE v.ItemId = l.ItemId ORDER BY i.DocDate DESC, i.DocNo DESC) x
+                    WHERE l.RequestId = r.Id) AS F5, r.[Description] AS F6
+            FROM pur.Requests r LEFT JOIN hr.Employees e ON e.Id = r.RequesterId LEFT JOIN base.Persons p ON p.Id = e.PersonId LEFT JOIN cost.CostCenters c ON c.Id = r.CenterId WHERE r.Id = @id
+            """),
+        new("PurchaseInquiry", "استعلام قیمت خرید", "/purchases/inquiries", "pur.inquiry.view", "سفارش خرید از روی استعلام",
+            Fields((1, FieldType.Number, "تعداد ردیف"), (2, FieldType.Number, "تعداد فروشنده"), (3, FieldType.Amount, "جمع فروشنده‌های انتخاب‌شده"), (4, FieldType.Number, "ردیف‌های بی‌انتخاب"), (5, FieldType.LongText, "شرح")),
+            """
+            SELECT q.DocNo, q.DocDate, q.CreatedBy, (SELECT COUNT(*) FROM pur.InquiryLines l WHERE l.InquiryId = q.Id) AS F1, (SELECT COUNT(*) FROM pur.InquiryOffers o WHERE o.InquiryId = q.Id) AS F2,
+                   (SELECT ISNULL(SUM(ROUND(l.Quantity * x.UnitPrice, 0)), 0) FROM pur.InquiryLines l JOIN pur.InquiryOffers o ON o.InquiryId = l.InquiryId AND o.SupplierId = l.WinnerId
+                    JOIN pur.InquiryPrices x ON x.OfferId = o.Id AND x.LineRowNo = l.RowNo WHERE l.InquiryId = q.Id) AS F3,
+                   (SELECT COUNT(*) FROM pur.InquiryLines l WHERE l.InquiryId = q.Id AND l.WinnerId IS NULL) AS F4, q.[Description] AS F5
+            FROM pur.Inquiries q WHERE q.Id = @id
+            """),
+        new("PurchaseOrder", "سفارش خرید", "/purchases/orders", "pur.order.view", "رسید خرید از روی سفارش",
+            Fields((1, FieldType.Person, "فروشنده"), (2, FieldType.Amount, "مبلغ کل"), (3, FieldType.Date, "تاریخ تحویل"), (4, FieldType.Number, "تعداد ردیف"), (5, FieldType.Text, "انبار"), (6, FieldType.LongText, "شرح")),
+            """
+            SELECT o.DocNo, o.DocDate, o.CreatedBy, o.SupplierId AS F1, p.DisplayName AS F1_T, o.GrossAmount - o.DiscountAmount + o.VatAmount AS F2, o.DeliveryDate AS F3,
+                   (SELECT COUNT(*) FROM pur.OrderLines l WHERE l.OrderId = o.Id) AS F4, w.Title AS F5, o.[Description] AS F6
+            FROM pur.Orders o JOIN base.Persons p ON p.Id = o.SupplierId JOIN inv.Warehouses w ON w.Id = o.WarehouseId WHERE o.Id = @id
             """),
         new("PurchaseInvoice", "فاکتور خرید", "/purchases", "pur.invoice.view", "تسویه و پرداخت فاکتور",
             Fields((1, FieldType.Person, "فروشنده"), (2, FieldType.Amount, "مبلغ کل"), (3, FieldType.Text, "شماره فاکتور فروشنده"), (4, FieldType.Amount, "پرداخت‌شده"), (5, FieldType.Amount, "مانده"), (6, FieldType.LongText, "شرح")),

@@ -51,6 +51,22 @@ public sealed class FormSearchService(IServiceProvider services, IAccessControl 
                 foreach (var f in await sales.Quotes.AsNoTracking().Where(f => f.DocNo == n)
                              .Select(f => new { f.Id, f.DocDate, Party = sales.Customers.Where(c => c.Id == f.CustomerId).Select(c => c.DisplayName).FirstOrDefault() }).ToListAsync(ct))
                     Add($"پیش‌فاکتور {No(n)}", f.DocDate, f.Party, "/sales/quotes", "Quote", f.Id);
+            if (access.Has(SalesPermissions.OrderView))
+                foreach (var f in await sales.Orders.AsNoTracking().Where(f => f.DocNo == n)
+                             .Select(f => new { f.Id, f.DocDate, Party = sales.Customers.Where(c => c.Id == f.CustomerId).Select(c => c.DisplayName).FirstOrDefault() }).ToListAsync(ct))
+                    Add($"سفارش فروش {No(n)}", f.DocDate, f.Party, "/sales/orders", "SalesOrder", f.Id);
+            var buying = S<IPurchasesDbContext>();
+            if (access.Has(PurchasePermissions.OrderView))
+                foreach (var f in await buying.Orders.AsNoTracking().Where(f => f.DocNo == n)
+                             .Select(f => new { f.Id, f.DocDate, Party = buying.Parties.Where(c => c.Id == f.SupplierId).Select(c => c.DisplayName).FirstOrDefault() }).ToListAsync(ct))
+                    Add($"سفارش خرید {No(n)}", f.DocDate, f.Party, "/purchases/orders", "PurchaseOrder", f.Id);
+            if (access.Has(PurchasePermissions.RequestView))
+                foreach (var f in await buying.Requests.AsNoTracking().Where(f => f.DocNo == n)
+                             .Select(f => new { f.Id, f.DocDate, Party = buying.Employees.Where(e => e.Id == f.RequesterId).Select(e => e.Title).FirstOrDefault() }).ToListAsync(ct))
+                    Add($"درخواست خرید {No(n)}", f.DocDate, f.Party, "/purchases/requests", "PurchaseRequest", f.Id);
+            if (access.Has(PurchasePermissions.InquiryView))
+                foreach (var f in await buying.Inquiries.AsNoTracking().Where(f => f.DocNo == n).Select(f => new { f.Id, f.DocDate, f.Description }).ToListAsync(ct))
+                    Add($"استعلام قیمت {No(n)}", f.DocDate, f.Description, "/purchases/inquiries", "PurchaseInquiry", f.Id);
             if (access.Has(SalesPermissions.ReturnView))
                 foreach (var f in await sales.SalesReturns.AsNoTracking().Where(f => f.DocNo == n).Select(f => new { f.Id, f.DocDate }).ToListAsync(ct))
                     Add($"برگشت از فروش {No(n)}", f.DocDate, null, "/sales/returns", "SalesReturn", f.Id);

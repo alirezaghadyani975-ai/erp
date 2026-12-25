@@ -19,6 +19,10 @@ public class SalesDbContext : DbContext, ISalesDbContext
     public IQueryable<SalesInvoice> SalesInvoices => Set<SalesInvoice>();
     public IQueryable<SalesReturn> SalesReturns => Set<SalesReturn>();
     public IQueryable<Quote> Quotes => Set<Quote>();
+    public IQueryable<SalesOrder> Orders => Set<SalesOrder>();
+    public IQueryable<SalesOrderLineRef> OrderLines => Set<SalesOrderLineRef>().AsNoTracking();
+    public IQueryable<WarehouseRef> Warehouses => Set<WarehouseRef>().AsNoTracking();
+    public IQueryable<PackUnitRef> Units => Set<PackUnitRef>().AsNoTracking();
     public IQueryable<PriceList> PriceLists => Set<PriceList>();
     public IQueryable<CustomerTerms> CustomerTerms => Set<CustomerTerms>();
     public IQueryable<ExposureRef> Exposures => Set<ExposureRef>().AsNoTracking();
@@ -119,8 +123,36 @@ public class SalesDbContext : DbContext, ISalesDbContext
             e.Property(l => l.Discount).HasPrecision(24, 4);
             e.Property(l => l.Amount).HasPrecision(24, 4);
             e.Property(l => l.VatAmount).HasPrecision(24, 4);
+            e.Property(l => l.PackQuantity).HasPrecision(24, 6);
             e.Property(l => l.Description).HasMaxLength(500);
         });
+        b.Entity<SalesOrder>(e =>
+        {
+            e.ToTable("Orders", "sls");
+            e.HasKey(o => o.Id);
+            foreach (var p in new[] { nameof(SalesOrder.GrossAmount), nameof(SalesOrder.DiscountAmount), nameof(SalesOrder.VatAmount) }) e.Property(p).HasPrecision(24, 4);
+            foreach (var p in new[] { nameof(SalesOrder.CreatedAt), nameof(SalesOrder.UpdatedAt) }) e.Property(p).HasColumnType("datetime2(0)");
+            e.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.OrderId).OnDelete(DeleteBehavior.Cascade);
+            e.Navigation(o => o.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
+            e.Ignore(o => o.DomainEvents);
+            e.Ignore(o => o.Total);
+        });
+        b.Entity<SalesOrderLine>(e =>
+        {
+            e.ToTable("OrderLines", "sls");
+            e.HasKey(l => l.Id);
+            foreach (var p in new[] { nameof(SalesOrderLine.Quantity), nameof(SalesOrderLine.PackQuantity) }) e.Property(p).HasPrecision(24, 6);
+            foreach (var p in new[] { nameof(SalesOrderLine.UnitPrice), nameof(SalesOrderLine.Discount), nameof(SalesOrderLine.Amount), nameof(SalesOrderLine.VatAmount) }) e.Property(p).HasPrecision(24, 4);
+        });
+        b.Entity<SalesOrderLineRef>(e =>
+        {
+            e.HasKey(l => l.LineId);
+            e.ToSqlQuery(SalesOrderLineRef.Sql);
+            foreach (var p in new[] { nameof(OrderLineRef.Quantity), nameof(OrderLineRef.Done), nameof(OrderLineRef.Remaining) }) e.Property(p).HasPrecision(24, 6);
+            foreach (var p in new[] { nameof(OrderLineRef.UnitPrice), nameof(OrderLineRef.Discount) }) e.Property(p).HasPrecision(24, 4);
+        });
+        b.Entity<WarehouseRef>(e => { e.HasKey(w => w.Id); e.ToSqlQuery("SELECT Id, Title, IsActive FROM inv.Warehouses"); });
+        b.Entity<PackUnitRef>(e => { e.HasKey(u => u.Id); e.ToSqlQuery("SELECT Id, Title FROM base.Units"); });
         b.Entity<PriceList>(e =>
         {
             e.ToTable("PriceLists", "sls");
@@ -157,6 +189,8 @@ public class SalesDbContext : DbContext, ISalesDbContext
         {
             e.HasKey(l => l.Id);
             e.Ignore(l => l.Title);
+            e.Ignore(l => l.PackText);
+            e.Property(l => l.PackQuantity).HasPrecision(24, 6);
             e.Property(l => l.Quantity).HasPrecision(24, 6);
             e.Property(l => l.EnteredPrice).HasPrecision(24, 4);
             e.Property(l => l.CostAmount).HasPrecision(24, 4);
@@ -176,8 +210,8 @@ public class SalesDbContext : DbContext, ISalesDbContext
             e.HasKey(i => i.Id);
             e.ToSqlQuery("""
                 SELECT i.Id, i.Code, i.Title, i.Kind, i.IsActive, i.VatExempt, u.Title AS UnitTitle, g.SalesAccountId, g.SalesReturnAccountId,
-                       i.SalesPrice
-                FROM inv.Items i JOIN inv.ItemGroups g ON g.Id = i.GroupId JOIN base.Units u ON u.Id = i.UnitId
+                       i.SalesPrice, CAST(ISNULL(c.CanSell, 1) AS BIT) AS CanSell
+                FROM inv.Items i JOIN inv.ItemGroups g ON g.Id = i.GroupId JOIN base.Units u ON u.Id = i.UnitId LEFT JOIN inv.ItemCategories c ON c.Id = i.CategoryId
                 """);
         });
         b.Entity<DetailRef>(e =>

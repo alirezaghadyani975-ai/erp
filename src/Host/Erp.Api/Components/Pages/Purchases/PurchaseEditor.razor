@@ -115,7 +115,7 @@
         <VatRateHint Date="@_date" />
     </MudStack>
     <TradeLines Lines="_lines" Items="_items" Date="@_date" ReadOnly="ReadOnly" GoodsOnly="true" ShowErrors="_check" Changed="() => { }"
-                LoadPending="LoadPendingAsync" StockTitle="رسید خرید" />
+                LoadPending="LoadPendingAsync" StockTitle="رسید خرید" OrderUrl="/purchases/orders" OrderTitle="سفارش خرید" />
     @if (_returned.Count > 0)
     {
         <MudText Typo="Typo.caption" Color="Color.Warning" Class="mt-1">
@@ -189,7 +189,8 @@
         _lines = x.Lines.Select(l => new TradeLines.LineModel
         {
             Id = l.Id, Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, UnitPrice = l.UnitPrice,
-            Discount = l.Discount, Vat = l.VatAmount, Description = l.Description, StockLineId = l.ReceiptLineId, StockRef = l.Receipt
+            Discount = l.Discount, Vat = l.VatAmount, Description = l.Description, StockLineId = l.ReceiptLineId, StockRef = l.Receipt,
+            RefText = l.OrderNo is int no ? $"سفارش خرید {Format.No(no)}" : null, RefUrl = l.OrderId is long oid ? $"/purchases/orders/{oid}" : null
         }).ToList();
         _returned = x.Lines.Where(l => l.ReturnedQuantity > 0).ToList();
     }

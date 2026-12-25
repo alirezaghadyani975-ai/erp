@@ -38,8 +38,8 @@ public sealed class StockLineRef
 {
     public const string Sql = """
         SELECT l.Id, l.DocId, d.DocType, d.DocNo, d.DocDate, d.WarehouseId, w.Title AS WarehouseTitle, d.PartyId,
-               l.RowNo, l.ItemId, l.Quantity, l.SourceLineId, l.EnteredPrice, l.Amount AS CostAmount
-        FROM inv.StockDocLines l JOIN inv.StockDocs d ON d.Id = l.DocId JOIN inv.Warehouses w ON w.Id = d.WarehouseId
+               l.RowNo, l.ItemId, l.Quantity, l.SourceLineId, l.EnteredPrice, l.Amount AS CostAmount, l.SalesOrderLineId, l.PurchaseOrderLineId, l.PackQuantity, u.Title AS PackUnit
+        FROM inv.StockDocLines l JOIN inv.StockDocs d ON d.Id = l.DocId JOIN inv.Warehouses w ON w.Id = d.WarehouseId LEFT JOIN base.Units u ON u.Id = l.PackUnitId
         """;
 
     public long Id { get; init; }
@@ -57,6 +57,14 @@ public sealed class StockLineRef
     public decimal? EnteredPrice { get; init; }
     /// <summary>بهای محاسبه‌شده ردیف (بعد از محاسبه بهای تمام‌شده ماه؛ قبل از آن null).</summary>
     public decimal? CostAmount { get; init; }
+    /// <summary>ردیف سفارش فروش (حواله) یا سفارش خرید (رسید) که با این ردیف تحویل شده.</summary>
+    public long? SalesOrderLineId { get; init; }
+    public long? PurchaseOrderLineId { get; init; }
+    public decimal? PackQuantity { get; init; }
+    public string? PackUnit { get; init; }
+
+    /// <summary>مقدار با واحد فرعی، مثل «10 کارتن»؛ null = با واحد اصلی نوشته شده.</summary>
+    public string? PackText => PackQuantity is { } q ? $"{q:0.######} {PackUnit}" : null;
 
     /// <summary>مثل «رسید خرید 000003 ردیف 2».</summary>
     public string Title => $"{DocType.Title()} {DocNo:000000} ردیف {RowNo}";
@@ -68,6 +76,12 @@ public sealed class StockLineRef
 public sealed record PendingStockLineDto(long LineId, long DocId, StockDocType DocType, int DocNo, string Date, string Warehouse, short RowNo,
     int ItemId, string ItemCode, string ItemTitle, string UnitTitle, decimal Quantity, decimal? Price, long? InvoiceLineId = null)
 {
+    /// <summary>سفارشی که این ردیف از آن تحویل شده؛ فی و تخفیف (به نسبت مقدار) همان سفارش است.</summary>
+    public int? OrderNo { get; init; }
+    public long? OrderId { get; init; }
+    public decimal Discount { get; init; }
+    public string? PackText { get; init; }
+
     public string Title => $"{DocType.Title()} {DocNo:000000} ردیف {RowNo}";
 }
 

@@ -16,7 +16,7 @@
     </IfAllowed>
 </MudStack>
 <PageHelp>
-    پیش‌فاکتور سند حسابداری ندارد و موجودی را کم نمی‌کند. بعد از تأیید مشتری، حواله فروش و فاکتور فروش از روی همان پر می‌شوند.
+    پیش‌فاکتور سند حسابداری ندارد و موجودی را کم نمی‌کند. بعد از تأیید مشتری، سفارش فروش یا مستقیم حواله و فاکتور فروش از روی همان پر می‌شوند.
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
@@ -46,7 +46,7 @@
             <MudTd><span class="code">@context.Date</span></MudTd>
             <MudTd>@context.CustomerName</MudTd>
             <MudTd><span class="code">@context.ValidUntil</span></MudTd>
-            <MudTd><MudChip T="string" Size="Size.Small" Color="@(context.InvoiceNo is not null ? Color.Success : context.Expired ? Color.Warning : QuoteEditor.StatusColor(context.Status))">@State(context)</MudChip></MudTd>
+            <MudTd><MudChip T="string" Size="Size.Small" Color="@((context.InvoiceNo ?? context.OrderNo) is not null ? Color.Success : context.Expired ? Color.Warning : QuoteEditor.StatusColor(context.Status))">@State(context)</MudChip></MudTd>
             <MudTd>@context.Description</MudTd>
             <MudTd Class="num"><b>@Format.Amount(context.Total)</b></MudTd>
         </RowTemplate>
@@ -60,9 +60,9 @@
     private bool _loading = true, _openOnly;
     private string? _term, _from, _to;
 
-    private IEnumerable<QuoteListItemDto> Visible => _openOnly ? _rows.Where(r => r.InvoiceNo is null && !r.Expired && r.Status != QuoteStatus.Rejected) : _rows;
+    private IEnumerable<QuoteListItemDto> Visible => _openOnly ? _rows.Where(r => r.InvoiceNo is null && r.OrderNo is null && !r.Expired && r.Status != QuoteStatus.Rejected) : _rows;
 
-    private static string State(QuoteListItemDto x) => x.InvoiceNo is int no ? $"فاکتور {Format.No(no)}" : x.Expired ? "اعتبارش تمام شده" : Titles.Of(x.Status);
+    private static string State(QuoteListItemDto x) => x.InvoiceNo is int no ? $"فاکتور {Format.No(no)}" : x.OrderNo is int o ? $"سفارش {Format.No(o)}" : x.Expired ? "اعتبارش تمام شده" : Titles.Of(x.Status);
 
     protected override Task OnInitializedAsync() => LoadAsync();
 

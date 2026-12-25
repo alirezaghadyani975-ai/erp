@@ -15,14 +15,16 @@
 
 <FormWithList Title="پیش‌فاکتور" Find="LoadSideAsync" NewUrl="/sales/quotes/new" CurrentUrl="@SelfUrl" Version="_listVersion">
 <FormToolbar Title="@Heading" Permission="sls.quote" AuditEntity="Quote" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!Invoiced" CanDelete="!Invoiced" Busy="_saving"
-             LockReason="@(Invoiced ? "از این پیش‌فاکتور فاکتور فروش صادر شده است؛ فقط قابل مشاهده است." : null)" Version="_version"
+             LockReason="@(Invoiced ? $"از این پیش‌فاکتور {(_dto?.Order is null ? "فاکتور فروش صادر" : "سفارش فروش ثبت")} شده است؛ فقط قابل مشاهده است." : null)" Version="_version"
              OnNew="@(() => Tabs.Go("/sales/quotes/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
     <Chips>
         @if (_dto is { } d)
         {
-            @if (Invoiced) { <MudChip T="string" Size="Size.Small" Color="Color.Success">فاکتور شده</MudChip> }
+            @if (d.Invoices.Count > 0) { <MudChip T="string" Size="Size.Small" Color="Color.Success">فاکتور شده</MudChip> }
+            else if (d.Order is not null) { <MudChip T="string" Size="Size.Small" Color="Color.Success">سفارش شده</MudChip> }
             else if (d.Expired) { <MudChip T="string" Size="Size.Small" Color="Color.Warning">اعتبارش تمام شده</MudChip> }
             else { <MudChip T="string" Size="Size.Small" Color="@StatusColor(d.Status)">@Titles.Of(d.Status)</MudChip> }
+            @if (d.Order is { } o) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/sales/orders/{o.Id}"))">سفارش @Format.No(o.DocNo)</MudLink> }
             @foreach (var i in d.Invoices) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/sales/{i.Id}"))">فاکتور @Format.No(i.DocNo)</MudLink> }
         }
     </Chips>
@@ -36,6 +38,11 @@
             </IfAllowed>
             @if (q.Status != QuoteStatus.Rejected)
             {
+                <IfAllowed Url="/sales/orders/new">
+                    <MudTooltip Text="برای تحویل در چند نوبت یا نگه داشتن کالا برای مشتری">
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ShoppingCartCheckout" OnClick="@(() => Tabs.Go($"/sales/orders/new?quote={Id}"))">سفارش فروش</MudButton>
+                    </MudTooltip>
+                </IfAllowed>
                 @if (q.Lines.Any(l => l.ItemKind == ItemKind.Goods))
                 {
                     <IfAllowed Url="/inventory/issues/new">
@@ -94,7 +101,8 @@
     private bool IsNew => Id is null;
     private string? SelfUrl => Id is long id ? $"/sales/quotes/{id}" : null;
     private string Heading => IsNew ? "پیش‌فاکتور جدید" : $"پیش‌فاکتور {Format.No(_dto?.DocNo ?? 0)}";
-    private bool Invoiced => _dto?.Invoices.Count > 0;
+    /// <summary>فاکتور یا سفارش از رویش صادر شده و قفل است.</summary>
+    private bool Invoiced => _dto is { } d && (d.Invoices.Count > 0 || d.Order is not null);
     private bool ReadOnly => !_editing || Invoiced;
     private decimal Gross => _lines.Sum(l => l.Gross);
     private decimal Net => _lines.Sum(l => l.Net);
@@ -134,7 +142,7 @@
         (_customerId, _customerName, _date, _valid, _description, _terms) = (x.CustomerId, x.CustomerName, x.Date, x.ValidUntil, x.Description, x.Terms);
         _lines = x.Lines.Select(l => new TradeLines.LineModel
         {
-            Id = l.Id, Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, UnitPrice = l.UnitPrice, Discount = l.Discount, Vat = l.VatAmount, Description = l.Description
+            Id = l.Id, Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, UnitPrice = l.UnitPrice, Discount = l.Discount, Vat = l.VatAmount, Description = l.Description, Pack = l.Pack
         }).ToList();
     }
 
@@ -177,7 +185,7 @@
         errors.AddRange(lines.Select((l, i) => (l, i)).Where(x => x.l.Item is null).Select(x => $"ردیف {x.i + 1}: کالا یا خدمت را انتخاب کنید."));
         if (errors.Count > 0) { _error = string.Join("\n", errors); return; }
         var request = new SaveQuoteRequest(_date!, _valid, _customerId!.Value, _description, _terms,
-            lines.Select(l => new SalesLineRequest(l.Item!.Id, l.Quantity, l.UnitPrice, l.Discount, l.Vat, l.Description)).ToList());
+            lines.Select(l => new SalesLineRequest(l.Item!.Id, l.Quantity, l.UnitPrice, l.Discount, l.Vat, l.Description, Pack: l.Pack)).ToList());
 
         _saving = true;
         if (Id is long id)

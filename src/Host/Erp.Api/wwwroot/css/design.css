@@ -684,3 +684,16 @@ html[data-theme=dark] .org-vacant { color: var(--mud-palette-warning); }
 .output-grid .mud-select { flex: 0 0 140px; }
 .sql-sample { margin: 10px 0; padding: 10px 12px; border-radius: 6px; background: var(--soft); font-family: Consolas, 'Courier New', monospace; font-size: .8rem; white-space: pre-wrap; text-align: left; }
 @media (max-width: 900px) { .report-layout { grid-template-columns: minmax(0, 1fr); } .report-layout .designer-tools { position: static; max-height: 300px; display: block; } .output-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* واحد فرعی زیر خانه مقدار */
+.qty-unit { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: .75rem; color: var(--mud-palette-text-secondary); min-height: 20px; }
+.qty-unit-pick { display: inline-flex; align-items: center; background: none; border: 0; padding: 0; font: inherit; color: var(--mud-palette-primary); cursor: pointer; border-radius: 4px; }
+.qty-unit-pick:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: 1px; }
+.stock-hint { font-size: .75rem; color: var(--mud-palette-text-secondary); }
+.stock-hint.short { color: var(--mud-palette-error); }
+
+/* جدول مقایسه استعلام */
+.inquiry-grid th { vertical-align: top; }
+.inquiry-grid .offer { min-width: 170px; }
+.inquiry-grid td.best { background: color-mix(in srgb, var(--mud-palette-success) 12%, transparent); }
+.inquiry-grid td.won { box-shadow: inset 0 0 0 2px var(--mud-palette-success); }

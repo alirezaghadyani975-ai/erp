@@ -46,6 +46,10 @@
                 @(invoiced == 0 ? "فاکتورنشده" : invoiced == _lines.Count ? "فاکتورشده" : $"{invoiced} از {_lines.Count} ردیف فاکتورشده")
             </MudChip>
         }
+        @foreach (var o in _lines.Where(l => l.OrderId is not null).DistinctBy(l => l.OrderId))
+        {
+            <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"{OrderBase}/{o.OrderId}"))">@OrderTitle @Format.No(o.OrderNo ?? 0)</MudLink>
+        }
     </Chips>
 </FormToolbar>
 <FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
@@ -104,6 +108,11 @@
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PlaylistAdd" OnClick="OpenSourcesAsync"
                        Disabled="_partyId is null">انتخاب از @(_type.SourceType()!.Value.Title())</MudButton>
         }
+        @if (!ReadOnly && HasOrders)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PlaylistAdd" OnClick="OpenOrdersAsync"
+                       Disabled="_partyId is null">انتخاب از @OrderTitle</MudButton>
+        }
     </MudStack>
 
     @if (_type.IsReturn() && _lines.Count == 0)
@@ -148,9 +157,14 @@
                                 <div><span class="code ml-1">@line.Item?.Code</span> @line.Item?.Title</div>
                                 <MudText Typo="Typo.caption" Color="Color.Secondary">از @line.Source</MudText>
                             }
+                            else if (line.OrderLineId is not null)
+                            {
+                                <div><span class="code ml-1">@line.Item?.Code</span> @line.Item?.Title</div>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">از @OrderTitle @Format.No(line.OrderNo ?? 0)</MudText>
+                            }
                             else
                             {
-                                <ItemPicker @bind-Value="line.Item" Items="_items" Filter="@(i => i.Kind == ItemKind.Goods)" Disabled="ReadOnly" ShowErrors="_check" />
+                                <ItemPicker Value="line.Item" ValueChanged="it => ItemChanged(line, it)" Items="_items" Filter="@(i => i.Kind == ItemKind.Goods)" Disabled="ReadOnly" ShowErrors="_check" />
                             }
                             @if (line.Invoice is { } inv)
                             {
@@ -158,9 +172,8 @@
                             }
                         </td>
                         <td>
-                            <MudNumericField T="decimal" @bind-Value="line.Quantity" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num"
-                                             Max="@(line.MaxQuantity ?? decimal.MaxValue)" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                             HelperText="@(line.MaxQuantity is { } m ? $"حداکثر {m:0.######}" : line.Item?.UnitTitle)" />
+                            <QtyCell Item="line.Item" @bind-Quantity="line.Quantity" @bind-Pack="line.Pack" Max="line.MaxQuantity" Disabled="ReadOnly"
+                                     Hint="@(line.MaxQuantity is { } m ? $"حداکثر {m:0.######}" : line.OrderRemaining is { } r && !ReadOnly ? $"مانده سفارش {r:0.######}" : null)" />
                         </td>
                         @if (HasPrice)
                         {
@@ -265,12 +278,49 @@
     </DialogActions>
 </MudDialog>
 
+<MudDialog @bind-Visible="_ordersOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">سفارش‌های باز این @_type.PartyTitle()</MudText></TitleContent>
+    <DialogContent>
+        @if (_orders.Count == 0)
+        {
+            <MudText Class="pa-4" Color="Color.Secondary">@OrderTitle بازی با مانده کالا برای این @_type.PartyTitle() نیست.</MudText>
+        }
+        else
+        {
+            <MudTable SortLabel="مرتب‌سازی" T="OpenOrderLineDto" Items="_orders" Dense="true" Hover="true" Elevation="0" MultiSelection="true" @bind-SelectedItems="_pickedOrders">
+                <HeaderContent>
+                    <MudTh><MudTableSortLabel T="OpenOrderLineDto" SortBy="@(x => x.OrderNo)">سفارش</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="OpenOrderLineDto" SortBy="@(x => x.OrderDate)">تاریخ</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="OpenOrderLineDto" SortBy="@(x => x.DeliveryDate)">موعد تحویل</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="OpenOrderLineDto" SortBy="@(x => x.ItemCode)">کالا</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="OpenOrderLineDto" SortBy="@(x => x.Quantity)">سفارش‌شده</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="OpenOrderLineDto" SortBy="@(x => x.Remaining)">مانده</MudTableSortLabel></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd><span class="code">@Format.No(context.OrderNo)</span> ردیف @context.RowNo</MudTd>
+                    <MudTd><span class="code">@context.OrderDate</span></MudTd>
+                    <MudTd><span class="code">@context.DeliveryDate</span></MudTd>
+                    <MudTd><span class="code ml-1">@context.ItemCode</span> @context.ItemTitle</MudTd>
+                    <MudTd Class="num">@context.Quantity.ToString("#,0.######")</MudTd>
+                    <MudTd Class="num"><b>@context.Remaining.ToString("#,0.######")</b> <span class="select-hint">@context.UnitTitle</span></MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _ordersOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddOrders" Disabled="_pickedOrders.Count == 0">افزودن @_pickedOrders.Count ردیف</MudButton>
+    </DialogActions>
+</MudDialog>
+
 @code {
     [Parameter] public bool Receipts { get; set; }
     [Parameter] public long? Id { get; set; }
     /// <summary>نوع سند تازه (از آدرس، مثلاً ?type=11).</summary>
     [Parameter] public long? NewQuote { get; set; }
     [Parameter] public StockDocType? NewType { get; set; }
+    /// <summary>سفارش فروش (حواله) یا سفارش خرید (رسید) که سند از مانده‌اش پر می‌شود.</summary>
+    [Parameter] public long? NewOrder { get; set; }
 
     private sealed class LineModel
     {
@@ -285,7 +335,16 @@
         public string? Source { get; set; }
         public string? Description { get; set; }
         public InvoiceLink? Invoice { get; set; }
+        public PackInput? Pack { get; set; }
+        public long? OrderLineId { get; set; }
+        public long? OrderId { get; set; }
+        public int? OrderNo { get; set; }
+        public decimal? OrderRemaining { get; set; }
     }
+
+    private bool HasOrders => _type is StockDocType.SalesIssue or StockDocType.PurchaseReceipt;
+    private string OrderTitle => _type == StockDocType.SalesIssue ? "سفارش فروش" : "سفارش خرید";
+    private string OrderBase => _type == StockDocType.SalesIssue ? "/sales/orders" : "/purchases/orders";
 
     private bool IsNew => Id is null;
     private string Base => Receipts ? "/inventory/receipts" : "/inventory/issues";
@@ -336,13 +395,17 @@
     private HashSet<ReturnSourceDto> _picked = [];
     private bool _sourcesOpen;
 
-    private (long?, StockDocType?, long?)? _loadedFor;
+    private List<OpenOrderLineDto> _orders = [];
+    private HashSet<OpenOrderLineDto> _pickedOrders = [];
+    private bool _ordersOpen;
+
+    private (long?, StockDocType?, long?, long?)? _loadedFor;
 
     protected override async Task OnParametersSetAsync()
     {
         // عوض شدن تب پارامترهای آدرس را خالی می‌کند؛ فرم نباید از نو خوانده شود
-        if (_loadedFor is { } done && done.Item1 == Id && (Id is not null || (NewType is null && NewQuote is null) || (done.Item2 == NewType && done.Item3 == NewQuote))) return;
-        _loadedFor = (Id, NewType, NewQuote);
+        if (_loadedFor is { } done && done.Item1 == Id && (Id is not null || (NewType is null && NewQuote is null && NewOrder is null) || (done.Item2 == NewType && done.Item3 == NewQuote && done.Item4 == NewOrder))) return;
+        _loadedFor = (Id, NewType, NewQuote, NewOrder);
         _loading = true;
         _error = null;
         _check = false;
@@ -356,6 +419,7 @@
             _warehouseId ??= _warehouses.FirstOrDefault(w => w.IsActive)?.Id;
             Reset();
             if (NewQuote is long quote && _type == StockDocType.SalesIssue) await FromQuoteAsync(quote);
+            if (NewOrder is long order && HasOrders) await FromOrderAsync(order);
         }
         if (_type == StockDocType.Consumption) await LoadCostingAsync();
         _editing = IsNew;
@@ -369,7 +433,47 @@
         if (!r.Success) { _error = r.Error; return; }
         var q = r.Value!;
         (_partyId, _partyName, _description) = (q.CustomerId, q.CustomerName, $"پیش‌فاکتور {Format.No(q.DocNo)}");
-        _lines = q.Lines.Where(l => l.ItemKind == ItemKind.Goods).Select(l => new LineModel { Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, Description = l.Description }).ToList();
+        _lines = q.Lines.Where(l => l.ItemKind == ItemKind.Goods).Select(l => new LineModel { Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, Pack = l.Pack, Description = l.Description }).ToList();
+    }
+
+    /// <summary>طرف حساب، انبار و مانده ردیف‌های کالای سفارش.</summary>
+    private async Task FromOrderAsync(long id)
+    {
+        var r = await Backend.Run<StockDocService, List<OpenOrderLineDto>>(s => s.OpenOrderLinesAsync(_type, null, id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        if (r.Value!.Count == 0) { _error = $"این {OrderTitle} مانده کالایی برای {(Receipts ? "رسید" : "تحویل")} ندارد."; return; }
+        (_partyId, _partyName, _warehouseId) = (r.Value[0].PartyId, r.Value[0].PartyName, r.Value[0].WarehouseId ?? _warehouseId);
+        _lines = r.Value.Select(OrderLine).ToList();
+    }
+
+    private LineModel OrderLine(OpenOrderLineDto o) => new()
+    {
+        Item = _items.FirstOrDefault(i => i.Id == o.ItemId), Quantity = o.Remaining, OrderRemaining = o.Remaining, OrderLineId = o.LineId, OrderId = o.OrderId, OrderNo = o.OrderNo
+    };
+
+    private async Task OpenOrdersAsync()
+    {
+        if (_partyId is not int party) return;
+        var r = await Backend.Run<StockDocService, List<OpenOrderLineDto>>(s => s.OpenOrderLinesAsync(_type, party, null, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        var taken = _lines.Select(l => l.OrderLineId).ToHashSet();
+        _orders = r.Value!.Where(x => !taken.Contains(x.LineId)).ToList();
+        _pickedOrders = [];
+        _ordersOpen = true;
+    }
+
+    private void AddOrders()
+    {
+        _lines.RemoveAll(l => l.Item is null);
+        _lines.AddRange(_pickedOrders.OrderBy(x => x.OrderNo).ThenBy(x => x.RowNo).Select(OrderLine));
+        if (_pickedOrders.Select(o => o.WarehouseId).Distinct().ToList() is [int only]) _warehouseId = only;
+        _ordersOpen = false;
+    }
+
+    private static void ItemChanged(LineModel line, ItemDto? item)
+    {
+        if (line.Item?.Id != item?.Id) (line.Pack, line.Quantity) = (null, line.Pack?.Quantity ?? line.Quantity);
+        line.Item = item;
     }
 
     private async Task LoadCostingAsync()
@@ -392,7 +496,8 @@
         {
             Id = l.Id, Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, Price = l.EnteredPrice,
             Factor = _factors.FirstOrDefault(f => f.Id == l.CostFactorId), CenterId = l.CostCenterId,
-            SourceLineId = l.SourceLineId, Source = l.Source, Description = l.Description, Invoice = l.Invoice
+            SourceLineId = l.SourceLineId, Source = l.Source, Description = l.Description, Invoice = l.Invoice,
+            Pack = l.Pack, OrderLineId = l.OrderLineId, OrderId = l.OrderId, OrderNo = l.OrderNo
         }).ToList();
     }
 
@@ -409,7 +514,12 @@
         if (type == StockDocType.Consumption) await LoadCostingAsync();
     }
 
-    private void PartyChanged(int? id) => _partyId = id;
+    private void PartyChanged(int? id)
+    {
+        if (id != _partyId) _lines.RemoveAll(l => l.OrderLineId is not null); // سفارش مال طرف حساب قبلی است
+        if (_lines.Count == 0 && !_type.IsReturn()) _lines.Add(new());
+        _partyId = id;
+    }
 
     private async Task<List<SideItem>> LoadSideAsync(string? term)
     {
@@ -513,7 +623,7 @@
 
         var request = new SaveStockDocRequest(_type, _date!, _warehouseId!.Value, _type.HasParty() ? _partyId : null, _description,
             _lines.Select(l => new StockLineRequest(l.Item!.Id, l.Quantity, l.SourceLineId, l.Factor?.Id,
-                l.Factor?.Nature == CostNature.Finance ? null : l.CenterId, HasPrice ? l.Price : null, l.Description)).ToList());
+                l.Factor?.Nature == CostNature.Finance ? null : l.CenterId, HasPrice ? l.Price : null, l.Description, l.Pack, l.OrderLineId)).ToList());
 
         _saving = true;
         if (Id is long id)

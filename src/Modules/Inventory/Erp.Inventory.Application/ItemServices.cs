@@ -150,6 +150,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
             request.SalesPrice, request.Notes, clock.GetUtcNow().UtcDateTime, request.CategoryId, request.MinStock, request.AssetTypeId);
         await EnsureAssetTypeAsync(item, null, ct);
         if (!request.IsActive) item.Deactivate();
+        await SetPacksAsync(item, request.Packs, ct);
         await EnsureUniqueAsync(item, ct);
         db.Add(item);
         await db.SaveChangesAsync(ct);
@@ -205,7 +206,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
     public async Task UpdateAsync(int id, SaveItemRequest request, CancellationToken ct)
     {
         access.Demand(InventoryPermissions.ItemEdit);
-        var item = await db.Items.FirstOrDefaultAsync(i => i.Id == id, ct) ?? throw new NotFoundException("کالا پیدا نشد.");
+        var item = await db.Items.Include(i => i.Packs).FirstOrDefaultAsync(i => i.Id == id, ct) ?? throw new NotFoundException("کالا پیدا نشد.");
         var group = await GroupAsync(request.GroupId, item.GroupId, ct);
         if (group.Kind != item.Kind && await db.IsItemUsedAsync(id, ct))
             throw new DomainException($"«{item.Title}» در فاکتور آمده است؛ از کالا به خدمت یا برعکس تغییر نمی‌کند.");
@@ -225,6 +226,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
             await EnsureAssetTypeAsync(item, previousType, ct);
             if (previousType is not null && await db.StockDocs.AnyAsync(d => d.Lines.Any(l => l.ItemId == id), ct)) throw new DomainException($"«{item.Title}» سند انبار دارد؛ نوع دارایی‌اش عوض نمی‌شود.");
         }
+        await SetPacksAsync(item, request.Packs, ct);
         if (request.IsActive) item.Activate(); else item.Deactivate();
         await EnsureUniqueAsync(item, ct);
         await db.SaveChangesAsync(ct);
@@ -267,6 +269,16 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         if (!unit.IsActive && unit.Id != current) throw new DomainException($"واحد «{unit.Title}» غیرفعال است.");
     }
 
+    /// <param name="packs">null = دست نزن (ورود از اکسل و فرم‌های قدیمی).</param>
+    private async Task SetPacksAsync(Item item, List<ItemPackRequest>? packs, CancellationToken ct)
+    {
+        if (packs is null) return;
+        if (packs.Count > 0 && item.Kind == ItemKind.Service) throw new DomainException("خدمت واحد فرعی ندارد.");
+        var ids = packs.Select(p => p.UnitId).Distinct().ToList();
+        if (await db.Units.CountAsync(u => ids.Contains(u.Id), ct) != ids.Count) throw new DomainException("واحد فرعی پیدا نشد.");
+        item.SetPacks(packs.Select(p => (p.UnitId, p.Factor)).ToList());
+    }
+
     private async Task EnsureUniqueAsync(Item item, CancellationToken ct)
     {
         if (await db.Items.AnyAsync(i => i.Id != item.Id && i.Code == item.Code, ct))
@@ -280,10 +292,15 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         var groups = await db.ItemGroups.AsNoTracking().ToDictionaryAsync(g => g.Id, g => g.Title, ct);
         var units = await db.Units.ToDictionaryAsync(u => u.Id, u => u.Title, ct);
         var categories = await db.ItemCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Title, ct);
+        var ids = items.Select(i => i.Id).ToList();
+        var packs = (await (ids.Count > 100 ? db.Items : db.Items.Where(i => ids.Contains(i.Id))).AsNoTracking().SelectMany(i => i.Packs).ToListAsync(ct)).ToLookup(p => p.ItemId);
         var types = items.Any(i => i.AssetTypeId is not null) ? await db.AssetTypes.ToDictionaryAsync(t => t.Id, t => t.Title, ct) : [];
         return items.Select(i => new ItemDto(i.Id, i.Code, i.Title, i.Kind, i.GroupId, groups.GetValueOrDefault(i.GroupId, "?"),
             i.UnitId, units.GetValueOrDefault(i.UnitId, "?"), i.TaxItemId, i.VatExempt, i.Barcode, i.SalesPrice, i.IsActive, i.Notes, i.CategoryId,
-            i.CategoryId is byte c ? categories.GetValueOrDefault(c) : null, i.MinStock, i.AssetTypeId, i.AssetTypeId is int t ? types.GetValueOrDefault(t) : null)).ToList();
+            i.CategoryId is byte c ? categories.GetValueOrDefault(c) : null, i.MinStock, i.AssetTypeId, i.AssetTypeId is int t ? types.GetValueOrDefault(t) : null)
+        {
+            Packs = packs[i.Id].OrderBy(p => p.Factor).Select(p => new ItemPackDto(p.UnitId, units.GetValueOrDefault(p.UnitId, "?"), p.Factor)).ToList()
+        }).ToList();
     }
 }
 

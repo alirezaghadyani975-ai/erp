@@ -57,7 +57,7 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
 {
     public static readonly IReadOnlySet<string> Entities = new HashSet<string>
     {
-        "Quote", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice", "Asset", "FormRecord",
+        "Quote", "SalesOrder", "PurchaseRequest", "PurchaseInquiry", "PurchaseOrder", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice", "Asset", "FormRecord",
     };
 
     private T S<T>() where T : notnull => services.GetRequiredService<T>();
@@ -106,9 +106,59 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                 {
                     Title = "پیش‌فاکتور", No = Format.No(f.DocNo), Date = f.Date, Invoice = true, Landscape = true, PartyTitle = "خریدار", Party = await PartyAsync(f.CustomerId, ct),
                     Info = [("اعتبار تا", f.ValidUntil)], Columns = TradeColumns("شرح کالا یا خدمت"),
-                    Rows = f.Lines.Select(l => TradeRow(l.RowNo, l.ItemCode, l.ItemTitle, l.Description, l.Quantity, l.UnitTitle, l.UnitPrice, l.Discount, l.Amount, l.VatAmount)).ToList(),
+                    Rows = f.Lines.Select(l => TradeRow(l.RowNo, l.ItemCode, l.ItemTitle, PackText(l.Pack, l.PackUnit, l.Description), l.Quantity, l.UnitTitle, l.UnitPrice, l.Discount, l.Amount, l.VatAmount)).ToList(),
                     Footer = TradeFooter(f.GrossAmount, f.DiscountAmount, f.GrossAmount - f.DiscountAmount, f.VatAmount, f.Total),
                     Total = f.Total, Description = f.Description, Note = f.Terms, Signs = ["مهر و امضای فروشنده", "تأیید خریدار"],
+                };
+            }
+            case "SalesOrder":
+            {
+                var f = await S<SalesOrderService>().GetAsync(id, ct);
+                return new PrintDoc
+                {
+                    Title = "سفارش فروش", No = Format.No(f.DocNo), Date = f.Date, Invoice = true, Landscape = true, PartyTitle = "خریدار", Party = await PartyAsync(f.CustomerId, ct),
+                    Info = [("موعد تحویل", f.DeliveryDate), ("شماره سفارش مشتری", f.CustomerRef), ("انبار تحویل", f.Warehouse), ("پیش‌فاکتور", f.QuoteNo is int q ? Format.No(q) : null)], Columns = TradeColumns("شرح کالا یا خدمت"),
+                    Rows = f.Lines.Select(l => TradeRow(l.RowNo, l.ItemCode, l.ItemTitle, PackText(l.Pack, l.PackUnit, l.Description), l.Quantity, l.UnitTitle, l.UnitPrice, l.Discount, l.Amount, l.VatAmount)).ToList(),
+                    Footer = TradeFooter(f.GrossAmount, f.DiscountAmount, f.GrossAmount - f.DiscountAmount, f.VatAmount, f.Total),
+                    Total = f.Total, Description = f.Description, Note = f.Terms, Signs = ["مهر و امضای فروشنده", "تأیید خریدار"],
+                };
+            }
+            case "PurchaseOrder":
+            {
+                var f = await S<PurchaseOrderService>().GetAsync(id, ct);
+                return new PrintDoc
+                {
+                    Title = "سفارش خرید", No = Format.No(f.DocNo), Date = f.Date, Landscape = true, PartyTitle = "فروشنده", Party = await PartyAsync(f.SupplierId, ct),
+                    Info = [("موعد تحویل", f.DeliveryDate), ("محل تحویل", f.Warehouse), ("شماره پیش‌فاکتور فروشنده", f.SupplierRef)], Columns = TradeColumns("کالا"),
+                    Rows = f.Lines.Select(l => TradeRow(l.RowNo, l.ItemCode, l.ItemTitle, PackText(l.Pack, l.PackUnit, l.Description), l.Quantity, l.UnitTitle, l.UnitPrice, l.Discount, l.Amount, l.VatAmount)).ToList(),
+                    Footer = TradeFooter(f.GrossAmount, f.DiscountAmount, f.GrossAmount - f.DiscountAmount, f.VatAmount, f.Total),
+                    Total = f.Total, Description = f.Description, Note = f.Terms, Signs = ["مسئول خرید", "تأییدکننده", "تأیید فروشنده"],
+                };
+            }
+            case "PurchaseRequest":
+            {
+                var f = await S<PurchaseRequestService>().GetAsync(id, ct);
+                return new PrintDoc
+                {
+                    Title = "درخواست خرید", No = Format.No(f.DocNo), Date = f.Date, Info = [("درخواست‌کننده", f.Requester), ("مرکز هزینه", f.Center), ("تاریخ نیاز", f.NeededBy)],
+                    Columns = [RowNo, new("کد کالا", "c code", 12), new("کالا"), new("مقدار", "num", 12), new("واحد", "c", 8), new("شرح", null, 26)],
+                    Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", l.ItemCode, l.ItemTitle, Q(l.Quantity), l.UnitTitle, PackText(l.Pack, l.PackUnit, l.Description)]).ToList(),
+                    Description = f.Description, Signs = ["درخواست‌کننده", "انباردار", "تأییدکننده"],
+                };
+            }
+            case "PurchaseInquiry":
+            {
+                var f = await S<PurchaseInquiryService>().GetAsync(id, ct);
+                decimal Sum(InquiryOfferDto o) => f.Lines.Select((l, i) => TradeMath.Gross(l.Quantity, o.Prices[i] ?? 0)).Sum();
+                return new PrintDoc
+                {
+                    Title = "استعلام و مقایسه قیمت", No = Format.No(f.DocNo), Date = f.Date, Landscape = true, Info = [("مهلت جواب", f.Deadline)],
+                    Columns = [RowNo, new("کد کالا", "c code", 8), new("کالا"), new("مقدار", "num", 8), new("واحد", "c", 6), .. f.Offers.Select(o => new PrintColumn(o.Supplier, "num"))],
+                    // ستاره = فروشنده انتخاب‌شده آن ردیف
+                    Rows = [.. f.Lines.Select((l, i) => (string?[])[$"{l.RowNo}", l.ItemCode, l.ItemTitle, Q(l.Quantity), l.UnitTitle, .. f.Offers.Select(o => o.Prices[i] is { } p ? $"{(l.WinnerId == o.SupplierId ? "★ " : "")}{M(p)}" : null)]),
+                        ["", "", "مدت تحویل (روز)", null, null, .. f.Offers.Select(o => o.DeliveryDays?.ToString())], ["", "", "شرایط پرداخت", null, null, .. f.Offers.Select(o => o.PaymentTerms)]],
+                    Footer = ["جمع", null, null, null, null, .. f.Offers.Select(o => (string?)M(Sum(o)))],
+                    Description = f.Description, Signs = ["مسئول خرید", "تأییدکننده"],
                 };
             }
             case "PurchaseInvoice":
@@ -149,7 +199,7 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                     Title = f.Type.Title(), No = Format.No(f.DocNo), Date = f.Date, PartyTitle = f.PartyId is null ? null : f.Type.PartyTitle(),
                     Party = f.PartyId is int p ? await PartyAsync(p, ct) : null, Info = [("انبار", f.Warehouse)],
                     Columns = columns,
-                    Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", l.ItemCode, l.ItemTitle, Q(l.Quantity), l.UnitTitle, .. consumption ? [l.CostFactor, l.CostCenter] : Array.Empty<string?>(), l.Description]).ToList(),
+                    Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", l.ItemCode, l.ItemTitle, Q(l.Quantity), l.UnitTitle, .. consumption ? [l.CostFactor, l.CostCenter] : Array.Empty<string?>(), PackText(l.Pack, l.PackUnit, l.Description)]).ToList(),
                     Description = f.Description, Signs = f.Type.IsReceipt() ? ["تحویل‌دهنده", "انباردار", "تأییدکننده"] : ["درخواست‌کننده", "انباردار", "تحویل‌گیرنده"],
                 };
             }
@@ -267,6 +317,9 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
     }
 
     // ---------------- قالب‌های مشترک ----------------
+
+    /// <summary>مقدار با واحد فرعی پیش از شرح ردیف.</summary>
+    private static string? PackText(PackInput? pack, string? unit, string? description) => pack is null ? description : $"{Q(pack.Quantity)} {unit}{(string.IsNullOrWhiteSpace(description) ? "" : $" — {description}")}";
 
     private static List<PrintColumn> TradeColumns(string item) =>
     [

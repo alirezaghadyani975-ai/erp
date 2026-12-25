@@ -1,0 +1,21 @@
+@* وضعیت سفارش و درخواست خرید از روی مانده ردیف‌ها *@
+<MudChip T="string" Size="Size.Small" Color="ColorOf(Progress)" Variant="@(Progress is OrderProgress.Closed ? Variant.Outlined : Variant.Filled)">@Text(Kind, Progress)</MudChip>
+@if (Late) { <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">دیرکرد</MudChip> }
+
+@code {
+    public enum OrderKind { Sales, Purchase, Request }
+
+    [Parameter, EditorRequired] public OrderProgress Progress { get; set; }
+    [Parameter] public OrderKind Kind { get; set; }
+    [Parameter] public bool Late { get; set; }
+
+    public static string Text(OrderKind kind, OrderProgress p) => (p, kind) switch
+    {
+        (OrderProgress.Closed, _) => "بسته",
+        (OrderProgress.None, OrderKind.Sales) => "تحویل‌نشده", (OrderProgress.Partial, OrderKind.Sales) => "بخشی تحویل شده", (OrderProgress.Done, OrderKind.Sales) => "کامل تحویل شده",
+        (OrderProgress.None, OrderKind.Purchase) => "نرسیده", (OrderProgress.Partial, OrderKind.Purchase) => "بخشی رسیده", (OrderProgress.Done, OrderKind.Purchase) => "کامل رسیده",
+        (OrderProgress.None, _) => "سفارش‌نشده", (OrderProgress.Partial, _) => "بخشی سفارش شده", _ => "کامل سفارش شده",
+    };
+
+    private static Color ColorOf(OrderProgress p) => p switch { OrderProgress.Done => Color.Success, OrderProgress.Partial => Color.Warning, OrderProgress.Closed => Color.Default, _ => Color.Info };
+}

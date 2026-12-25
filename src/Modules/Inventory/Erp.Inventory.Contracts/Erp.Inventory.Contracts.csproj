@@ -1,3 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- قرارداد بین ماژول کالا و ماژول‌های خرید و فروش؛ بدون وابستگی -->
+  <!-- قرارداد بین ماژول کالا و ماژول‌های خرید و فروش -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Erp.SharedKernel\Erp.SharedKernel.csproj" />
+  </ItemGroup>
 </Project>

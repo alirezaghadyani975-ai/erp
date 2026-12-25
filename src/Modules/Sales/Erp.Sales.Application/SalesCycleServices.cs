@@ -52,7 +52,7 @@ public class CustomerTermsService(ISalesDbContext db, IUnitOfWork uow, IAccessCo
     /// <summary>وضعیت یک مشتری برای فرم پیش‌فاکتور و فاکتور.</summary>
     public async Task<CustomerStatusDto?> StatusAsync(int personId, CancellationToken ct)
     {
-        access.DemandAny(SalesPermissions.CustomerView, SalesPermissions.InvoiceView, SalesPermissions.QuoteView);
+        access.DemandAny(SalesPermissions.CustomerView, SalesPermissions.InvoiceView, SalesPermissions.QuoteView, SalesPermissions.OrderView);
         var customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == personId, ct);
         if (customer is null) return null;
         var x = await db.Exposures.FirstAsync(e => e.PersonId == personId, ct);
@@ -78,16 +78,17 @@ public class CustomerTermsService(ISalesDbContext db, IUnitOfWork uow, IAccessCo
     /// بعد از صدور سند فاکتور (داخل تراکنشش): اگر بدهی مشتری از سقف اعتبارش بگذرد، طبق تنظیم مشتری رد یا از کاربر پرسیده می‌شود.
     /// اصلاحی که مبلغ فاکتور را زیاد نمی‌کند کنترل نمی‌شود.
     /// </summary>
-    internal async Task DemandCreditAsync(CustomerRef customer, CancellationToken ct)
+    /// <param name="extra">مبلغی که هنوز در مانده مشتری نیست (سفارش سند ندارد).</param>
+    internal async Task DemandCreditAsync(CustomerRef customer, CancellationToken ct, decimal extra = 0, string document = "فاکتور")
     {
         var terms = await db.CustomerTerms.AsNoTracking().FirstOrDefaultAsync(t => t.PersonId == customer.Id, ct);
         if (terms?.CreditLimit is not decimal limit) return;
         var x = await db.Exposures.FirstAsync(e => e.PersonId == customer.Id, ct);
-        var exposure = Exposure(x);
+        var exposure = Exposure(x) + extra;
         if (exposure <= limit) return;
         var cheques = x.OpenCheques + x.BouncedCheques;
-        var message = $"بدهی «{customer.DisplayName}» با این فاکتور {exposure:#,0} ریال می‌شود{(cheques > 0 ? $" ({cheques:#,0} آن چک وصول‌نشده)" : "")} و از سقف اعتبارش ({limit:#,0}) {exposure - limit:#,0} ریال بیشتر است";
-        if (terms.CreditPolicy == CreditPolicy.Block) throw new DomainException($"{message}. طبق شرایط این مشتری فاکتور ثبت نمی‌شود.");
+        var message = $"بدهی «{customer.DisplayName}» با این {document} {exposure:#,0} ریال می‌شود{(cheques > 0 ? $" ({cheques:#,0} آن چک وصول‌نشده)" : "")} و از سقف اعتبارش ({limit:#,0}) {exposure - limit:#,0} ریال بیشتر است";
+        if (terms.CreditPolicy == CreditPolicy.Block) throw new DomainException($"{message}. طبق شرایط این مشتری {document} ثبت نمی‌شود.");
         confirmations.Demand($"credit:{customer.Id}", $"{message}. باز هم ثبت شود؟");
     }
 
@@ -169,7 +170,7 @@ public class PriceListService(ISalesDbContext db, IUnitOfWork uow, IAccessContro
     /// <summary>قیمت فروش کالاها برای این مشتری در این تاریخ (فقط کالاهایی که در لیستی هستند؛ برای بقیه قیمت خود کالا).</summary>
     public async Task<Dictionary<int, decimal>> PricesAsync(int? customerId, string? date, CancellationToken ct)
     {
-        access.DemandAny(SalesPermissions.InvoiceView, SalesPermissions.QuoteView);
+        access.DemandAny(SalesPermissions.InvoiceView, SalesPermissions.QuoteView, SalesPermissions.OrderView);
         if (!PersianDate.TryParse(date, out var day)) return [];
         var own = customerId is int c ? await db.CustomerTerms.Where(t => t.PersonId == c).Select(t => t.PriceListId).FirstOrDefaultAsync(ct) : null;
         var lists = await db.PriceLists.AsNoTracking().Include(l => l.Items).Where(l => (l.Id == own || l.IsDefault) && l.IsActive && l.StartDate <= day && (l.EndDate == null || l.EndDate >= day)).ToListAsync(ct);
@@ -189,18 +190,22 @@ public sealed record SaveQuoteRequest(string Date, string? ValidUntil, int Custo
 
 /// <param name="InvoiceNo">شماره اولین فاکتوری که از این پیش‌فاکتور صادر شده.</param>
 public sealed record QuoteListItemDto(long Id, int DocNo, string Date, string? ValidUntil, string CustomerName, decimal Total, QuoteStatus Status, bool Expired,
-    int? InvoiceNo, string? Description);
+    int? InvoiceNo, string? Description, int? OrderNo = null);
 
 public sealed record QuoteLineDto(long Id, short RowNo, int ItemId, string ItemCode, string ItemTitle, string UnitTitle, ItemKind ItemKind, decimal Quantity,
-    decimal UnitPrice, decimal Discount, decimal Amount, decimal VatAmount, string? Description);
+    decimal UnitPrice, decimal Discount, decimal Amount, decimal VatAmount, string? Description, PackInput? Pack = null, string? PackUnit = null);
 
 public sealed record QuoteInvoiceDto(long Id, int DocNo);
 
 public sealed record QuoteDto(long Id, int DocNo, string Date, string? ValidUntil, int CustomerId, string CustomerName, QuoteStatus Status, bool Expired,
-    decimal GrossAmount, decimal DiscountAmount, decimal VatAmount, decimal Total, string? Description, string? Terms, List<QuoteLineDto> Lines, List<QuoteInvoiceDto> Invoices);
+    decimal GrossAmount, decimal DiscountAmount, decimal VatAmount, decimal Total, string? Description, string? Terms, List<QuoteLineDto> Lines, List<QuoteInvoiceDto> Invoices)
+{
+    /// <summary>سفارش فروشی که از این پیش‌فاکتور ثبت شده؛ پیش‌فاکتور با آن قفل می‌شود.</summary>
+    public QuoteInvoiceDto? Order { get; init; }
+}
 
 /// <summary>پیش‌فاکتور: بدون سند و بدون اثر بر موجودی؛ حواله و فاکتور فروش از روی آن پر می‌شوند.</summary>
-public class QuoteService(ISalesDbContext db, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access)
+public class QuoteService(ISalesDbContext db, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access, IItemPacks packs)
 {
     private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
@@ -216,30 +221,33 @@ public class QuoteService(ISalesDbContext db, IUnitOfWork uow, ICurrentUser user
         {
             q.Id, q.DocNo, q.DocDate, q.ValidUntil, q.Status, Total = q.GrossAmount - q.DiscountAmount + q.VatAmount, q.Description,
             Customer = db.Customers.Where(c => c.Id == q.CustomerId).Select(c => c.DisplayName).FirstOrDefault(),
-            Invoice = db.SalesInvoices.Where(i => i.QuoteId == q.Id).OrderBy(i => i.DocNo).Select(i => (int?)i.DocNo).FirstOrDefault()
+            Invoice = db.SalesInvoices.Where(i => i.QuoteId == q.Id).OrderBy(i => i.DocNo).Select(i => (int?)i.DocNo).FirstOrDefault(),
+            Order = db.Orders.Where(o => o.QuoteId == q.Id).Select(o => (int?)o.DocNo).FirstOrDefault()
         }).ToListAsync(ct);
         term = PersianText.NormalizeOrNull(term);
         if (term is not null) rows = rows.Where(r => (r.Customer ?? "").Contains(term) || (r.Description ?? "").Contains(term) || r.DocNo.ToString() == term).ToList();
         return rows.Select(r => new QuoteListItemDto(r.Id, r.DocNo, PersianDate.ToPersian(r.DocDate), r.ValidUntil is { } v ? PersianDate.ToPersian(v) : null, r.Customer ?? "?",
-            r.Total, r.Status, Expired(r.ValidUntil, r.Status, r.Invoice is not null), r.Invoice, r.Description)).ToList();
+            r.Total, r.Status, Expired(r.ValidUntil, r.Status, r.Invoice is not null || r.Order is not null), r.Invoice, r.Description, r.Order)).ToList();
     }
 
     public async Task<QuoteDto> GetAsync(long id, CancellationToken ct)
     {
-        access.DemandAny(SalesPermissions.QuoteView, SalesPermissions.InvoiceCreate);
+        access.DemandAny(SalesPermissions.QuoteView, SalesPermissions.InvoiceCreate, SalesPermissions.OrderCreate);
         var q = await LoadAsync(id, false, ct);
         var ids = q.Lines.Select(l => l.ItemId).Distinct().ToList();
         var items = await db.Items.Where(i => ids.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
         var customer = await db.Customers.Where(c => c.Id == q.CustomerId).Select(c => c.DisplayName).FirstOrDefaultAsync(ct);
         var invoices = await db.SalesInvoices.Where(i => i.QuoteId == id).OrderBy(i => i.DocNo).Select(i => new QuoteInvoiceDto(i.Id, i.DocNo)).ToListAsync(ct);
+        var order = await db.Orders.Where(o => o.QuoteId == id).Select(o => new QuoteInvoiceDto(o.Id, o.DocNo)).FirstOrDefaultAsync(ct);
+        var units = await db.Units.ToDictionaryAsync(u => u.Id, u => u.Title, ct);
         return new QuoteDto(q.Id, q.DocNo, PersianDate.ToPersian(q.DocDate), q.ValidUntil is { } v ? PersianDate.ToPersian(v) : null, q.CustomerId, customer ?? "?", q.Status,
-            Expired(q.ValidUntil, q.Status, invoices.Count > 0), q.GrossAmount, q.DiscountAmount, q.VatAmount, q.Total, q.Description, q.Terms,
+            Expired(q.ValidUntil, q.Status, invoices.Count > 0 || order is not null), q.GrossAmount, q.DiscountAmount, q.VatAmount, q.Total, q.Description, q.Terms,
             q.Lines.OrderBy(l => l.RowNo).Select(l =>
             {
                 var i = items.GetValueOrDefault(l.ItemId);
                 return new QuoteLineDto(l.Id, l.RowNo, l.ItemId, i?.Code ?? "?", i?.Title ?? "?", i?.UnitTitle ?? "", i?.Kind ?? ItemKind.Goods, l.Quantity, l.UnitPrice, l.Discount, l.Amount,
-                    l.VatAmount, l.Description);
-            }).ToList(), invoices);
+                    l.VatAmount, l.Description, l.PackUnitId is short u ? new PackInput(u, l.PackQuantity!.Value) : null, l.PackUnitId is short pu ? units.GetValueOrDefault(pu) : null);
+            }).ToList(), invoices) { Order = order };
     }
 
     public async Task<long> CreateAsync(SaveQuoteRequest r, CancellationToken ct)
@@ -302,8 +310,9 @@ public class QuoteService(ISalesDbContext db, IUnitOfWork uow, ICurrentUser user
             if (!item.IsActive) throw new DomainException($"ردیف {row}: «{item.Title}» غیرفعال است.");
             if (item.VatExempt && l.VatAmount != 0) throw new DomainException($"ردیف {row}: «{item.Title}» معاف از ارزش افزوده است.");
         }
+        await packs.DemandAsync(r.Lines.Select(l => (l.ItemId, l.Quantity, l.Pack)).ToList(), ct);
         quote.SetHeader(PersianDate.Parse(r.Date), string.IsNullOrWhiteSpace(r.ValidUntil) ? null : PersianDate.Parse(r.ValidUntil), customer.Id, r.Description, r.Terms);
-        quote.SetLines(r.Lines.Select(l => new SalesLineInput(l.ItemId, l.Quantity, l.UnitPrice, l.Discount, l.VatAmount, l.Description)));
+        quote.SetLines(r.Lines.Select(l => new SalesLineInput(l.ItemId, l.Quantity, l.UnitPrice, l.Discount, l.VatAmount, l.Description, Pack: l.Pack)));
     }
 
     private bool Expired(DateOnly? validUntil, QuoteStatus status, bool invoiced) => !invoiced && status == QuoteStatus.Open && validUntil < Today;
@@ -312,6 +321,8 @@ public class QuoteService(ISalesDbContext db, IUnitOfWork uow, ICurrentUser user
     {
         if (await db.SalesInvoices.Where(i => i.QuoteId == id).Select(i => (int?)i.DocNo).FirstOrDefaultAsync(ct) is int no)
             throw new DomainException($"از این پیش‌فاکتور فاکتور فروش {no:000000} صادر شده و {action} نمی‌شود.");
+        if (await db.Orders.Where(o => o.QuoteId == id).Select(o => (int?)o.DocNo).FirstOrDefaultAsync(ct) is int order)
+            throw new DomainException($"از این پیش‌فاکتور سفارش فروش {order:000000} ثبت شده و {action} نمی‌شود.");
     }
 
     private async Task<Quote> LoadAsync(long id, bool tracking, CancellationToken ct)

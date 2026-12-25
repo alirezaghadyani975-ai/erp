@@ -1,0 +1,56 @@
+@* خانه «مقدار» ردیف: اگر کالا واحد فرعی (کارتن، بسته) داشته باشد کاربر واحد را عوض می‌کند و مقدار واحد اصلی خودش حساب می‌شود. *@
+
+<MudNumericField T="decimal" Value="@(Pack?.Quantity ?? Quantity)" ValueChanged="SetAsync" Format="#,0.######" HideSpinButtons="true" Min="0" Max="@(Pack is null ? Max ?? decimal.MaxValue : decimal.MaxValue)"
+                 Class="num" Disabled="Disabled" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@(Packs.Count == 0 ? Hint ?? Item?.UnitTitle : null)" aria-label="مقدار" />
+@if (Packs.Count > 0)
+{
+    <div class="qty-unit">
+        @if (Disabled) { <span>@UnitTitle</span> }
+        else
+        {
+            <MudMenu Dense="true" AnchorOrigin="Origin.BottomCenter" TransformOrigin="Origin.TopCenter">
+                <ActivatorContent Context="menu"><button type="button" class="qty-unit-pick" @onclick="menu.ToggleAsync" aria-label="@($"واحد مقدار: {UnitTitle}")">@UnitTitle<MudIcon Icon="@Icons.Material.Filled.ArrowDropDown" Size="Size.Small" /></button></ActivatorContent>
+                <ChildContent>
+                    <MudMenuItem OnClick="() => UnitAsync(null)">@Item!.UnitTitle</MudMenuItem>
+                    @foreach (var p in Packs) { <MudMenuItem OnClick="() => UnitAsync(p)">@p.Title <span class="select-hint">(@p.Factor.ToString("0.######") @Item!.UnitTitle)</span></MudMenuItem> }
+                </ChildContent>
+            </MudMenu>
+        }
+        @if (Pack is not null) { <span class="select-hint">= @Quantity.ToString("#,0.######") @Item!.UnitTitle</span> }
+    </div>
+    @if (Hint is not null) { <div class="select-hint">@Hint</div> }
+}
+
+@code {
+    [Parameter] public ItemDto? Item { get; set; }
+    /// <summary>همیشه به واحد اصلی.</summary>
+    [Parameter] public decimal Quantity { get; set; }
+    [Parameter] public EventCallback<decimal> QuantityChanged { get; set; }
+    /// <summary>مقدار با واحد فرعی؛ null = با واحد اصلی نوشته شده.</summary>
+    [Parameter] public PackInput? Pack { get; set; }
+    [Parameter] public EventCallback<PackInput?> PackChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public decimal? Max { get; set; }
+    /// <summary>به‌جای نام واحد زیر خانه (مثل «حداکثر ۵»).</summary>
+    [Parameter] public string? Hint { get; set; }
+    /// <summary>بعد از هر تغییر.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private List<ItemPackDto> Packs => Item?.Packs ?? [];
+    private ItemPackDto? Current => Packs.FirstOrDefault(p => p.UnitId == Pack?.UnitId);
+    private string? UnitTitle => Pack is null ? Item?.UnitTitle : Current?.Title ?? "واحد فرعی";
+
+    private Task SetAsync(decimal value) => ApplyAsync(value, Pack is null ? null : Current);
+
+    /// <summary>عوض شدن واحد عدد نوشته‌شده را نگه می‌دارد: «۱۰» عدد می‌شود «۱۰» کارتن.</summary>
+    private Task UnitAsync(ItemPackDto? pack) => ApplyAsync(Pack?.Quantity ?? Quantity, pack);
+
+    private async Task ApplyAsync(decimal value, ItemPackDto? pack)
+    {
+        Pack = pack is null ? null : new PackInput(pack.UnitId, value);
+        Quantity = pack is null ? value : Math.Round(value * pack.Factor, 6);
+        await PackChanged.InvokeAsync(Pack);
+        await QuantityChanged.InvokeAsync(Quantity);
+        await Changed.InvokeAsync();
+    }
+}

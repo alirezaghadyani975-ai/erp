@@ -1,5 +1,6 @@
 using Erp.Database;
 using Erp.Inventory.Application;
+using Erp.Inventory.Contracts;
 using Erp.Inventory.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -18,6 +19,8 @@ public class InventoryDbContext : DbContext, IInventoryDbContext
     public IQueryable<ItemCategory> ItemCategories => Set<ItemCategory>();
     public IQueryable<AssetTypeRef> AssetTypes => Set<AssetTypeRef>().AsNoTracking();
     public IQueryable<UnitRef> Units => Set<UnitRef>().AsNoTracking();
+    public IQueryable<MeasureUnit> MeasureUnits => Set<MeasureUnit>();
+    public IQueryable<UsedUnitRef> UsedUnits => Set<UsedUnitRef>().AsNoTracking();
     public IQueryable<AccountRef> Accounts => Set<AccountRef>().AsNoTracking();
     public IQueryable<Warehouse> Warehouses => Set<Warehouse>();
     public IQueryable<StockDoc> StockDocs => Set<StockDoc>();
@@ -27,6 +30,8 @@ public class InventoryDbContext : DbContext, IInventoryDbContext
     public IQueryable<FiscalYearRef> FiscalYears => Set<FiscalYearRef>().AsNoTracking();
     public IQueryable<FiscalPeriodRef> FiscalPeriods => Set<FiscalPeriodRef>().AsNoTracking();
     public IQueryable<StockCount> StockCounts => Set<StockCount>();
+    public IQueryable<SalesOrderLineRef> SalesOrderLines => Set<SalesOrderLineRef>().AsNoTracking();
+    public IQueryable<PurchaseOrderLineRef> PurchaseOrderLines => Set<PurchaseOrderLineRef>().AsNoTracking();
     public IQueryable<CostRun> CostRuns => Set<CostRun>();
     public IQueryable<CostBalance> CostBalances => Set<CostBalance>();
     public IQueryable<CostAdjustment> CostAdjustments => Set<CostAdjustment>();
@@ -95,7 +100,11 @@ public class InventoryDbContext : DbContext, IInventoryDbContext
             SELECT CASE WHEN EXISTS (SELECT 1 FROM pur.PurchaseInvoiceLines WHERE ItemId = {itemId})
                           OR EXISTS (SELECT 1 FROM sls.SalesInvoiceLines WHERE ItemId = {itemId})
                           OR EXISTS (SELECT 1 FROM inv.StockDocLines WHERE ItemId = {itemId})
-                          OR EXISTS (SELECT 1 FROM inv.StockCountLines WHERE ItemId = {itemId}) THEN 1 ELSE 0 END AS Value
+                          OR EXISTS (SELECT 1 FROM inv.StockCountLines WHERE ItemId = {itemId})
+                          OR EXISTS (SELECT 1 FROM sls.OrderLines WHERE ItemId = {itemId})
+                          OR EXISTS (SELECT 1 FROM pur.OrderLines WHERE ItemId = {itemId})
+                          OR EXISTS (SELECT 1 FROM pur.RequestLines WHERE ItemId = {itemId})
+                          OR EXISTS (SELECT 1 FROM pur.InquiryLines WHERE ItemId = {itemId}) THEN 1 ELSE 0 END AS Value
             """).SingleAsync(ct) == 1;
 
     public async Task<Dictionary<int, decimal>> LedgerBalancesAsync(IReadOnlyCollection<int> accountIds, DateOnly toDate, CancellationToken ct)
@@ -196,6 +205,39 @@ internal class ItemConfiguration : IEntityTypeConfiguration<Item>
         b.Property(i => i.Notes).HasMaxLength(500);
         b.Property(i => i.CreatedAt).HasColumnType("datetime2(0)");
         b.Ignore(i => i.DomainEvents);
+        b.HasMany(i => i.Packs).WithOne().HasForeignKey(p => p.ItemId).OnDelete(DeleteBehavior.Cascade);
+        b.Navigation(i => i.Packs).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+internal class ItemPackConfiguration : IEntityTypeConfiguration<ItemPack>
+{
+    public void Configure(EntityTypeBuilder<ItemPack> b)
+    {
+        b.ToTable("ItemPacks", "inv");
+        b.Property(p => p.Factor).HasPrecision(24, 6);
+    }
+}
+
+internal class SalesOrderLineRefConfiguration : IEntityTypeConfiguration<SalesOrderLineRef>
+{
+    public void Configure(EntityTypeBuilder<SalesOrderLineRef> b)
+    {
+        b.HasKey(l => l.LineId);
+        b.ToSqlQuery(SalesOrderLineRef.Sql);
+        foreach (var p in new[] { nameof(OrderLineRef.Quantity), nameof(OrderLineRef.Done), nameof(OrderLineRef.Remaining) }) b.Property(p).HasPrecision(24, 6);
+        foreach (var p in new[] { nameof(OrderLineRef.UnitPrice), nameof(OrderLineRef.Discount) }) b.Property(p).HasPrecision(24, 4);
+    }
+}
+
+internal class PurchaseOrderLineRefConfiguration : IEntityTypeConfiguration<PurchaseOrderLineRef>
+{
+    public void Configure(EntityTypeBuilder<PurchaseOrderLineRef> b)
+    {
+        b.HasKey(l => l.LineId);
+        b.ToSqlQuery(PurchaseOrderLineRef.Sql);
+        foreach (var p in new[] { nameof(OrderLineRef.Quantity), nameof(OrderLineRef.Done), nameof(OrderLineRef.Remaining) }) b.Property(p).HasPrecision(24, 6);
+        foreach (var p in new[] { nameof(OrderLineRef.UnitPrice), nameof(OrderLineRef.Discount) }) b.Property(p).HasPrecision(24, 4);
     }
 }
 
@@ -212,8 +254,32 @@ internal class UnitRefConfiguration : IEntityTypeConfiguration<UnitRef>
 {
     public void Configure(EntityTypeBuilder<UnitRef> b)
     {
-        b.ToTable("Units", "base", t => t.ExcludeFromMigrations());
         b.HasKey(u => u.Id);
+        b.ToSqlQuery("SELECT Id, Title, IsActive FROM base.Units");
+    }
+}
+
+internal class MeasureUnitConfiguration : IEntityTypeConfiguration<MeasureUnit>
+{
+    public void Configure(EntityTypeBuilder<MeasureUnit> b)
+    {
+        b.ToTable("Units", "base");
+        b.HasKey(u => u.Id);
+        b.Property(u => u.Title).HasMaxLength(50);
+    }
+}
+
+internal class UsedUnitRefConfiguration : IEntityTypeConfiguration<UsedUnitRef>
+{
+    public void Configure(EntityTypeBuilder<UsedUnitRef> b)
+    {
+        b.HasKey(u => u.Id);
+        b.ToSqlQuery("""
+            SELECT UnitId AS Id FROM inv.Items UNION SELECT UnitId FROM inv.ItemPacks UNION SELECT UnitId FROM fin.VoucherLines WHERE UnitId IS NOT NULL
+            UNION SELECT PackUnitId FROM sls.QuoteLines WHERE PackUnitId IS NOT NULL UNION SELECT PackUnitId FROM sls.OrderLines WHERE PackUnitId IS NOT NULL
+            UNION SELECT PackUnitId FROM pur.RequestLines WHERE PackUnitId IS NOT NULL UNION SELECT PackUnitId FROM pur.OrderLines WHERE PackUnitId IS NOT NULL
+            UNION SELECT PackUnitId FROM inv.StockDocLines WHERE PackUnitId IS NOT NULL
+            """);
     }
 }
 
@@ -268,8 +334,11 @@ internal class StockDocLineConfiguration : IEntityTypeConfiguration<StockDocLine
             t.HasTrigger("trg_StockDocLines_Category");
             t.HasTrigger("trg_StockDocLines_Period");
             t.HasTrigger("trg_StockDocLines_Counted");
+            t.HasTrigger("trg_StockDocLines_Order");
         });
         b.HasKey(l => l.Id);
+        b.Ignore(l => l.OrderLineId);
+        b.Property(l => l.PackQuantity).HasPrecision(24, 6);
         b.Property(l => l.Quantity).HasPrecision(24, 6);
         b.Property(l => l.EnteredPrice).HasPrecision(24, 4);
         b.Property(l => l.UnitCost).HasPrecision(24, 4);

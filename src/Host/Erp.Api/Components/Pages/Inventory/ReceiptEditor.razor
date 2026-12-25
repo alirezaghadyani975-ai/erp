@@ -1,9 +1,11 @@
 @page "/inventory/receipts/new"
 @page "/inventory/receipts/{Id:long}"
 
-<StockDocForm Receipts="true" Id="Id" NewType="@(Type is int t ? (StockDocType)t : null)" />
+<StockDocForm Receipts="true" Id="Id" NewType="@(Type is int t ? (StockDocType)t : null)" NewOrder="Order" />
 
 @code {
     [Parameter] public long? Id { get; set; }
     [SupplyParameterFromQuery(Name = "type")] public int? Type { get; set; }
+    /// <summary>سفارش خریدی که رسید از روی مانده آن پر می‌شود.</summary>
+    [SupplyParameterFromQuery(Name = "order")] public long? Order { get; set; }
 }

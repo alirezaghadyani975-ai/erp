@@ -126,6 +126,8 @@
     [Parameter] public long? Id { get; set; }
     /// <summary>صدور از روی پیش‌فاکتور.</summary>
     [SupplyParameterFromQuery(Name = "quote")] public long? QuoteParam { get; set; }
+    /// <summary>صدور از روی سفارش فروش (حواله‌های فاکتورنشده و خدمات همان سفارش).</summary>
+    [SupplyParameterFromQuery(Name = "order")] public long? OrderParam { get; set; }
 
     private bool IsNew => Id is null;
     private string? SelfUrl => Id is long id ? $"/sales/{id}" : null;
@@ -156,7 +158,7 @@
     private int? _quoteNo;
     private QuoteDto? _quote;
     private Dictionary<int, decimal> _prices = [];
-    private (long?, long?)? _loadedFor;
+    private (long?, long?, long?)? _loadedFor;
     private TaxStatus _taxStatus;
     private int _docNo, _returnCount;
     private SalesVoucherDto? _voucher;
@@ -168,13 +170,14 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_loadedFor is { } done && done.Item1 == Id && (Id is not null || QuoteParam is null || done.Item2 == QuoteParam)) return; // فقط تب عوض شده است
-        _loadedFor = (Id, QuoteParam);
+        if (_loadedFor is { } done && done.Item1 == Id && (Id is not null || (QuoteParam is null && OrderParam is null) || (done.Item2 == QuoteParam && done.Item3 == OrderParam))) return; // فقط تب عوض شده است
+        _loadedFor = (Id, QuoteParam, OrderParam);
         _loading = true;
         _error = null;
         _items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, true, default))).Value ?? [];
         if (Id is long id) await LoadAsync(id);
         else if (QuoteParam is long quote) await FromQuoteAsync(quote);
+        else if (OrderParam is long order) await FromOrderAsync(order);
         await LoadPricesAsync();
         _editing = IsNew;
         _loading = false;
@@ -195,7 +198,8 @@
         _lines = x.Lines.Select(l => new TradeLines.LineModel
         {
             Id = l.Id, Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, UnitPrice = l.UnitPrice,
-            Discount = l.Discount, Vat = l.VatAmount, Description = l.Description, StockLineId = l.IssueLineId, StockRef = l.Issue
+            Discount = l.Discount, Vat = l.VatAmount, Description = l.Description, StockLineId = l.IssueLineId, StockRef = l.Issue,
+            OrderLineId = l.OrderLineId, RefText = l.OrderNo is int no ? $"سفارش {Format.No(no)}" : null, RefUrl = l.OrderId is long oid ? $"/sales/orders/{oid}" : null
         }).ToList();
         _returned = x.Lines.Where(l => l.ReturnedQuantity > 0).ToList();
     }
@@ -216,11 +220,32 @@
         var pending = (await Backend.Run<SalesInvoiceService, List<PendingStockLineDto>>(s => s.PendingIssuesAsync(q.CustomerId, null, default))).Value ?? [];
         foreach (var p in pending.Where(p => goods.Contains(p.ItemId)))
         {
-            var line = new TradeLines.LineModel { Item = _items.FirstOrDefault(i => i.Id == p.ItemId), Quantity = p.Quantity, StockLineId = p.LineId, StockRef = p.Title };
+            var line = new TradeLines.LineModel { Item = _items.FirstOrDefault(i => i.Id == p.ItemId), Quantity = p.Quantity, StockLineId = p.LineId, StockRef = p.Title, PackText = p.PackText };
             Prices(line);
             _lines.Add(line);
         }
         if (_lines.All(l => l.StockLineId is null)) Snackbar.Add("کالاهای این پیش‌فاکتور هنوز حواله فروش ندارند؛ اول از روی پیش‌فاکتور «حواله فروش» بزنید.", Severity.Warning);
+    }
+
+    /// <summary>حواله‌های فاکتورنشده این سفارش با فی و تخفیف سفارش، و مانده خدماتش.</summary>
+    private async Task FromOrderAsync(long id)
+    {
+        var r = await Backend.Run<SalesOrderService, SalesOrderDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var o = r.Value!;
+        (_customerId, _customerName, _description, _quoteId, _quoteNo) = (o.CustomerId, o.CustomerName, o.Description, o.QuoteId, o.QuoteNo);
+        var (text, url) = ($"سفارش {Format.No(o.DocNo)}", $"/sales/orders/{o.Id}");
+        _lines = o.Lines.Where(l => l.ItemKind == ItemKind.Service && l.Remaining > 0).Select(l => new TradeLines.LineModel
+        {
+            Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Remaining, UnitPrice = l.UnitPrice, Discount = Math.Round(l.Discount * l.Remaining / l.Quantity, 0, MidpointRounding.AwayFromZero),
+            Description = l.Description, OrderLineId = l.Id, RefText = text, RefUrl = url
+        }).ToList();
+        var pending = (await Backend.Run<SalesInvoiceService, List<PendingStockLineDto>>(s => s.PendingIssuesAsync(o.CustomerId, null, default))).Value ?? [];
+        _lines.AddRange(pending.Where(p => p.OrderId == id).Select(p => new TradeLines.LineModel
+        {
+            Item = _items.FirstOrDefault(i => i.Id == p.ItemId), Quantity = p.Quantity, UnitPrice = p.Price ?? 0, Discount = p.Discount, StockLineId = p.LineId, StockRef = p.Title, PackText = p.PackText, RefText = text, RefUrl = url
+        }));
+        if (_lines.Count == 0) _error = "این سفارش حواله فاکتورنشده یا خدمت مانده‌ای ندارد؛ برای کالا اول از روی سفارش «حواله فروش» بزنید.";
     }
 
     private async Task RestoredAsync()
@@ -296,7 +321,7 @@
 
         var request = new SaveSalesInvoiceRequest(_date!, _customerId!.Value, _type, _settlement,
             _settlement == SettlementMethod.Mixed ? _cash : null, _project?.Id, _description,
-            _lines.Select(l => new SalesLineRequest(l.Item!.Id, l.Quantity, l.UnitPrice, l.Discount, l.Vat, l.Description, l.StockLineId)).ToList(), _due, _quoteId);
+            _lines.Select(l => new SalesLineRequest(l.Item!.Id, l.Quantity, l.UnitPrice, l.Discount, l.Vat, l.Description, l.StockLineId, l.OrderLineId)).ToList(), _due, _quoteId);
 
         _saving = true;
         if (Id is long id)

@@ -17,6 +17,9 @@ public interface IInventoryDbContext
 
     /// <summary>فقط‌خواندنی از اطلاعات پایه: واحدهای سنجش.</summary>
     IQueryable<UnitRef> Units { get; }
+    IQueryable<MeasureUnit> MeasureUnits { get; }
+    /// <summary>فقط‌خواندنی: واحدهایی که در کالا یا فرمی آمده‌اند.</summary>
+    IQueryable<UsedUnitRef> UsedUnits { get; }
 
     /// <summary>فقط‌خواندنی از حسابداری: معین‌ها (سطح ۳).</summary>
     IQueryable<AccountRef> Accounts { get; }
@@ -36,6 +39,10 @@ public interface IInventoryDbContext
     IQueryable<FiscalPeriodRef> FiscalPeriods { get; }
 
     IQueryable<StockCount> StockCounts { get; }
+
+    /// <summary>فقط‌خواندنی: مانده ردیف‌های سفارش فروش و سفارش خرید.</summary>
+    IQueryable<SalesOrderLineRef> SalesOrderLines { get; }
+    IQueryable<PurchaseOrderLineRef> PurchaseOrderLines { get; }
 
     IQueryable<CostRun> CostRuns { get; }
     IQueryable<CostBalance> CostBalances { get; }
@@ -90,6 +97,11 @@ public sealed class AssetTypeRef
     public int Id { get; init; }
     public string Title { get; init; } = "";
     public bool IsActive { get; init; }
+}
+
+public sealed class UsedUnitRef
+{
+    public short Id { get; init; }
 }
 
 public sealed class UnitRef
@@ -208,6 +220,8 @@ public static class InventoryPermissions
     public const string IssueEdit = "inv.issue.edit";
     public const string IssueDelete = "inv.issue.delete";
     public const string Kardex = "inv.kardex.view";
+    /// <summary>خروج کالایی که برای سفارش دیگری رزرو است (با تأیید).</summary>
+    public const string OverrideReserve = "inv.reserve.override";
     public const string Costing = "inv.costing.run";
     public const string Reports = "inv.report.view";
     public const string TransferView = "inv.transfer.view";
@@ -228,6 +242,7 @@ public static class InventoryPermissions
         .Crud("inv.receipt", "رسید انبار")
         .Crud("inv.issue", "حواله انبار")
         .Add("inv.kardex", "کاردکس و موجودی", ("view", "مشاهده"))
+        .Add("inv.reserve", "موجودی رزروشده", ("override", "خروج کالای رزروشده برای سفارش دیگر"))
         .Add("inv.costing", "محاسبه بهای تمام‌شده", ("run", "اجرا و مشاهده"))
         .Add("inv.report", "گزارش‌های انبار", ("view", "مشاهده"))
         .Crud("inv.transfer", "انتقال بین انبارها")
@@ -244,7 +259,7 @@ public sealed record WarehouseDto(int Id, string Code, string Title, int? Keeper
 public sealed record SaveWarehouseRequest(string Code, string Title, int? KeeperId = null, string? Notes = null, bool IsActive = true);
 
 public sealed record StockLineRequest(int ItemId, decimal Quantity, long? SourceLineId = null, int? CostFactorId = null,
-    int? CostCenterId = null, decimal? EnteredPrice = null, string? Description = null);
+    int? CostCenterId = null, decimal? EnteredPrice = null, string? Description = null, PackInput? Pack = null, long? OrderLineId = null);
 
 public sealed record SaveStockDocRequest(StockDocType Type, string Date, int WarehouseId, int? PartyId, string? Description,
     List<StockLineRequest> Lines);
@@ -257,7 +272,15 @@ public sealed record StockDocListItemDto(long Id, StockDocType Type, int DocNo, 
 /// <param name="Invoice">فاکتوری که این ردیف را فاکتور کرده (null = فاکتورنشده).</param>
 public sealed record StockLineDto(long Id, short RowNo, int ItemId, string ItemCode, string ItemTitle, string UnitTitle, decimal Quantity,
     long? SourceLineId, string? Source, int? CostFactorId, string? CostFactor, int? CostCenterId, string? CostCenter,
-    decimal? EnteredPrice, decimal? UnitCost, decimal? Amount, string? Description, InvoiceLink? Invoice, decimal ReturnedQuantity);
+    decimal? EnteredPrice, decimal? UnitCost, decimal? Amount, string? Description, InvoiceLink? Invoice, decimal ReturnedQuantity)
+{
+    public PackInput? Pack { get; init; }
+    public string? PackUnit { get; init; }
+    /// <summary>ردیف سفارش فروش یا خریدی که با این ردیف تحویل شده.</summary>
+    public long? OrderLineId { get; init; }
+    public long? OrderId { get; init; }
+    public int? OrderNo { get; init; }
+}
 
 public sealed record StockDocDto(long Id, StockDocType Type, int DocNo, string Date, int WarehouseId, string Warehouse,
     int? PartyId, string? PartyName, string? Description, List<StockLineDto> Lines)
@@ -291,7 +314,13 @@ public sealed record KardexDto(int ItemId, string ItemCode, string ItemTitle, st
     decimal TotalIn, decimal TotalOut, decimal Closing, decimal? OpeningAmount = null, decimal? ClosingAmount = null);
 
 public sealed record StockBalanceDto(int ItemId, string ItemCode, string ItemTitle, string GroupTitle, string UnitTitle,
-    int WarehouseId, string Warehouse, decimal Quantity);
+    int WarehouseId, string Warehouse, decimal Quantity)
+{
+    /// <summary>رزرو سفارش‌های فروش و در راه از سفارش‌های خرید؛ همیشه وضعیت امروز.</summary>
+    public decimal Reserved { get; init; }
+    public decimal OnOrder { get; init; }
+    public decimal Available => Quantity - Reserved;
+}
 
 /// <param name="SalesAccount">«کد - عنوان» معین فروش.</param>
 public sealed record ItemGroupDto(int Id, int? ParentId, string Title, ItemKind Kind,
@@ -303,12 +332,20 @@ public sealed record SaveItemGroupRequest(string Title, ItemKind Kind, int Sales
 
 public sealed record ItemDto(int Id, string Code, string Title, ItemKind Kind, int GroupId, string GroupTitle,
     short UnitId, string UnitTitle, string? TaxItemId, bool VatExempt, string? Barcode, decimal? SalesPrice, bool IsActive, string? Notes,
-    byte? CategoryId = null, string? CategoryTitle = null, decimal? MinStock = null, int? AssetTypeId = null, string? AssetTypeTitle = null);
+    byte? CategoryId = null, string? CategoryTitle = null, decimal? MinStock = null, int? AssetTypeId = null, string? AssetTypeTitle = null)
+{
+    public List<ItemPackDto> Packs { get; init; } = [];
+}
+
+/// <summary>واحد فرعی: هر «کارتن» چند واحد اصلی است.</summary>
+public sealed record ItemPackDto(short UnitId, string Title, decimal Factor);
+
+public sealed record ItemPackRequest(short UnitId, decimal Factor);
 
 /// <param name="Code">خالی = کد بعدی خودکار.</param>
 public sealed record SaveItemRequest(string? Code, string Title, int GroupId, short UnitId, string? TaxItemId = null,
     bool VatExempt = false, string? Barcode = null, decimal? SalesPrice = null, bool IsActive = true, string? Notes = null,
-    byte? CategoryId = null, decimal? MinStock = null, int? AssetTypeId = null);
+    byte? CategoryId = null, decimal? MinStock = null, int? AssetTypeId = null, List<ItemPackRequest>? Packs = null);
 
 public sealed record ItemUnitDto(short Id, string Title);
 
@@ -324,6 +361,9 @@ public static class DependencyInjection
         services.AddScoped<IAssetStock, AssetStock>();
         services.AddScoped<WarehouseService>();
         services.AddScoped<StockDocService>();
+        services.AddScoped<SupplyService>();
+        services.AddScoped<MeasureUnitService>();
+        services.AddScoped<IItemPacks>(sp => sp.GetRequiredService<SupplyService>());
         services.AddScoped<StockReportService>();
         services.AddScoped<InventoryReportService>();
         services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, InventoryReminders>();

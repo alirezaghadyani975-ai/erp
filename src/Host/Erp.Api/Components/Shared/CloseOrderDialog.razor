@@ -1,0 +1,33 @@
+@* پرسش «بستن» سفارش یا درخواست با علت اختیاری *@
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@Title</MudText></TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">@Text</MudText>
+        <MudTextField @bind-Value="_reason" Immediate="true" Label="علت (اختیاری)" MaxLength="300" AutoFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ConfirmAsync">بستن</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public EventCallback<string?> OnConfirm { get; set; }
+
+    private bool _open;
+    private string? _reason;
+
+    public void Open()
+    {
+        (_reason, _open) = (null, true);
+        StateHasChanged();
+    }
+
+    private Task ConfirmAsync()
+    {
+        _open = false;
+        return OnConfirm.InvokeAsync(_reason);
+    }
+}

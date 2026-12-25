@@ -1,0 +1,99 @@
+@page "/purchases/suggestions"
+@inject Backend Backend
+@inject TabService Tabs
+@inject ISnackbar Snackbar
+
+<TabTitle Text="پیشنهاد خرید" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">پیشنهاد خرید</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
+    <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.AddShoppingCart" OnClick="CreateAsync" Disabled="@(_picked.Count == 0 || _busy)">درخواست خرید برای @_picked.Count کالا</MudButton>
+</MudStack>
+<PageHelp>
+    کالایی که موجودی‌اش برای سفارش‌های فروش و نقطه سفارش کافی نیست. مقدار پیشنهادی = تعهد فروش + نقطه سفارش − موجودی − در راه − درخواست‌شده.
+    موجودی جمع همه انبارهاست. ردیف‌ها را انتخاب و مقدار را در صورت نیاز عوض کنید.
+</PageHelp>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable SortLabel="مرتب‌سازی" T="Row" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading" MultiSelection="true" @bind-SelectedItems="_picked">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="Row" SortBy="@(x => x.Data.ItemCode)">کد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="Row" SortBy="@(x => x.Data.ItemTitle)">کالا</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.OnHand)">موجودی</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.Demand)">تعهد فروش</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.MinStock)">نقطه سفارش</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.OnOrder)">در راه</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.Requested)">درخواست‌شده</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Data.Last?.UnitPrice)">آخرین فی خرید</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="Row" SortBy="@(x => x.Data.Last?.Supplier)">آخرین فروشنده</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="Row" SortBy="@(x => x.Quantity)">مقدار پیشنهادی</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@context.Data.ItemCode</span></MudTd>
+            <MudTd>@context.Data.ItemTitle <span class="select-hint">(@context.Data.UnitTitle)</span></MudTd>
+            <MudTd Class="num">@N(context.Data.OnHand)</MudTd>
+            <MudTd Class="num">@N(context.Data.Demand)</MudTd>
+            <MudTd Class="num">@N(context.Data.MinStock)</MudTd>
+            <MudTd Class="num">@N(context.Data.OnOrder)</MudTd>
+            <MudTd Class="num">@N(context.Data.Requested)</MudTd>
+            <MudTd Class="num">@context.Data.Last?.UnitPrice.ToString("#,0.####")</MudTd>
+            <MudTd>@context.Data.Last?.Supplier</MudTd>
+            <MudTd Class="num">
+                <MudNumericField T="decimal" @bind-Value="context.Quantity" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" aria-label="@($"مقدار {context.Data.ItemTitle}")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:100px" />
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">کمبودی نیست: موجودی و سفارش‌های در راه برای تعهدها و نقطه سفارش کافی است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private sealed class Row(PurchaseSuggestionDto data)
+    {
+        public PurchaseSuggestionDto Data { get; } = data;
+        public decimal Quantity { get; set; } = data.Suggested;
+    }
+
+    private List<Row> _rows = [];
+    private HashSet<Row> _picked = [];
+    private bool _loading = true, _busy;
+    private string? _error;
+
+    private static string N(decimal v) => v.ToString("#,0.######");
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<PurchaseRequestService, List<PurchaseSuggestionDto>>(s => s.SuggestionsAsync(default));
+        (_error, _rows, _picked) = (r.Error, (r.Value ?? []).Select(x => new Row(x)).ToList(), []);
+        _loading = false;
+    }
+
+    private async Task CreateAsync()
+    {
+        var lines = _rows.Where(r => _picked.Contains(r) && r.Quantity > 0).Select(r => new PurchaseRequestLineRequest(null, r.Data.ItemId, r.Quantity)).ToList();
+        if (lines.Count == 0) { Snackbar.Add("مقدار ردیف‌های انتخاب‌شده صفر است.", Severity.Warning); return; }
+        _busy = true;
+        var r = await Backend.Run<PurchaseRequestService, long>(s => s.CreateAsync(new SavePurchaseRequestRequest(Format.Today(), null, null, null, "از پیشنهاد خرید", lines), default));
+        _busy = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        Snackbar.Add("درخواست خرید ثبت شد.", Severity.Success);
+        Tabs.Go($"/purchases/requests/{r.Value}");
+        await LoadAsync();
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build("پیشنهاد خرید", [],
+    [
+        new ExcelColumn<Row>("کد", r => r.Data.ItemCode, ExcelKind.Code), new("کالا", r => r.Data.ItemTitle), new("واحد", r => r.Data.UnitTitle), new("موجودی", r => r.Data.OnHand, ExcelKind.Number), new("تعهد فروش", r => r.Data.Demand, ExcelKind.Number),
+        new("نقطه سفارش", r => r.Data.MinStock, ExcelKind.Number), new("در راه", r => r.Data.OnOrder, ExcelKind.Number), new("درخواست‌شده", r => r.Data.Requested, ExcelKind.Number),
+        new("آخرین فی خرید", r => r.Data.Last?.UnitPrice, ExcelKind.Amount), new("آخرین فروشنده", r => r.Data.Last?.Supplier), new("مقدار پیشنهادی", r => r.Quantity, ExcelKind.Number),
+    ], _rows);
+}

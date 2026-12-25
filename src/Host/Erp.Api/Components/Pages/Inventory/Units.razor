@@ -1,0 +1,90 @@
+@page "/inventory/units"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<TabTitle Text="واحدهای سنجش" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">واحدهای سنجش</MudText>
+    <MudSpacer />
+    <IfAllowed Permission="@InventoryPermissions.ItemEdit"><MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => Edit(null)">واحد جدید</MudButton></IfAllowed>
+</MudStack>
+<PageHelp>واحد اصلی و واحدهای فرعی کالاها از همین فهرست انتخاب می‌شوند. ضریب واحد فرعی (هر کارتن = ۱۲ عدد) در تعریف خود کالاست، چون برای هر کالا فرق دارد.</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable SortLabel="مرتب‌سازی" T="MeasureUnitDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading" OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="MeasureUnitDto" SortBy="@(x => x.Title)">نام واحد</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="MeasureUnitDto" SortBy="@(x => x.IsActive)">وضعیت</MudTableSortLabel></MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Title</MudTd>
+            <MudTd>@if (!context.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }</MudTd>
+            <MudTd>
+                <IfAllowed Permission="@InventoryPermissions.ItemEdit">
+                    <span @onclick:stopPropagation="true"><MudIconButton Icon="@Icons.Material.Outlined.Delete" Color="Color.Error" Size="Size.Small" Disabled="context.Used" OnClick="() => DeleteAsync(context)" aria-label="@($"حذف {context.Title}")" /></span>
+                </IfAllowed>
+            </MudTd>
+        </RowTemplate>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_id is null ? "واحد جدید" : "ویرایش واحد")</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_title" Immediate="true" Label="نام واحد" Required="true" RequiredError="نام واحد الزامی است." MaxLength="50" AutoFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        <MudSwitch T="bool" @bind-Value="_active" Color="Color.Success" Label="فعال" Class="mt-2" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="string.IsNullOrWhiteSpace(_title)">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<MeasureUnitDto> _rows = [];
+    private bool _loading = true, _open, _active = true;
+    private short? _id;
+    private string? _title;
+    private RecordVersion? _version;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<MeasureUnitService, List<MeasureUnitDto>>(s => s.GetAllAsync(default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود.</summary>
+    private async Task OpenAsync(short id)
+    {
+        _version = await Backend.VersionAsync("MeasureUnit", id);
+        await LoadAsync();
+        if (_rows.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);
+        else Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+
+    private void Edit(MeasureUnitDto? u) => (_id, _title, _active, _open) = (u?.Id, u?.Title, u?.IsActive ?? true, true);
+
+    private async Task SaveAsync()
+    {
+        var r = await Backend.Run<MeasureUnitService, short>(s => s.SaveAsync(_id, _title!, _active, default), _id is null ? null : _version);
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _open = false;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(MeasureUnitDto u)
+    {
+        if (!await Dialogs.DeleteAsync($"واحد «{u.Title}»")) return;
+        var r = await Backend.Run<MeasureUnitService>(s => s.DeleteAsync(u.Id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await LoadAsync();
+    }
+}

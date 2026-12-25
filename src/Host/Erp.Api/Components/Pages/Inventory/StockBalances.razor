@@ -14,6 +14,7 @@
 </MudStack>
 <PageHelp>
     موجودی تعدادی هر کالا در هر انبار تا پایان تاریخ انتخابی (بدون تاریخ: همه سندها). برای دیدن گردش، روی ردیف بزنید.
+    «رزرو» مانده سفارش‌های فروش و «در راه» مانده سفارش‌های خرید است؛ هر دو همیشه وضعیت امروزند، نه تاریخ انتخابی.
 </PageHelp>
 
 <MudPaper Class="pa-3" Elevation="1">
@@ -42,6 +43,9 @@
             <MudTh><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.Warehouse)">انبار</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.UnitTitle)">واحد</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.Quantity)">موجودی</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.Reserved)">رزرو</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.Available)">قابل فروش</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.OnOrder)">در راه</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="code">@context.ItemCode</span></MudTd>
@@ -50,6 +54,9 @@
             <MudTd>@context.Warehouse</MudTd>
             <MudTd>@context.UnitTitle</MudTd>
             <MudTd Class="num"><b>@context.Quantity.ToString("#,0.######")</b></MudTd>
+            <MudTd Class="num">@Number(context.Reserved)</MudTd>
+            <MudTd Class="@($"num {(context.Available < 0 ? "diff-bad" : null)}")">@context.Available.ToString("#,0.######")</MudTd>
+            <MudTd Class="num">@Number(context.OnOrder)</MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Class="pa-4">موجودی‌ای نیست.</MudText></NoRecordsContent>
         <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
@@ -62,6 +69,8 @@
     private int? _warehouseId;
     private string? _term, _date;
     private bool _loading = true, _zero;
+
+    private static string? Number(decimal v) => v == 0 ? null : v.ToString("#,0.######");
 
     protected override async Task OnInitializedAsync()
     {
@@ -85,5 +94,8 @@
         new("انبار", r => r.Warehouse),
         new("واحد", r => r.UnitTitle),
         new("موجودی", r => r.Quantity, ExcelKind.Amount),
+        new("رزرو", r => r.Reserved, ExcelKind.Amount),
+        new("قابل فروش", r => r.Available, ExcelKind.Amount),
+        new("در راه", r => r.OnOrder, ExcelKind.Amount),
     ], _rows);
 }

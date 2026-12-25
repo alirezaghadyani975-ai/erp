@@ -46,6 +46,10 @@ public sealed class RecordAccess(IAccessControl access, IServiceProvider service
             case "ExpenseInvoice": await S<Erp.Expenses.Application.ExpenseInvoiceService>().GetAsync(id, ct); return ("exp.invoice", null);
             case "SalesInvoice": await S<Erp.Sales.Application.SalesInvoiceService>().GetAsync(id, ct); return ("sls.invoice", null);
             case "Quote": await S<Erp.Sales.Application.QuoteService>().GetAsync(id, ct); return ("sls.quote", null);
+            case "SalesOrder": access.Demand(Erp.Sales.Application.SalesPermissions.OrderView); await S<Erp.Sales.Application.SalesOrderService>().GetAsync(id, ct); return ("sls.order", null);
+            case "PurchaseRequest": await S<Erp.Purchases.Application.PurchaseRequestService>().GetAsync(id, ct); return ("pur.request", null);
+            case "PurchaseInquiry": access.Demand(Erp.Purchases.Application.PurchasePermissions.InquiryView); await S<Erp.Purchases.Application.PurchaseInquiryService>().GetAsync(id, ct); return ("pur.inquiry", null);
+            case "PurchaseOrder": await S<Erp.Purchases.Application.PurchaseOrderService>().GetAsync(id, ct); return ("pur.order", null);
             case "PriceList": await S<Erp.Sales.Application.PriceListService>().GetAsync((int)id, ct); return ("sls.pricelist", null);
             case "SalesReturn": await S<Erp.Sales.Application.SalesReturnService>().GetAsync(id, ct); return ("sls.return", null);
             case "PurchaseInvoice": await S<Erp.Purchases.Application.PurchaseInvoiceService>().GetAsync(id, ct); return ("pur.invoice", null);

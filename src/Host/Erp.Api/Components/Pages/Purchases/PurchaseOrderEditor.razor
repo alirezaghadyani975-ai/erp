@@ -1,0 +1,319 @@
+@page "/purchases/orders/new"
+@page "/purchases/orders/{Id:long}"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="@Heading" />
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
+<FormWithList Title="سفارش خرید" Find="LoadSideAsync" NewUrl="/purchases/orders/new" CurrentUrl="@SelfUrl" Version="_listVersion">
+<FormToolbar Title="@Heading" Permission="pur.order" AuditEntity="PurchaseOrder" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="!Closed" CanDelete="!Started" Busy="_saving"
+             LockReason="@(Closed ? "این سفارش بسته شده است؛ برای تغییر اول «دوباره باز» کنید." : null)" Version="_version"
+             OnNew="@(() => Tabs.Go("/purchases/orders/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+    <Chips>
+        @if (_dto is { } d)
+        {
+            <OrderState Progress="d.Progress" Kind="OrderState.OrderKind.Purchase" />
+            @if (d.InquiryId is long q) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/purchases/inquiries/{q}"))">از استعلام @Format.No(d.InquiryNo ?? 0)</MudLink> }
+            @foreach (var i in d.Receipts) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/inventory/receipts/{i.Id}"))">رسید @Format.No(i.DocNo)</MudLink> }
+            @foreach (var i in d.Invoices) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/purchases/{i.Id}"))">فاکتور @Format.No(i.DocNo)</MudLink> }
+        }
+    </Chips>
+    <Extra>
+        @if (_dto is { } o && !_editing)
+        {
+            @if (o.Lines.Any(l => l.Remaining > 0))
+            {
+                <IfAllowed Url="/inventory/receipts/new">
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.MoveToInbox" OnClick="@(() => Tabs.Go($"/inventory/receipts/new?type=2&order={Id}"))">رسید خرید</MudButton>
+                </IfAllowed>
+            }
+            <IfAllowed Permission="@PurchasePermissions.OrderEdit">
+                @if (Closed) { <MudButton Variant="Variant.Text" OnClick="ReopenAsync">دوباره باز</MudButton> }
+                else if (o.Progress != OrderProgress.Done) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Block" OnClick="() => _close!.Open()">بستن سفارش</MudButton> }
+            </IfAllowed>
+        }
+    </Extra>
+</FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Locked="Closed" Restored="RestoredAsync"
+           Fields="@([nameof(_version), nameof(_supplierId), nameof(_supplierName), nameof(_date), nameof(_delivery), nameof(_warehouseId), nameof(_inquiryId), nameof(_inquiryNo), nameof(_supplierRef), nameof(_description), nameof(_terms), nameof(_lines)])" />
+<CloseOrderDialog @ref="_close" Title="بستن سفارش خرید" Text="باقی‌مانده این سفارش دیگر نمی‌رسد: از «در راه» کم می‌شود و درخواست خریدش دوباره قابل سفارش است." OnConfirm="CloseAsync" />
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+@if (_dto is { CloseReason: { } reason }) { <MudAlert Severity="Severity.Normal" Dense="true" Class="mb-3">علت بستن: @reason</MudAlert> }
+
+<div class="@(ReadOnly ? "view-mode" : null)">
+<MudPaper Class="pa-4 mb-3" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="6" md="3"><PersianDateField @bind-Value="_date" Label="تاریخ" Required="true" Disabled="ReadOnly" ShowErrors="_check" /></MudItem>
+        <MudItem xs="12" sm="6" md="3"><PersianDateField @bind-Value="_delivery" Label="موعد تحویل" Disabled="ReadOnly" /></MudItem>
+        <MudItem xs="12" md="6">
+            <PersonPicker PersonId="_supplierId" PersonIdChanged="SupplierChanged" PersonName="@_supplierName" NewRole="supplier" Label="فروشنده" Required="true" ShowErrors="_check" Disabled="@(ReadOnly || Started || _inquiryId is not null)" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="int?" Value="_warehouseId" ValueChanged="WarehouseChanged" Label="انبار تحویل" Required="true" Disabled="ReadOnly" Error="@(_check && _warehouseId is null)" ErrorText="انبار را انتخاب کنید"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var w in _warehouses.Where(w => w.IsActive || w.Id == _warehouseId)) { <MudSelectItem T="int?" Value="w.Id"><span class="code ml-1">@w.Code</span> @w.Title</MudSelectItem> }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3"><MudTextField @bind-Value="_supplierRef" Label="شماره پیش‌فاکتور فروشنده" MaxLength="50" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" md="6"><MudTextField @bind-Value="_description" Label="شرح" MaxLength="500" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12">
+            <MudTextField @bind-Value="_terms" Label="شرایط پرداخت و تحویل (در چاپ می‌آید)" Lines="2" MaxLength="1000" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudPaper Class="pa-3 mb-3" Elevation="1">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudText Typo="Typo.subtitle1"><b>کالاها</b></MudText>
+        <MudSpacer />
+        @if (!ReadOnly) { <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PlaylistAdd" OnClick="() => _requests!.OpenAsync(_lines.Select(l => l.RequestLineId))">افزودن از درخواست خرید</MudButton> }
+        <VatRateHint Date="@_date" />
+    </MudStack>
+    <TradeLines Lines="_lines" Items="_items" Date="@_date" ReadOnly="ReadOnly" GoodsOnly="true" UseSalesPrice="true" Defaults="LastPrice" RepriceText="آخرین خرید" ShowErrors="_check" Changed="LoadAvailabilityAsync"
+                DoneTitle="رسیده" Availability="@(Closed ? null : _availability)" AvailabilityText="SupplyText" />
+    <MudDivider Class="my-3" />
+    <TotalsBar Items="Totals" Total="Net + Vat" TotalLabel="مبلغ کل سفارش" />
+</MudPaper>
+</div>
+</FormWithList>
+<RequestLinesDialog @ref="_requests" OnPicked="AddRequestsAsync" />
+
+@code {
+    [Parameter] public long? Id { get; set; }
+    /// <summary>مانده یک درخواست خرید.</summary>
+    [SupplyParameterFromQuery(Name = "request")] public long? RequestParam { get; set; }
+    /// <summary>ردیف‌های برنده یک فروشنده در استعلام.</summary>
+    [SupplyParameterFromQuery(Name = "inquiry")] public long? InquiryParam { get; set; }
+    [SupplyParameterFromQuery(Name = "supplier")] public int? SupplierParam { get; set; }
+
+    private bool IsNew => Id is null;
+    private string? SelfUrl => Id is long id ? $"/purchases/orders/{id}" : null;
+    private string Heading => IsNew ? "سفارش خرید جدید" : $"سفارش خرید {Format.No(_dto?.DocNo ?? 0)}";
+    private bool Closed => _dto?.Status == OrderStatus.Closed;
+    private bool Started => _dto?.Lines.Any(l => l.Done > 0) == true;
+    private bool ReadOnly => !_editing || Closed;
+    private decimal Gross => _lines.Sum(l => l.Gross);
+    private decimal Net => _lines.Sum(l => l.Net);
+    private decimal Vat => _lines.Sum(l => l.Vat);
+    private (string, decimal)[] Totals => [("جمع ناخالص", Gross), ("تخفیف", Gross - Net), ("ارزش افزوده", Vat)];
+
+    private List<ItemDto> _items = [];
+    private List<WarehouseDto> _warehouses = [];
+    private List<TradeLines.LineModel> _lines = [new()];
+    private Dictionary<int, LastPurchaseDto> _last = [], _lastOfSupplier = [];
+    private Dictionary<int, AvailabilityDto> _availability = [];
+    private PurchaseOrderDto? _dto;
+    private CloseOrderDialog? _close;
+    private RequestLinesDialog? _requests;
+    private int? _supplierId, _warehouseId, _inquiryNo;
+    private long? _inquiryId;
+    private string? _supplierName, _date = Format.Today(), _delivery, _supplierRef, _description, _terms, _error;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+    private bool _loading = true, _saving, _editing, _check;
+    private int _listVersion;
+    private (long?, long?, long?, int?)? _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // فقط تب عوض شده است
+        if (_loadedFor is { } done && done.Item1 == Id && (Id is not null || (RequestParam is null && InquiryParam is null) || done == (Id, RequestParam, InquiryParam, SupplierParam))) return;
+        _loadedFor = (Id, RequestParam, InquiryParam, SupplierParam);
+        _loading = true;
+        _error = null;
+        _items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, true, default))).Value ?? [];
+        _warehouses = (await Backend.Run<WarehouseService, List<WarehouseDto>>(s => s.GetAllAsync(true, default))).Value ?? [];
+        _last = (await Backend.Run<PurchaseRequestService, Dictionary<int, LastPurchaseDto>>(s => s.LastPurchasesAsync(null, null, default))).Value ?? [];
+        if (Id is long id) await LoadAsync(id);
+        else
+        {
+            _warehouseId ??= _warehouses.FirstOrDefault(w => w.IsActive)?.Id;
+            if (InquiryParam is long inquiry && SupplierParam is int supplier) await FromInquiryAsync(inquiry, supplier);
+            else if (RequestParam is long request)
+            {
+                var lines = (await Backend.Run<PurchaseRequestService, List<OpenRequestLineDto>>(s => s.OpenLinesAsync(request, default))).Value ?? [];
+                if (lines.Count == 0) _error = "این درخواست مانده سفارش‌نشده‌ای ندارد.";
+                else await AddRequestsAsync(lines);
+            }
+        }
+        await LoadSupplierPricesAsync();
+        await LoadAvailabilityAsync();
+        _editing = IsNew;
+        _loading = false;
+    }
+
+    private async Task LoadAsync(long id)
+    {
+        _version = await Backend.VersionAsync("PurchaseOrder", id);
+        var r = await Backend.Run<PurchaseOrderService, PurchaseOrderDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var x = _dto = r.Value!;
+        (_supplierId, _supplierName, _date, _delivery, _warehouseId, _inquiryId, _inquiryNo, _supplierRef, _description, _terms) =
+            (x.SupplierId, x.SupplierName, x.Date, x.DeliveryDate, x.WarehouseId, x.InquiryId, x.InquiryNo, x.SupplierRef, x.Description, x.Terms);
+        _lines = x.Lines.Select(l => new TradeLines.LineModel
+        {
+            Id = l.Id, Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, Pack = l.Pack, UnitPrice = l.UnitPrice, Discount = l.Discount, Vat = l.VatAmount, Description = l.Description, Done = l.Done,
+            RequestLineId = l.RequestLineId, RefText = RequestText(l.RequestNo), RefUrl = RequestUrl(l.RequestId)
+        }).ToList();
+    }
+
+    private static string? RequestText(int? no) => no is int n ? $"درخواست {Format.No(n)}" : null;
+    private static string? RequestUrl(long? id) => id is long i ? $"/purchases/requests/{i}" : null;
+
+    /// <summary>ردیف‌هایی از استعلام که این فروشنده برایشان انتخاب شده، با فی پیشنهادی خودش.</summary>
+    private async Task FromInquiryAsync(long id, int supplier)
+    {
+        var r = await Backend.Run<PurchaseInquiryService, InquiryDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var q = r.Value!;
+        if (q.Offers.FirstOrDefault(o => o.SupplierId == supplier) is not { } offer) { _error = "این فروشنده در استعلام پیشنهاد ندارد."; return; }
+        if (offer.Order is { } order) { _error = $"از این استعلام برای «{offer.Supplier}» قبلاً سفارش {Format.No(order.DocNo)} ثبت شده است."; return; }
+        (_inquiryId, _inquiryNo, _supplierId, _supplierName, _terms) = (q.Id, q.DocNo, supplier, offer.Supplier, offer.PaymentTerms);
+        if (offer.DeliveryDays is short days && PersianDate.TryParse(_date, out var day)) _delivery = PersianDate.ToPersian(day.AddDays(days));
+        _lines = q.Lines.Select((l, i) => (Line: l, Price: offer.Prices[i])).Where(x => x.Line.WinnerId == supplier).Select(x => new TradeLines.LineModel
+        {
+            Item = _items.FirstOrDefault(i => i.Id == x.Line.ItemId), Quantity = x.Line.Quantity, UnitPrice = x.Price ?? 0, Description = x.Line.Description,
+            RequestLineId = x.Line.RequestLineId, RefText = RequestText(x.Line.RequestNo), RefUrl = RequestUrl(x.Line.RequestId)
+        }).ToList();
+        if (_lines.Count == 0) _error = $"«{offer.Supplier}» برای هیچ ردیفی انتخاب نشده است.";
+    }
+
+    private async Task AddRequestsAsync(List<OpenRequestLineDto> picked)
+    {
+        _lines.RemoveAll(l => l.Item is null);
+        foreach (var p in picked)
+        {
+            var line = new TradeLines.LineModel
+            {
+                Item = _items.FirstOrDefault(i => i.Id == p.ItemId), Quantity = p.Remaining, Description = p.Description, RequestLineId = p.LineId, RefText = RequestText(p.RequestNo), RefUrl = RequestUrl(p.RequestId)
+            };
+            LastPrice(line);
+            _lines.Add(line);
+        }
+        await LoadAvailabilityAsync();
+    }
+
+    private async Task<List<SideItem>> LoadSideAsync(string? term)
+    {
+        var r = await Backend.Run<PurchaseOrderService, List<PurchaseOrderListItemDto>>(s => s.ListAsync(term, null, null, false, default, FormWithList.Latest(term)));
+        return (r.Value ?? []).Select(x => new SideItem($"/purchases/orders/{x.Id}", $"{Format.No(x.DocNo)} — {x.SupplierName}", $"{x.Date} · {OrderState.Text(OrderState.OrderKind.Purchase, x.Progress)}", Format.Amount(x.Total))).ToList();
+    }
+
+    private async Task RestoredAsync()
+    {
+        _editing = true;
+        await LoadSupplierPricesAsync();
+        await LoadAvailabilityAsync();
+    }
+
+    private async Task SupplierChanged(int? id) { _supplierId = id; await LoadSupplierPricesAsync(); }
+
+    private async Task WarehouseChanged(int? id) { _warehouseId = id; _availability = []; await LoadAvailabilityAsync(); }
+
+    private async Task LoadSupplierPricesAsync() =>
+        _lastOfSupplier = _supplierId is int supplier ? (await Backend.Run<PurchaseRequestService, Dictionary<int, LastPurchaseDto>>(s => s.LastPurchasesAsync(null, supplier, default))).Value ?? [] : [];
+
+    /// <summary>آخرین فی از همین فروشنده، وگرنه از هر فروشنده‌ای.</summary>
+    private void LastPrice(TradeLines.LineModel line)
+    {
+        if (line.Item is { } item && (_lastOfSupplier.GetValueOrDefault(item.Id) ?? _last.GetValueOrDefault(item.Id)) is { } last) line.UnitPrice = last.UnitPrice;
+    }
+
+    private static string SupplyText(AvailabilityDto a) => $"موجودی {a.OnHand:#,0.######}" + (a.OnOrder > 0 ? $"، در راه {a.OnOrder:#,0.######}" : "");
+
+    private async Task LoadAvailabilityAsync()
+    {
+        var ids = _lines.Where(l => l.Item is not null).Select(l => l.Item!.Id).Distinct().Where(i => !_availability.ContainsKey(i)).ToList();
+        if (ids.Count == 0 || _warehouseId is not int warehouse) return;
+        var r = await Backend.Run<SupplyService, Dictionary<int, AvailabilityDto>>(s => s.AvailabilityAsync(ids, warehouse, null, default));
+        foreach (var (id, a) in r.Value ?? []) _availability[id] = a;
+    }
+
+    private async Task CancelAsync()
+    {
+        (_error, _check) = (null, false);
+        if (Id is long id) { await LoadAsync(id); _editing = false; }
+        else (_supplierId, _supplierName, _delivery, _inquiryId, _inquiryNo, _supplierRef, _description, _terms, _lines) = (null, null, null, null, null, null, null, null, [new()]);
+    }
+
+    private async Task SaveAsync()
+    {
+        (_error, _check) = (null, true);
+        var lines = _lines.Where(l => l.Item is not null || l.UnitPrice > 0).ToList();
+        List<string> errors = [];
+        if (_date is null) errors.Add("تاریخ الزامی است.");
+        if (_supplierId is null) errors.Add("فروشنده را انتخاب کنید.");
+        if (_warehouseId is null) errors.Add("انبار تحویل را انتخاب کنید.");
+        if (lines.Count == 0) errors.Add("حداقل یک کالا اضافه کنید.");
+        errors.AddRange(lines.Select((l, i) => (l, i)).Where(x => x.l.Item is null).Select(x => $"ردیف {x.i + 1}: کالا را انتخاب کنید."));
+        if (errors.Count > 0) { _error = string.Join("\n", errors); return; }
+        var request = new SavePurchaseOrderRequest(_date!, _delivery, _supplierId!.Value, _warehouseId!.Value, _inquiryId, _supplierRef, _description, _terms,
+            lines.Select(l => new PurchaseOrderLineRequest(l.Id, l.Item!.Id, l.Quantity, l.UnitPrice, l.Discount, l.Vat, l.Description, l.Pack, l.RequestLineId)).ToList());
+
+        _saving = true;
+        if (Id is long id)
+        {
+            var r = await Backend.Run<PurchaseOrderService>(s => s.UpdateAsync(id, request, default), _version);
+            _saving = false;
+            if (!r.Success) { _error = r.Error; return; }
+            Snackbar.Add("سفارش ذخیره شد.", Severity.Success);
+            await RefreshAsync(id);
+        }
+        else
+        {
+            var r = await Backend.Run<PurchaseOrderService, long>(s => s.CreateAsync(request, default));
+            _saving = false;
+            if (!r.Success) { _error = r.Error; return; }
+            Snackbar.Add("سفارش خرید ثبت شد.", Severity.Success);
+            Tabs.Go($"/purchases/orders/{r.Value}");
+        }
+    }
+
+    private async Task RefreshAsync(long id)
+    {
+        _listVersion++;
+        _availability = [];
+        await LoadAsync(id);
+        await LoadAvailabilityAsync();
+        (_editing, _check) = (false, false);
+    }
+
+    private async Task CloseAsync(string? reason)
+    {
+        if (Id is not long id) return;
+        var r = await Backend.Run<PurchaseOrderService>(s => s.CloseAsync(id, reason, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("سفارش بسته شد.", Severity.Success);
+        await RefreshAsync(id);
+    }
+
+    private async Task ReopenAsync()
+    {
+        if (Id is not long id) return;
+        var r = await Backend.Run<PurchaseOrderService>(s => s.ReopenAsync(id, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        await RefreshAsync(id);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Id is not long id) return;
+        if (!await Dialogs.DeleteAsync($"سفارش خرید شماره {Format.No(_dto?.DocNo ?? 0)}")) return;
+        var r = await Backend.Run<PurchaseOrderService>(s => s.DeleteAsync(id, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("سفارش حذف شد.", Severity.Success);
+        Tabs.CloseCurrentAndGo("/purchases/orders");
+    }
+}

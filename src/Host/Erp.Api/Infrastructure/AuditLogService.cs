@@ -317,7 +317,8 @@ public static class AuditLabels
         ["InstrumentBook"] = "دسته‌چک/دفتر سفته", ["InstrumentLeaf"] = "برگ چک/سفته", ["BankGuarantee"] = "ضمانت‌نامه بانکی",
         ["InvoiceSettlement"] = "تسویه فاکتور", ["BankStatement"] = "صورتحساب بانک", ["BankStatementLine"] = "ردیف صورتحساب بانک", ["BankMatch"] = "تطبیق بانکی",
         ["SalesInvoice"] = "فاکتور فروش", ["SalesInvoiceLine"] = "ردیف فاکتور فروش", ["SalesReturn"] = "برگشت از فروش", ["SalesReturnLine"] = "ردیف برگشت از فروش",
-        ["Quote"] = "پیش‌فاکتور", ["QuoteLine"] = "ردیف پیش‌فاکتور", ["PriceList"] = "لیست قیمت", ["PriceListItem"] = "قیمت کالا در لیست", ["CustomerTerms"] = "اعتبار مشتری",
+        ["Quote"] = "پیش‌فاکتور", ["QuoteLine"] = "ردیف پیش‌فاکتور", ["SalesOrder"] = "سفارش فروش", ["SalesOrderLine"] = "ردیف سفارش فروش", ["PurchaseRequest"] = "درخواست خرید", ["PurchaseRequestLine"] = "ردیف درخواست خرید",
+        ["PurchaseInquiry"] = "استعلام قیمت", ["InquiryLine"] = "ردیف استعلام", ["InquiryOffer"] = "پیشنهاد فروشنده", ["InquiryPrice"] = "قیمت پیشنهادی", ["PurchaseOrder"] = "سفارش خرید", ["PurchaseOrderLine"] = "ردیف سفارش خرید", ["ItemPack"] = "واحد فرعی کالا", ["MeasureUnit"] = "واحد سنجش", ["PriceList"] = "لیست قیمت", ["PriceListItem"] = "قیمت کالا در لیست", ["CustomerTerms"] = "اعتبار مشتری",
         ["PurchaseInvoice"] = "فاکتور خرید", ["PurchaseInvoiceLine"] = "ردیف فاکتور خرید", ["PurchaseReturn"] = "برگشت از خرید", ["PurchaseReturnLine"] = "ردیف برگشت از خرید",
         ["Item"] = "کالا/خدمت", ["ItemGroup"] = "گروه کالا", ["ItemCategory"] = "نوع کالا", ["Warehouse"] = "انبار", ["StockDoc"] = "سند انبار", ["StockDocLine"] = "ردیف سند انبار",
         ["StockCount"] = "انبارگردانی", ["StockCountLine"] = "ردیف انبارگردانی", ["CostRun"] = "محاسبه بهای تمام‌شده", ["CostBalance"] = "مانده بهای کالا", ["CostAdjustment"] = "تعدیل بهای رسید",
@@ -399,6 +400,9 @@ public static class AuditLabels
         ["RankId"] = "رده سازمانی", ["JobId"] = "شغل", ["IsHead"] = "رئیس واحد", ["Headcount"] = "ظرفیت", ["Duties"] = "شرح وظایف", ["EmployeeId"] = "کارمند", ["SubstituteId"] = "جانشین",
         ["FieldTitle"] = "فیلد", ["TextValue"] = "متن", ["NumberValue"] = "عدد", ["DateValue"] = "تاریخ", ["RefTitle"] = "مقدار", ["RecordDate"] = "تاریخ", ["RecordNo"] = "شماره", ["CreatedByName"] = "ثبت‌کننده",
         ["MenuGroup"] = "گروه منو", ["Revision"] = "ویرایش طرح", ["CurrentVersion"] = "نسخه منتشرشده", ["VersionNo"] = "نسخه", ["PublishedAt"] = "زمان انتشار", ["PublishedBy"] = "منتشرکننده",
+        ["DeliveryDate"] = "موعد تحویل", ["Reserve"] = "رزرو موجودی", ["CustomerRef"] = "شماره سفارش مشتری", ["SupplierRef"] = "شماره پیش‌فاکتور فروشنده", ["CloseReason"] = "علت بستن", ["OrderLineId"] = "ردیف سفارش",
+        ["SalesOrderLineId"] = "ردیف سفارش فروش", ["PurchaseOrderLineId"] = "ردیف سفارش خرید", ["RequestLineId"] = "ردیف درخواست خرید", ["InquiryId"] = "استعلام", ["RequesterId"] = "درخواست‌کننده", ["NeededBy"] = "تاریخ نیاز",
+        ["Deadline"] = "مهلت جواب", ["WinnerId"] = "فروشنده انتخاب‌شده", ["DeliveryDays"] = "مدت تحویل (روز)", ["PaymentTerms"] = "شرایط پرداخت", ["LineRowNo"] = "ردیف", ["Factor"] = "ضریب", ["PackUnitId"] = "واحد فرعی", ["PackQuantity"] = "مقدار واحد فرعی",
         ["Reason"] = "علت", ["UserId"] = "کاربر برنامه",
     };
 
@@ -434,7 +438,7 @@ public static class AuditLabels
         "Person", "Account", "DetailType", "DetailAccount", "FiscalYear", "PostingTemplate", "CostCenter", "CostFactor",
         "CostCenterType", "CashBox", "BankAccount", "ImprestFund", "TransactionType", "InstrumentBook", "BankGuarantee",
         "Bank", "LookupItem", "PersonRoleType", "VatRate", "CompanyProfile", "WorkYear", "BusinessProcess", "FormQuery", "CustomReport",
-        "SalesInvoice", "SalesReturn", "Quote", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "Warehouse", "StockDoc", "StockCount", "Asset", "AssetGroup", "Employee", "OrgUnit", "Position", "Assignment", "Substitute", "CustomForm", "FormRecord",
+        "SalesInvoice", "SalesReturn", "Quote", "SalesOrder", "PurchaseRequest", "PurchaseInquiry", "PurchaseOrder", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "MeasureUnit", "Warehouse", "StockDoc", "StockCount", "Asset", "AssetGroup", "Employee", "OrgUnit", "Position", "Assignment", "Substitute", "CustomForm", "FormRecord",
     ];
 
     public static string Field(string name) => Fields.GetValueOrDefault(name, name);

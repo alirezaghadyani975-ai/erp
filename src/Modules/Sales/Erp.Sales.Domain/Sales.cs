@@ -29,7 +29,7 @@ public enum TaxStatus : byte
 
 /// <param name="IssueLineId">کالا: ردیف حواله فروش؛ خدمت: خالی.</param>
 public sealed record SalesLineInput(int ItemId, decimal Quantity, decimal UnitPrice, decimal Discount, decimal VatAmount, string? Description,
-    long? IssueLineId = null);
+    long? IssueLineId = null, long? OrderLineId = null, PackInput? Pack = null);
 
 /// <summary>
 /// فاکتور فروش (sls.SalesInvoices). سند: بدهکار مشتری (دریافتنی تجاری) و تخفیف فروش، بستانکار معین فروش گروه هر کالا
@@ -119,7 +119,7 @@ public class SalesInvoice : AggregateRoot<long>
             var discount = TradeMath.Rial(l.Discount);
             if (discount > gross) throw new DomainException($"ردیف {row}: تخفیف از مبلغ ردیف بیشتر است.");
             _lines.Add(new SalesInvoiceLine(row, l.ItemId, Math.Round(l.Quantity, 6), Math.Round(l.UnitPrice, 4), discount, gross - discount,
-                TradeMath.Rial(l.VatAmount), Lines3.Optional(l.Description, $"شرح ردیف {row}", 500), l.IssueLineId));
+                TradeMath.Rial(l.VatAmount), Lines3.Optional(l.Description, $"شرح ردیف {row}", 500), l.IssueLineId, l.OrderLineId));
         }
         GrossAmount = _lines.Sum(l => l.Amount + l.Discount);
         DiscountAmount = _lines.Sum(l => l.Discount);
@@ -146,8 +146,9 @@ public class SalesInvoiceLine
     private SalesInvoiceLine() { } // EF
 
     internal SalesInvoiceLine(short rowNo, int itemId, decimal quantity, decimal unitPrice, decimal discount, decimal amount,
-        decimal vatAmount, string? description, long? issueLineId)
+        decimal vatAmount, string? description, long? issueLineId, long? orderLineId)
     {
+        OrderLineId = orderLineId;
         RowNo = rowNo;
         ItemId = itemId;
         Quantity = quantity;
@@ -173,6 +174,9 @@ public class SalesInvoiceLine
 
     /// <summary>ردیف حواله فروش (inv.StockDocLines)؛ خدمت ندارد.</summary>
     public long? IssueLineId { get; private set; }
+
+    /// <summary>خدمت: ردیف سفارش فروش (sls.OrderLines)؛ کالا از راه حواله به سفارش وصل است.</summary>
+    public long? OrderLineId { get; private set; }
 
     public decimal GrossAmount => Amount + Discount;
 }

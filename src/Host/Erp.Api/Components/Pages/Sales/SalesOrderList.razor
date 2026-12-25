@@ -1,0 +1,96 @@
+@page "/sales/orders"
+@inject Backend Backend
+@inject TabService Tabs
+@inject ISnackbar Snackbar
+
+<TabTitle Text="سفارش‌های فروش" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">سفارش‌های فروش</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
+    <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />
+    <IfAllowed Url="/sales/orders/new">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/sales/orders/new"))">سفارش جدید</MudButton>
+    </IfAllowed>
+</MudStack>
+<PageHelp>
+    سفارش فروش تعهد تحویل به مشتری است: سند حسابداری ندارد، ولی مانده تحویل‌نشده‌اش می‌تواند در انبار رزرو شود. حواله فروش و فاکتور از روی همان پر می‌شوند.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudTextField T="string" @bind-Value="_term" Immediate="true" DebounceInterval="300" OnDebounceIntervalElapsed="_ => LoadAsync()"
+                      Placeholder="مشتری، شماره، شماره سفارش مشتری یا شرح" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px" />
+        <div style="width:170px"><PersianDateField Value="@_from" ValueChanged="async v => { _from = v; await LoadAsync(); }" Label="از تاریخ" /></div>
+        <div style="width:170px"><PersianDateField Value="@_to" ValueChanged="async v => { _to = v; await LoadAsync(); }" Label="تا تاریخ" /></div>
+        <DateRangePicks From="@_from" To="@_to" Picked="async r => { (_from, _to) = r; await LoadAsync(); }" />
+        <MudCheckBox T="bool" Value="_openOnly" ValueChanged="async v => { _openOnly = v; await LoadAsync(); }" Label="فقط تحویل‌نشده‌ها" Dense="true" />
+    </MudStack>
+
+    <MudTable SortLabel="مرتب‌سازی" T="SalesOrderListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => Tabs.Go($"/sales/orders/{a.Item!.Id}"))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="SalesOrderListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SalesOrderListItemDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SalesOrderListItemDto" SortBy="@(x => x.CustomerName)">مشتری</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SalesOrderListItemDto" SortBy="@(x => x.DeliveryDate)">موعد تحویل</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SalesOrderListItemDto" SortBy="@(x => x.Progress)">وضعیت</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="SalesOrderListItemDto" SortBy="@(x => x.Percent)">تحویل</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SalesOrderListItemDto" SortBy="@(x => x.CustomerRef)">سفارش مشتری</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="SalesOrderListItemDto" SortBy="@(x => x.Description)">شرح</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="SalesOrderListItemDto" SortBy="@(x => x.Total)">مبلغ کل</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@Format.No(context.DocNo)</span></MudTd>
+            <MudTd><span class="code">@context.Date</span></MudTd>
+            <MudTd>@context.CustomerName</MudTd>
+            <MudTd><span class="code">@context.DeliveryDate</span></MudTd>
+            <MudTd><OrderState Progress="context.Progress" Kind="OrderState.OrderKind.Sales" Late="context.Late" /></MudTd>
+            <MudTd Class="num">@context.Percent.ToString("0")٪</MudTd>
+            <MudTd><span class="code">@context.CustomerRef</span></MudTd>
+            <MudTd>@context.Description</MudTd>
+            <MudTd Class="num"><b>@Format.Amount(context.Total)</b></MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">سفارش فروشی نیست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    /// <summary>از یادآوری: فقط مانده‌دارها.</summary>
+    [SupplyParameterFromQuery(Name = "open")] public bool? Open { get; set; }
+
+    private List<SalesOrderListItemDto> _rows = [];
+    private bool _loading = true, _openOnly;
+    private string? _term, _from, _to;
+
+    protected override Task OnInitializedAsync()
+    {
+        _openOnly = Open == true;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<SalesOrderService, List<SalesOrderListItemDto>>(s => s.ListAsync(_term, _from, _to, _openOnly, default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build("سفارش‌های فروش", [_from is null && _to is null ? null : $"از {_from} تا {_to}"],
+    [
+        new ExcelColumn<SalesOrderListItemDto>("شماره", r => Format.No(r.DocNo), ExcelKind.Code),
+        new("تاریخ", r => r.Date, ExcelKind.Code),
+        new("مشتری", r => r.CustomerName),
+        new("موعد تحویل", r => r.DeliveryDate, ExcelKind.Code),
+        new("وضعیت", r => OrderState.Text(OrderState.OrderKind.Sales, r.Progress) + (r.Late ? "، دیرکرد" : "")),
+        new("تحویل", r => r.Percent, ExcelKind.Number),
+        new("سفارش مشتری", r => r.CustomerRef, ExcelKind.Code),
+        new("شرح", r => r.Description),
+        new("مبلغ کل", r => r.Total, ExcelKind.Amount),
+    ], _rows);
+}

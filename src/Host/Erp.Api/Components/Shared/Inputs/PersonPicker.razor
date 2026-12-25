@@ -60,12 +60,17 @@
         await _quick!.OpenAsync(term, NewRole);
     }
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
-        if (PersonId is null) _value = null;
-        else if (_value?.Id != PersonId)
-            _value = new PersonListItemDto(PersonId.Value, PersonKind.Natural, PersonName ?? "?", null, null, true, [], null, null, null);
+        if (PersonId is not int id) { _value = null; return; }
+        if (_value?.Id == id) return;
+        _value = Item(id, PersonName ?? "…");
+        // نام داده‌شده شاید مال شخص قبلی باشد یا اصلاً نیامده باشد (پیش‌نویسی که شخصش عوض شده بود)
+        var name = (await Backend.Run<PersonService, string?>(s => s.NameAsync(id, default))).Value;
+        if (_value?.Id == id && name != _value.DisplayName) _value = Item(id, name ?? PersonName ?? "؟");
     }
+
+    private static PersonListItemDto Item(int id, string name) => new(id, PersonKind.Natural, name, null, null, true, [], null, null, null);
 
     private async Task<IEnumerable<PersonListItemDto>> Search(string? term, CancellationToken ct)
     {

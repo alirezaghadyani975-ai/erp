@@ -35,7 +35,8 @@ public sealed record FieldTypeInfo(FieldType Type, string Group, string Title, s
     /// <summary>فرم‌های برنامه که می‌شود به آن‌ها پیوند داد؛ کلید = موجودیت در RecordAccess.</summary>
     public static readonly IReadOnlyList<(string Entity, string Title)> Documents =
     [
-        ("Quote", "پیش‌فاکتور"), ("SalesInvoice", "فاکتور فروش"), ("SalesReturn", "برگشت از فروش"), ("PurchaseInvoice", "فاکتور خرید"), ("PurchaseReturn", "برگشت از خرید"),
+        ("Quote", "پیش‌فاکتور"), ("SalesOrder", "سفارش فروش"), ("PurchaseRequest", "درخواست خرید"), ("PurchaseInquiry", "استعلام قیمت"), ("PurchaseOrder", "سفارش خرید"),
+        ("SalesInvoice", "فاکتور فروش"), ("SalesReturn", "برگشت از فروش"), ("PurchaseInvoice", "فاکتور خرید"), ("PurchaseReturn", "برگشت از خرید"),
         ("StockDoc", "رسید و حواله انبار"), ("Receipt", "دریافت"), ("Payment", "پرداخت"), ("ExpenseInvoice", "شناسایی هزینه"), ("ImprestSettlement", "صورت‌هزینه تنخواه"),
         ("Voucher", "سند حسابداری"), ("Asset", "دارایی ثابت"), ("ProductionReport", "گزارش تولید"),
     ];

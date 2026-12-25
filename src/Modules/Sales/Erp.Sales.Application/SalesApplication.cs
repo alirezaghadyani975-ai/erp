@@ -11,6 +11,12 @@ public interface ISalesDbContext
     IQueryable<SalesInvoice> SalesInvoices { get; }
     IQueryable<SalesReturn> SalesReturns { get; }
     IQueryable<Quote> Quotes { get; }
+    IQueryable<SalesOrder> Orders { get; }
+
+    /// <summary>فقط‌خواندنی: مانده ردیف‌های سفارش (sls.vOrderProgress).</summary>
+    IQueryable<SalesOrderLineRef> OrderLines { get; }
+    IQueryable<WarehouseRef> Warehouses { get; }
+    IQueryable<PackUnitRef> Units { get; }
     IQueryable<PriceList> PriceLists { get; }
     IQueryable<CustomerTerms> CustomerTerms { get; }
 
@@ -53,6 +59,21 @@ public sealed class SalesItemRef
     public int SalesAccountId { get; init; }
     public int SalesReturnAccountId { get; init; }
     public decimal? SalesPrice { get; init; }
+    /// <summary>نوع کالا اجازه فروش دارد؛ خدمت همیشه.</summary>
+    public bool CanSell { get; init; }
+}
+
+public sealed class WarehouseRef
+{
+    public int Id { get; init; }
+    public string Title { get; init; } = "";
+    public bool IsActive { get; init; }
+}
+
+public sealed class PackUnitRef
+{
+    public short Id { get; init; }
+    public string Title { get; init; } = "";
 }
 
 public sealed class DetailRef
@@ -78,6 +99,10 @@ public static class SalesPermissions
     public const string QuoteCreate = "sls.quote.create";
     public const string QuoteEdit = "sls.quote.edit";
     public const string QuoteDelete = "sls.quote.delete";
+    public const string OrderView = "sls.order.view";
+    public const string OrderCreate = "sls.order.create";
+    public const string OrderEdit = "sls.order.edit";
+    public const string OrderDelete = "sls.order.delete";
     public const string CustomerView = "sls.customer.view";
     public const string CustomerEdit = "sls.customer.edit";
     public const string PriceListView = "sls.pricelist.view";
@@ -85,6 +110,7 @@ public static class SalesPermissions
 
     public static IPermissionSource List { get; } = new PermissionList("فروش")
         .Crud("sls.quote", "پیش‌فاکتور")
+        .Crud("sls.order", "سفارش فروش")
         .Crud("sls.invoice", "فاکتور فروش")
         .Crud("sls.return", "برگشت از فروش")
         .Add("sls.customer", "اعتبار مشتریان", ("view", "مشاهده"), ("edit", "تعیین سقف، مهلت و لیست قیمت"))
@@ -98,8 +124,10 @@ public sealed record SalesVoucherDto(long VoucherId, int TempNo, int? VoucherNo,
 }
 
 /// <param name="IssueLineId">کالا: ردیف حواله فروش (کالا و مقدار باید همان حواله باشد)؛ خدمت: خالی.</param>
+/// <param name="OrderLineId">خدمت: ردیف سفارش فروشی که فاکتور می‌شود (کالا از راه حواله به سفارش وصل است).</param>
+/// <param name="Pack">پیش‌فاکتور: مقدار با واحد فرعی.</param>
 public sealed record SalesLineRequest(int ItemId, decimal Quantity, decimal UnitPrice, decimal Discount = 0, decimal VatAmount = 0,
-    string? Description = null, long? IssueLineId = null);
+    string? Description = null, long? IssueLineId = null, long? OrderLineId = null, PackInput? Pack = null);
 
 /// <param name="ProjectDetailId">تفصیلی پروژه (برای معین‌هایی مثل درآمد خدمات که پروژه می‌خواهند).</param>
 /// <param name="DueDate">سررسید پرداخت؛ خالی = بدون سررسید.</param>
@@ -113,7 +141,7 @@ public sealed record SalesInvoiceListItemDto(long Id, int DocNo, string Date, in
 
 public sealed record SalesLineDto(long Id, short RowNo, int ItemId, string ItemCode, string ItemTitle, string UnitTitle,
     decimal Quantity, decimal UnitPrice, decimal Discount, decimal Amount, decimal VatAmount, string? Description, decimal ReturnedQuantity,
-    long? IssueLineId, string? Issue);
+    long? IssueLineId, string? Issue, long? OrderLineId = null, int? OrderNo = null, long? OrderId = null);
 
 public sealed record SalesInvoiceDto(long Id, int DocNo, string Date, int CustomerId, string CustomerName, TaxInvoiceType InvoiceType,
     SettlementMethod Settlement, decimal? CashAmount, int? ProjectDetailId, string? ProjectTitle, string? Description,
@@ -147,6 +175,8 @@ public static class DependencyInjection
         services.AddScoped<SalesReturnService>();
         services.AddScoped<SalesReportService>();
         services.AddScoped<QuoteService>();
+        services.AddScoped<SalesOrderService>();
+        services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, SalesOrderReminders>();
         services.AddScoped<PriceListService>();
         services.AddScoped<CustomerTermsService>();
         return services;
