@@ -340,6 +340,8 @@ public class PayrollTests(SqlFixture db)
         Assert.Contains(pv.Lines, l => l.AccountCode == "5125" && l.Debit == slip.Net);
         Assert.Contains(pv.Lines, l => l.AccountCode == "2811" && l.Credit == slip.Net);
         Assert.Single(await db.Run<SalaryPaymentService, List<BankListRowDto>>(x => x.BankListAsync(paymentId, default)));
+        var forecast = await db.Run<Erp.Treasury.Application.ITreasuryDbContext, Erp.Treasury.Application.ForecastPayrollRef?>(x => Task.FromResult(x.ForecastPayroll.SingleOrDefault(r => r.Id == runId)));
+        Assert.Equal((slip.Net, slip.Net, true), (forecast!.Net, forecast.Paid, forecast.Insurance > 0));
         var paid = await Assert.ThrowsAsync<DomainException>(() => db.Run<PayRunService>(x => x.ReopenAsync(runId, default)));
         Assert.Contains("پرداخت", paid.Message);
         await db.Run<SalaryPaymentService>(x => x.DeleteAsync(paymentId, default));

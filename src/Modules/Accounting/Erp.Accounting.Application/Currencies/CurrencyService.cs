@@ -46,6 +46,21 @@ public class CurrencyService(IAccountingDbContext db, IAccessControl access) : I
         return new CurrencyBalance(row?.Fx ?? 0, row?.Rials ?? 0);
     }
 
+    public async Task<IReadOnlyList<PartyCurrencyBalance>> PartyBalancesAsync(DateOnly asOf, CancellationToken ct)
+    {
+        var rows = await (from l in db.CurrencyLines(asOf)
+                          join v in db.Vouchers on l.VoucherId equals v.Id
+                          join d in db.DetailAccounts on l.Detail1Id equals d.Id
+                          where d.PersonId != null
+                          group new { l, v } by new { PersonId = d.PersonId!.Value, CurrencyId = l.CurrencyId!.Value } into g
+                          select new
+                          {
+                              g.Key.PersonId, g.Key.CurrencyId, Fx = g.Sum(x => x.l.Debit > 0 ? x.l.CurrencyAmount!.Value : -x.l.CurrencyAmount!.Value), Rials = g.Sum(x => x.l.Debit - x.l.Credit),
+                              Credit = g.Max(x => x.l.Credit > 0 ? (DateOnly?)x.v.VoucherDate : null), Last = g.Max(x => x.v.VoucherDate)
+                          }).ToListAsync(ct);
+        return rows.Where(r => Math.Round(r.Fx, 2) != 0).Select(r => new PartyCurrencyBalance(r.PersonId, r.CurrencyId, r.Fx, r.Rials, r.Credit ?? r.Last)).ToList();
+    }
+
     // ---------- تعریف ----------
 
     public async Task<List<CurrencyListItemDto>> GetAllAsync(CancellationToken ct)

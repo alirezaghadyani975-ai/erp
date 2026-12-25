@@ -1,0 +1,193 @@
+@page "/treasury/forecast/plans"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject Erp.Api.Infrastructure.AppSession Session
+
+<TabTitle Text="دریافت و پرداخت‌های ثابت" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">دریافت و پرداخت‌های ثابت</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <ExcelButton Build="BuildExcel" Disabled="_plans.Count == 0" />
+    @if (CanEdit) { <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="New">مورد جدید</MudButton> }
+</MudStack>
+<PageHelp>
+    پولی که فرمی در برنامه ندارد ولی می‌دانید می‌آید یا می‌رود: اجاره، قسط وام بانکی، مالیات و ارزش افزوده، عیدی، آورده شریک. فقط در پیش‌بینی نقدینگی می‌آید و سندی نمی‌سازد؛
+    روز پرداخت، فرم پرداختش را مثل همیشه ثبت کنید. نوبتی که تاریخش گذشته، انجام‌شده فرض می‌شود.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable SortLabel="مرتب‌سازی" T="CashPlanDto" Items="_plans" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => OpenAsync(a.Item!.Id))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="CashPlanDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CashPlanDto" SortBy="@(x => x.Direction)">نوع</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="CashPlanDto" SortBy="@(x => x.Amount)">مبلغ هر نوبت</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CashPlanDto" SortBy="@(x => x.Repeat)">تکرار</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CashPlanDto" SortBy="@(x => x.Next)">نوبت بعدی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CashPlanDto" SortBy="@(x => x.LastDate)">آخرین نوبت</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CashPlanDto" SortBy="@(x => x.Person)">طرف حساب</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="CashPlanDto" SortBy="@(x => x.BankAccount)">حساب بانکی</MudTableSortLabel></MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Title @if (!context.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> } @if (context.Description is { } d) { <div class="select-hint">@d</div> }</MudTd>
+            <MudTd>@Titles.Of(context.Direction)</MudTd>
+            <MudTd Class="num">@Format.Amount(context.Amount)</MudTd>
+            <MudTd>@Titles.Of(context.Repeat)@(context.Occurrences is int n ? $"، {n} نوبت" : "")</MudTd>
+            <MudTd><span class="code">@context.Next</span>@(context.Next is null ? "تمام شده" : "") @if (context.DoneThrough is { } done) { <div class="select-hint">تا @done انجام شده</div> }</MudTd>
+            <MudTd><span class="code">@context.LastDate</span>@(context.LastDate is null ? "ادامه دارد" : "")</MudTd>
+            <MudTd>@context.Person</MudTd>
+            <MudTd>@context.BankAccount</MudTd>
+            <MudTd>
+                @if (CanEdit)
+                {
+                    <span class="d-flex" @onclick:stopPropagation="true">
+                        @if (context.DoneThrough is not null)
+                        {
+                            <MudTooltip Text="برگشت «انجام شد»"><MudIconButton Icon="@Icons.Material.Outlined.Undo" Size="Size.Small" aria-label="@($"برگشت انجام شد {context.Title}")" OnClick="() => ClearDoneAsync(context)" /></MudTooltip>
+                        }
+                        else if (context is { Next: not null, IsActive: true })
+                        {
+                            <MudTooltip Text="نوبت بعدی زودتر انجام شد"><MudIconButton Icon="@Icons.Material.Outlined.TaskAlt" Size="Size.Small" aria-label="@($"نوبت بعدی {context.Title} انجام شد")" OnClick="() => DoneAsync(context)" /></MudTooltip>
+                        }
+                        <MudIconButton Icon="@Icons.Material.Outlined.Delete" Class="row-delete" Size="Size.Small" aria-label="@($"حذف {context.Title}")" OnClick="() => DeleteAsync(context)" />
+                    </span>
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">هنوز موردی نیست. اجاره، قسط وام و مالیات را وارد کنید تا پیش‌بینی کامل شود.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_plans.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_id is null ? "دریافت یا پرداخت ثابت جدید" : "دریافت یا پرداخت ثابت")</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="12">
+                <MudToggleGroup T="CashDirection" @bind-Value="_direction" Color="Color.Primary" Size="Size.Small" CheckMark="false" Disabled="!CanEdit">
+                    <MudToggleItem Value="CashDirection.Out">پرداخت</MudToggleItem>
+                    <MudToggleItem Value="CashDirection.In">دریافت</MudToggleItem>
+                </MudToggleGroup>
+            </MudItem>
+            <MudItem xs="12"><MudTextField @bind-Value="_title" Immediate="true" Label="عنوان" MaxLength="150" AutoFocus="true" Placeholder="مثلاً: قسط وام بانک ملت" ReadOnly="!CanEdit" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6"><MudNumericField T="decimal?" @bind-Value="_amount" Immediate="true" Label="مبلغ هر نوبت (ریال)" Format="#,0" Min="0" HideSpinButtons="true" Class="num" ReadOnly="!CanEdit" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6">
+                <MudSelect T="CashPlanRepeat" @bind-Value="_repeat" Label="تکرار" ReadOnly="!CanEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var x in Enum.GetValues<CashPlanRepeat>()) { <MudSelectItem T="CashPlanRepeat" Value="x">@Titles.Of(x)</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6"><PersianDateField @bind-Value="_first" Label="@(_repeat == CashPlanRepeat.Once ? "تاریخ" : "تاریخ اولین نوبت")" Disabled="!CanEdit" /></MudItem>
+            @if (_repeat != CashPlanRepeat.Once)
+            {
+                <MudItem xs="6"><MudNumericField T="int?" @bind-Value="_count" Immediate="true" Label="تعداد نوبت" Min="1" Max="1000" HideSpinButtons="true" Class="num" ReadOnly="!CanEdit" HelperText="@CountHint" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            }
+            <MudItem xs="12"><PersonPicker @bind-PersonId="_person" Label="طرف حساب (اختیاری)" Disabled="!CanEdit" /></MudItem>
+            <MudItem xs="12">
+                <MudSelect T="int?" @bind-Value="_bank" Label="حساب بانکی (اختیاری)" Clearable="true" ReadOnly="!CanEdit" HelperText="اگر از حساب مشخصی کم می‌شود، مثل قسط وام؛ در گزارش «به تفکیک حساب بانکی» می‌آید" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var b in _banks.Where(b => b.CurrencyId is null && (b.IsActive || b.Id == _bank))) { <MudSelectItem T="int?" Value="b.Id">@b.Title</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12"><MudTextField @bind-Value="_description" Label="توضیحات" MaxLength="500" ReadOnly="!CanEdit" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12"><MudSwitch T="bool" @bind-Value="_active" Color="Color.Success" Label="فعال" ReadOnly="!CanEdit" /></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">@(CanEdit ? "انصراف" : "بستن")</MudButton>
+        @if (CanEdit) { <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">ذخیره</MudButton> }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<CashPlanDto> _plans = [];
+    private List<TreasuryBankAccountDto> _banks = [];
+    private bool _loading = true, _open, _busy, _active = true;
+    private int? _id, _count, _person, _bank;
+    private decimal? _amount;
+    private string? _title, _first, _description, _error;
+    private CashDirection _direction = CashDirection.Out;
+    private CashPlanRepeat _repeat = CashPlanRepeat.Monthly;
+    private RecordVersion? _version;
+
+    private bool CanEdit => Session.Has(TreasuryPermissions.ForecastEdit);
+    private string CountHint => _count is > 0 and var n && _amount is > 0 and var a ? $"جمع {Format.Amount(a * n)} ریال" : "خالی = ادامه دارد";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _banks = (await Backend.Run<TreasurySetupService, List<TreasuryBankAccountDto>>(s => s.GetBankAccountsAsync(true, default))).Value ?? [];
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<CashPlanService, List<CashPlanDto>>(s => s.ListAsync(default));
+        if (r.Success) _plans = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private void New()
+    {
+        (_id, _title, _direction, _amount, _first, _repeat, _count, _person, _bank, _active, _description, _version, _error) = (null, null, CashDirection.Out, null, null, CashPlanRepeat.Monthly, null, null, null, true, null, null, null);
+        _open = true;
+    }
+
+    private async Task OpenAsync(int id)
+    {
+        _version = await Backend.VersionAsync("CashPlan", id);
+        await LoadAsync();
+        if (_plans.FirstOrDefault(x => x.Id == id) is not { } p) { Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning); return; }
+        (_id, _title, _direction, _amount, _first, _repeat, _count, _person, _bank, _active, _description, _error) =
+            (p.Id, p.Title, p.Direction, p.Amount, p.FirstDate, p.Repeat, p.Occurrences, p.PersonId, p.BankAccountId, p.IsActive, p.Description, null);
+        _open = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_title)) { _error = "عنوان را وارد کنید."; return; }
+        if (_amount is not > 0) { _error = "مبلغ هر نوبت را وارد کنید."; return; }
+        if (string.IsNullOrWhiteSpace(_first)) { _error = "تاریخ را وارد کنید."; return; }
+        var request = new SaveCashPlanRequest(_title, _direction, _amount.Value, _first, _repeat, _count, _person, _bank, _active, _description);
+        var id = _id;
+        _busy = true;
+        _error = (await Backend.Run<CashPlanService, int>(s => s.SaveAsync(id, request, default), _version)).Error;
+        _busy = false;
+        if (_error is not null) return;
+        _open = false;
+        Snackbar.Add("ذخیره شد.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task DoneAsync(CashPlanDto p)
+    {
+        if (!await Dialogs.AskAsync("نوبت بعدی انجام شد", $"نوبت {p.Next} «{p.Title}» زودتر انجام شده و دیگر در پیش‌بینی نیاید؟ سندی ثبت نمی‌شود؛ فرم دریافت یا پرداختش را جدا ثبت کنید.", "انجام شد")) return;
+        var r = await Backend.Run<CashPlanService, string>(s => s.MarkDoneAsync(p.Id, default));
+        Snackbar.Add(r.Success ? $"نوبت {r.Value} انجام‌شده خورد." : r.Error!, r.Success ? Severity.Success : Severity.Error);
+        await LoadAsync();
+    }
+
+    private async Task ClearDoneAsync(CashPlanDto p)
+    {
+        var r = await Backend.Run<CashPlanService>(s => s.ClearDoneAsync(p.Id, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(CashPlanDto p)
+    {
+        if (!await Dialogs.DeleteAsync($"«{p.Title}»", "سندهای ثبت‌شده دست نمی‌خورند.")) return;
+        var r = await Backend.Run<CashPlanService>(s => s.DeleteAsync(p.Id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await LoadAsync();
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build("دریافت و پرداخت‌های ثابت", [],
+    [
+        new ExcelColumn<CashPlanDto>("عنوان", r => r.Title), new("نوع", r => Titles.Of(r.Direction)), new("مبلغ هر نوبت", r => r.Amount, ExcelKind.Amount), new("تکرار", r => Titles.Of(r.Repeat)), new("تعداد نوبت", r => r.Occurrences, ExcelKind.Number),
+        new("اولین نوبت", r => r.FirstDate, ExcelKind.Code), new("نوبت بعدی", r => r.Next, ExcelKind.Code), new("آخرین نوبت", r => r.LastDate, ExcelKind.Code), new("طرف حساب", r => r.Person), new("حساب بانکی", r => r.BankAccount), new("توضیحات", r => r.Description),
+    ], _plans);
+}

@@ -1,0 +1,61 @@
+@* پیش‌فرض‌های پیش‌بینی نقدینگی؛ صفحه با OpenAsync بازش می‌کند. *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">تنظیمات پیش‌بینی نقدینگی</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+        @if (_loaded)
+        {
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6"><MudNumericField T="decimal" @bind-Value="_min" Label="حداقل موجودی (ریال)" Format="#,0" Min="0" HideSpinButtons="true" Class="num" HelperText="کمتر از این، کمبود است و یادآوری می‌آید" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="6"><MudNumericField T="int" @bind-Value="_payDay" Label="حقوق هر ماه، روز چندم ماه بعد" Min="1" Max="31" HideSpinButtons="true" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12"><MudText Typo="Typo.subtitle2">وقتی سررسید معلوم نیست</MudText></MudItem>
+                <MudItem xs="12" sm="6"><MudNumericField T="int" @bind-Value="_receivable" Label="مهلت مشتری (روز)" Min="0" Max="1000" HideSpinButtons="true" Class="num" HelperText="برای مشتری‌ای که مهلت خودش را ندارد" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="6"><MudNumericField T="int" @bind-Value="_payable" Label="مهلت پرداخت به تأمین‌کننده (روز)" Min="0" Max="1000" HideSpinButtons="true" Class="num" HelperText="از تاریخ فاکتور خرید یا هزینه" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12"><MudText Typo="Typo.subtitle2">رفتار مشتریان</MudText></MudItem>
+                <MudItem xs="12" sm="6"><MudNumericField T="int" @bind-Value="_delay" Label="دیرکرد معمول بعد از سررسید (روز)" Min="0" Max="365" HideSpinButtons="true" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="6"><MudNumericField T="int" @bind-Value="_collect" Label="چک، چند روز کاری تا نشستن به حساب" Min="0" Max="10" HideSpinButtons="true" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="6"><MudNumericField T="int" @bind-Value="_overdue" Label="فاکتور سررسیدگذشته، چند روز دیگر می‌رسد" Min="0" Max="365" HideSpinButtons="true" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="6"><MudNumericField T="int" @bind-Value="_doubtful" Label="طلبی که بیش از این روز گذشته، حساب نشود" Min="1" Max="3000" HideSpinButtons="true" Class="num" HelperText="مگر تاریخش را خودتان وارد کنید" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="12" sm="6"><MudSwitch T="bool" @bind-Value="_orders" Color="Color.Primary" Label="سفارش‌های فاکتورنشده حساب شود" /></MudItem>
+                <MudItem xs="12" sm="6"><MudSwitch T="bool" @bind-Value="_payroll" Color="Color.Primary" Label="حقوق، بیمه و مالیاتش حساب شود" /></MudItem>
+            </MudGrid>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || !_loaded)" OnClick="SaveAsync">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public EventCallback Saved { get; set; }
+
+    private bool _open, _loaded, _busy, _orders, _payroll;
+    private decimal _min;
+    private int _receivable, _payable, _delay, _overdue, _doubtful, _collect, _payDay;
+    private string? _error;
+
+    public async Task OpenAsync()
+    {
+        var r = await Backend.Run<CashForecastService, CashForecastSettingsDto>(s => s.SettingsAsync(default));
+        (_error, _loaded) = (r.Error, r.Success);
+        if (r.Success) (_min, _receivable, _payable, _delay, _overdue, _doubtful, _collect, _orders, _payroll, _payDay) = r.Value!;
+        _open = true;
+        StateHasChanged();
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var request = new CashForecastSettingsDto(_min, _receivable, _payable, _delay, _overdue, _doubtful, _collect, _orders, _payroll, _payDay);
+        _error = (await Backend.Run<CashForecastService>(s => s.SaveSettingsAsync(request, default))).Error;
+        _busy = false;
+        if (_error is not null) return;
+        _open = false;
+        Snackbar.Add("تنظیمات ذخیره شد.", Severity.Success);
+        await Saved.InvokeAsync();
+    }
+}

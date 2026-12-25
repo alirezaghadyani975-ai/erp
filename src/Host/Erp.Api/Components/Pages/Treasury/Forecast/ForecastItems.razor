@@ -1,0 +1,171 @@
+@page "/treasury/forecast/items"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject Erp.Api.Infrastructure.AppSession Session
+
+<TabTitle Text="تاریخ دریافت و پرداخت‌ها" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">تاریخ دریافت و پرداخت‌ها</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
+    <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />
+    @if (CanEdit)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.EditCalendar" OnClick="Open" Disabled="@(_picked.Count == 0 || _busy)">تعیین تاریخ@(_picked.Count > 0 ? $" ({_picked.Count})" : "")</MudButton>
+    }
+</MudStack>
+<PageHelp>
+    تاریخ هر قلم از سررسید و تنظیمات پیش‌بینی می‌آید. اگر می‌دانید پولش روز دیگری می‌رسد یا می‌خواهید روز دیگری بدهید، ردیف‌ها را انتخاب و تاریخ را تعیین کنید؛
+    سررسید فاکتور و چک عوض نمی‌شود و فقط پیش‌بینی نقدینگی از آن خبر دارد.
+</PageHelp>
+
+<MudPaper Class="pa-3 mb-3 no-print" Elevation="1">
+    <MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+        <MudToggleGroup T="string" @bind-Value="_side" @bind-Value:after="Filter" Color="Color.Primary" Size="Size.Small" CheckMark="false" Style="min-width:260px">
+            <MudToggleItem Value="@("all")">همه</MudToggleItem>
+            <MudToggleItem Value="@("in")">می‌رسد</MudToggleItem>
+            <MudToggleItem Value="@("out")">باید داد</MudToggleItem>
+        </MudToggleGroup>
+        <div style="min-width:180px">
+            <MudSelect T="string" @bind-Value="_show" @bind-Value:after="Filter" Label="نمایش" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                <MudSelectItem T="string" Value="@("all")">همه</MudSelectItem>
+                <MudSelectItem T="string" Value="@("late")">سررسیدگذشته</MudSelectItem>
+                <MudSelectItem T="string" Value="@("mine")">با تاریخ دستی</MudSelectItem>
+                <MudSelectItem T="string" Value="@("off")">حساب‌نشده</MudSelectItem>
+            </MudSelect>
+        </div>
+        <div style="min-width:150px">
+            <MudSelect T="int" Value="_months" ValueChanged="async v => { _months = v; await LoadAsync(); }" Label="تا" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var m in new[] { 1, 3, 6, 12 }) { <MudSelectItem T="int" Value="m">@(m == 12 ? "یک سال" : $"{m} ماه بعد")</MudSelectItem> }
+            </MudSelect>
+        </div>
+        <div style="min-width:240px"><MudTextField @bind-Value="_term" @bind-Value:after="Filter" Immediate="true" DebounceInterval="300" Label="جستجو" Placeholder="شماره، شرح یا طرف حساب" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></div>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">می‌رسد <b>@Format.Amount(Sum(true))</b>، باید داد <b>@Format.Amount(Sum(false))</b> ریال</MudText>
+    </MudStack>
+</MudPaper>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable T="ForecastItemDto" Items="_shown" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading" SortLabel="مرتب‌سازی"
+              MultiSelection="CanEdit" SelectedItems="_picked" SelectedItemsChanged="Pick">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="ForecastItemDto" SortBy="@(x => x.Date)">تاریخ در پیش‌بینی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ForecastItemDto" SortBy="@(x => x.Due)">سررسید</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ForecastItemDto" SortBy="@(x => x.Title)">بابت</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ForecastItemDto" SortBy="@(x => x.Person)">طرف حساب</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="ForecastItemDto" SortBy="@(x => x.IsIn ? x.Amount : 0)">می‌رسد</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="ForecastItemDto" SortBy="@(x => x.IsIn ? 0 : x.Amount)">باید داد</MudTableSortLabel></MudTh>
+            <MudTh>وضعیت</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@(Counted(context) ? context.Date : "")</span></MudTd>
+            <MudTd><span class="code">@context.Due</span></MudTd>
+            <MudTd>
+                @if (context.Url is { } url && AppMenu.CanOpen(Session, url)) { <span @onclick:stopPropagation="true"><MudLink Typo="Typo.body2" Href="@url">@context.Title</MudLink></span> } else { @context.Title }
+                @if (context.Note is { } note) { <div class="select-hint">@note</div> }
+            </MudTd>
+            <MudTd>@context.Person</MudTd>
+            <MudTd Class="num">@(context.IsIn ? Format.Amount(context.Amount) : "")</MudTd>
+            <MudTd Class="num">@(context.IsIn ? "" : Format.Amount(context.Amount))</MudTd>
+            <MudTd>@Status(context)</MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">دریافت یا پرداختی با این شرط نیست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_shown.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_picked.Count == 1 ? _picked.First().Title : $"{_picked.Count} قلم، جمع {Format.Amount(_picked.Sum(p => p.Amount))} ریال")</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+        <MudRadioGroup T="string" @bind-Value="_action">
+            <div><MudRadio T="string" Value="@("date")">پولش در این تاریخ جابه‌جا می‌شود</MudRadio></div>
+            <div><MudRadio T="string" Value="@("off")">در پیش‌بینی حساب نشود</MudRadio></div>
+            <div><MudRadio T="string" Value="@("auto")">برگشت به تاریخ خودکار</MudRadio></div>
+        </MudRadioGroup>
+        @if (_action == "date") { <div class="mt-3"><PersianDateField @bind-Value="_date" Label="تاریخ مورد انتظار" Required="true" /></div> }
+        @if (_action != "auto") { <div class="mt-3"><MudTextField @bind-Value="_note" Immediate="true" Label="یادداشت" MaxLength="200" Placeholder="مثلاً: مشتری تلفنی قول داد" Variant="Variant.Outlined" Margin="Margin.Dense" /></div> }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<ForecastItemDto> _rows = [], _shown = [];
+    private HashSet<ForecastItemDto> _picked = [];
+    private string _side = "all", _show = "all", _action = "date";
+    private string? _term, _date, _note, _error;
+    private int _months = 3;
+    private bool _loading = true, _busy, _open;
+
+    private bool CanEdit => Session.Has(TreasuryPermissions.ForecastEdit);
+    private static bool Counted(ForecastItemDto r) => r.State == ForecastState.Counted;
+    private decimal Sum(bool income) => _shown.Where(r => r.IsIn == income && Counted(r)).Sum(r => r.Amount);
+
+    /// <summary>فهرست فقط با عوض شدن فیلتر ساخته می‌شود: جدول با انتخاب چندتایی به هر فهرست تازه واکنش نشان می‌دهد و پشت سر هم نقاشی می‌شود.</summary>
+    private void Filter()
+    {
+        var term = PersianText.NormalizeOrNull(_term);
+        _shown = _rows.Where(r => (_side == "all" || r.IsIn == (_side == "in"))
+                                  && (_show switch { "late" => r.Overdue, "mine" => r.Adjusted, "off" => !Counted(r), _ => true })
+                                  && (term is null || r.Title.Contains(term) || (r.Person ?? "").Contains(term) || (r.Note ?? "").Contains(term))).ToList();
+        _picked = [];
+    }
+
+    private static string Status(ForecastItemDto r) => r.State switch
+    {
+        ForecastState.Excluded => "حساب نمی‌شود",
+        ForecastState.Doubtful => "خیلی از سررسیدش گذشته؛ حساب نشده",
+        _ => string.Join("، ", new[] { r.Overdue ? "سررسیدگذشته" : null, r.Adjusted ? "تاریخ دستی" : null, r.Kind == ForecastKind.Plan ? "ثابت" : null }.OfType<string>())
+    };
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<CashForecastService, List<ForecastItemDto>>(s => s.ItemsAsync(_months, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        _rows = r.Value ?? [];
+        Filter();
+        _loading = false;
+    }
+
+    /// <summary>برآورد حقوق و دریافت و پرداخت ثابت این‌جا تاریخ نمی‌گیرند. همان مجموعه جدول نگه داشته می‌شود؛ مجموعه تازه جدول را دوباره خبر می‌کند.</summary>
+    private void Pick(HashSet<ForecastItemDto> items)
+    {
+        var fixedOnes = items.Count(i => !i.CanChange);
+        _picked = fixedOnes == 0 ? items : items.Where(i => i.CanChange).ToHashSet();
+        if (fixedOnes == 1) Snackbar.Add("تاریخ دریافت و پرداخت ثابت در صفحه خودش عوض می‌شود و برآورد حقوق تاریخ دستی ندارد.", Severity.Info);
+    }
+
+    private void Open()
+    {
+        var one = _picked.Count == 1 ? _picked.First() : null;
+        (_error, _action, _date, _note) = (null, one?.State == ForecastState.Excluded ? "off" : "date", one is { Adjusted: true, State: ForecastState.Counted } ? one.Date : null, one is { Adjusted: true } ? one.Note : null);
+        _open = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_action == "date" && string.IsNullOrWhiteSpace(_date)) { _error = "تاریخ را وارد کنید."; return; }
+        var keys = _picked.Select(p => new ForecastKey(p.Kind, p.Id)).ToList();
+        var (action, date, note) = (_action, _action == "date" ? _date : null, _note);
+        _busy = true;
+        _error = (await Backend.Run<CashForecastService>(s => action == "auto" ? s.ClearDatesAsync(keys, default) : s.SetDatesAsync(keys, date, note, default))).Error;
+        _busy = false;
+        if (_error is not null) return;
+        _open = false;
+        Snackbar.Add(keys.Count == 1 ? "ذخیره شد." : $"{keys.Count} قلم ذخیره شد.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build("تاریخ دریافت و پرداخت‌ها", [],
+    [
+        new ExcelColumn<ForecastItemDto>("تاریخ در پیش‌بینی", r => Counted(r) ? r.Date : null, ExcelKind.Code), new("سررسید", r => r.Due, ExcelKind.Code), new("بابت", r => r.Title), new("طرف حساب", r => r.Person),
+        new("می‌رسد", r => r.IsIn ? r.Amount : null, ExcelKind.Amount), new("باید داد", r => r.IsIn ? null : r.Amount, ExcelKind.Amount), new("وضعیت", r => Status(r)), new("یادداشت", r => r.Note),
+    ], _shown);
+}

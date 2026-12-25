@@ -14,7 +14,11 @@ public sealed record ReportRow(IReadOnlyDictionary<string, object?> Cells, List<
 }
 
 /// <summary>نمودار پیشنهادی بالای جدول (ردیف‌های سطح اول به ترتیب خودشان): ستون برچسب و یک یا دو ستون مبلغ یا عدد هم‌جنس.</summary>
-public sealed record ReportChart(string Title, string Label, params string[] Series);
+public sealed record ReportChart(string Title, string Label, params string[] Series)
+{
+    /// <summary>خطی، برای مانده؛ وگرنه ستونی.</summary>
+    public bool Line { get; init; }
+}
 
 /// <summary>گزارش جدولی عمومی (نمایش، چاپ و اکسل با یک قالب `ReportTableView`).</summary>
 /// <param name="ChildTitle">عنوان سطح دوم (مثلاً «به تفکیک محصول») برای راهنمای نمایش.</param>

@@ -1,3 +1,12 @@
+using Erp.Costing.Application;
+using Erp.Costing.Application.Centers;
+using Erp.Costing.Application.Factors;
+using Erp.Costing.Application.Setup;
+using Erp.Costing.Contracts;
+using Erp.Expenses.Application;
+using Erp.Expenses.Domain;
+using Erp.SharedKernel.Calendar;
+using Erp.SharedKernel.Security;
 using Erp.Accounting.Application.FiscalYears;
 using Erp.BaseData.Application.Persons;
 using Erp.BaseData.Contracts;
@@ -195,5 +204,106 @@ public class SalesCycleTests(SqlFixture db)
         await Assert.ThrowsAsync<DomainException>(() => db.Run<QuoteService>(s => s.DeleteAsync(quote, default)));
         await db.Run<SalesInvoiceService>(s => s.DeleteAsync(invoice, default));
         await db.Run<QuoteService>(s => s.DeleteAsync(quote, default));
+    }
+
+    private sealed class Clock(string persianDate) : TimeProvider
+    {
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+        public override DateTimeOffset GetUtcNow() => new(PersianDate.Parse(persianDate).ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero);
+    }
+
+    private sealed class NoHoliday : IWorkCalendar
+    {
+        public Task<WorkCalendar> GetAsync(CancellationToken ct) => Task.FromResult(WorkCalendar.Everyday);
+    }
+
+    /// <summary>پیش‌بینی نقدینگی با تاریخ ثابت؛ تقویم کاری ۱۴۰۴ را تست دیگری عوض می‌کند، پس این‌جا بی‌تعطیلی است.</summary>
+    private async Task<T> Forecast<T>(string today, IAccessControl access, Func<CashForecastService, CashPlanService, CashForecastSource, Task<T>> run)
+    {
+        await using var scope = db.Services.CreateAsyncScope();
+        var source = ActivatorUtilities.CreateInstance<CashForecastSource>(scope.ServiceProvider, access, new Clock(today), new NoHoliday());
+        return await run(ActivatorUtilities.CreateInstance<CashForecastService>(scope.ServiceProvider, access, source), ActivatorUtilities.CreateInstance<CashPlanService>(scope.ServiceProvider, access, source), source);
+    }
+
+    [Fact]
+    public async Task Cash_forecast_reads_open_documents_and_follows_user_dates()
+    {
+        if (!db.Enabled) return;
+        var (service, box, type) = await SeedAsync();
+        const string today = "1404/05/10";
+        var (ali, sara) = (await CustomerAsync("نقدینگی الف"), await CustomerAsync("نقدینگی ب"));
+        var roles = await db.Run<PersonService, List<PersonRoleTypeDto>>(s => s.GetRoleTypesAsync(false, default));
+        var supplier = await db.Run<PersonService, int>(s => s.CreateAsync(new SavePersonRequest { Kind = PersonKind.Natural, FirstName = "فروشنده", LastName = "نقدینگی", RoleIds = [roles.Single(r => r.Code == RoleCodes.Supplier).Id] }, default));
+        var bank = await db.Run<TreasurySetupService, int>(s => s.SaveBankAccountAsync(null, new SaveTreasuryBankAccountRequest("بانک نقدینگی", null, null, "404", null, BankAccountKind.Current, true, null), default));
+        await db.Run<CustomerTermsService>(s => s.SaveAsync(ali, new SaveCustomerTermsRequest(null, CreditPolicy.Warn, 45, null, null), default));
+
+        var old = await Sell(ali, service, "1404/01/05", 300, "1404/01/10");
+        var first = await Sell(ali, service, "1404/04/01", 1000, "1404/05/20");
+        var second = await Sell(ali, service, "1404/05/01", 2000); // بی‌سررسید: مهلت ۴۵ روزه خودش
+        await db.Run<ReceiptService, long>(s => s.CreateAsync(new SaveReceiptPaymentRequest("1404/05/02", ali, type, null,
+            [new TreasuryLineRequest(Instrument.Cash, box, null, 500), new TreasuryLineRequest(Instrument.Cheque, box, null, 700, Cheque: new ChequeInput("CF-1", null, "1404/06/01"))]), default));
+        var order = await db.Run<SalesOrderService, long>(s => s.CreateAsync(new SaveSalesOrderRequest("1404/05/01", "1404/06/10", sara, null, null, null, false, null, null, [new SalesOrderLineRequest(null, service, 2, 500)]), default));
+
+        // هزینه ۱۵۰۰ که ۹۰۰ آن با چک (هنوز تسویه‌نشده با فاکتور) داده شده
+        var centerType = (await db.Run<CostSetupService, List<CostCenterTypeDto>>(s => s.GetCenterTypesAsync(true, default))).First(t => t.Function == CostFunction.Admin && t.IsSystem).Id;
+        var center = await db.Run<CostCenterService, int>(s => s.CreateAsync(new SaveCostCenterRequest { Title = "اداری نقدینگی", CenterTypeId = centerType }, default));
+        var rent = (await db.Run<CostFactorService, List<CostFactorDto>>(s => s.SearchAsync(null, null, true, default))).Single(f => f.Title == "اجاره مکان").Id;
+        var expense = await db.Run<ExpenseInvoiceService, long>(s => s.CreateAsync(new SaveExpenseInvoiceRequest("1404/04/25", supplier, PayableKind.Trade, null, null, "نقدینگی", [new ExpenseLineRequest(rent, center, 1500)]), default));
+        var book = await db.Run<InstrumentService, int>(s => s.CreateBookAsync(new CreateInstrumentBookRequest(InstrumentKind.ChequeBook, bank, "دسته‌چک نقدینگی", null, 404100, 404109, 0, "1404/01/05", null, null), default));
+        var leaf = (await db.Run<InstrumentService, List<InstrumentLeafDto>>(s => s.GetLeavesAsync(book, default)))[0].Id;
+        var pay = (await db.Run<TreasurySetupService, List<TransactionTypeDto>>(s => s.GetTypesAsync(null, false, default))).Single(t => t.Title == "پرداخت به تأمین‌کننده").Id;
+        await db.Run<PaymentService, long>(s => s.CreateAsync(new SaveReceiptPaymentRequest("1404/05/03", supplier, pay, null, [new TreasuryLineRequest(Instrument.Cheque, null, null, 900, Cheque: new ChequeInput("", null, "1404/05/15") { LeafId = leaf })]), default));
+
+        var access = new Restricted(1, TreasuryPermissions.ForecastView, TreasuryPermissions.ForecastEdit).Limit(ScopeKind.CashBox, box).Limit(ScopeKind.BankAccount, bank);
+        var plan = await Forecast(today, access, (_, p, _) => p.SaveAsync(null, new SaveCashPlanRequest("قسط وام نقدینگی", CashDirection.Out, 100, "1404/04/25", CashPlanRepeat.Monthly, 3, null, bank, true, null), default));
+
+        async Task<List<(ForecastKind Kind, long Id, string Date, decimal Amount)>> Mine() => (await Forecast(today, access, (_, _, s) => s.LoadAsync(PersianDate.Parse("1404/08/10"), new ForecastScenario(), default))).Items
+            .Where(i => i.State == ForecastState.Counted && (i.PersonId == ali || i.PersonId == sara || i.PersonId == supplier || i.Kind == ForecastKind.Plan && i.Id == plan)).Select(i => (i.Kind, i.Id, PersianDate.ToPersian(i.Date), i.Amount)).ToList();
+        var items = await Mine();
+        // نقد ۵۰۰ و چک ۷۰۰ که با فاکتوری تسویه نشده‌اند، ۳۰۰ قدیمی و ۹۰۰ از فاکتور بعدی را می‌پوشانند؛ خود چک جدا می‌رسد
+        Assert.DoesNotContain(items, i => i.Kind == ForecastKind.SalesInvoice && i.Id == old);
+        Assert.Contains((ForecastKind.SalesInvoice, first, "1404/05/20", 100m), items);
+        Assert.Contains((ForecastKind.SalesInvoice, second, "1404/06/15", 2000m), items);
+        Assert.Contains(items, i => i is { Kind: ForecastKind.ReceivedCheque, Date: "1404/06/02", Amount: 700 });
+        Assert.Contains((ForecastKind.SalesOrder, order, "1404/07/09", 1000m), items);
+        Assert.Contains((ForecastKind.Expense, expense, "1404/05/24", 600m), items);
+        Assert.Contains(items, i => i is { Kind: ForecastKind.IssuedCheque, Date: "1404/05/15", Amount: 900 });
+        Assert.Equal(["1404/05/25", "1404/06/25"], items.Where(i => i.Kind == ForecastKind.Plan).Select(i => i.Date)); // سه نوبت؛ اولی گذشته
+
+        // تاریخ دستی، حساب نشود، گذشته نمی‌شود، برگشت به خودکار
+        ForecastKey[] both = [new(ForecastKind.SalesInvoice, second), new(ForecastKind.Expense, expense)];
+        Task Set(string? date, params ForecastKey[] keys) => Forecast(today, access, async (f, _, _) => { await f.SetDatesAsync(keys, date, "قول تلفنی", default); return 0; });
+        await Set("1404/07/01", both);
+        items = await Mine();
+        Assert.Contains((ForecastKind.SalesInvoice, second, "1404/07/01", 2000m), items);
+        Assert.Contains((ForecastKind.Expense, expense, "1404/07/01", 600m), items);
+        await Set(null, both[0]);
+        Assert.DoesNotContain(await Mine(), i => i.Kind == ForecastKind.SalesInvoice && i.Id == second);
+        Assert.Contains("گذشته", (await Assert.ThrowsAsync<DomainException>(() => Set("1404/05/09", both))).Message);
+        await Assert.ThrowsAsync<DomainException>(() => Set("1404/07/01", new ForecastKey(ForecastKind.Plan, plan)));
+        await Forecast(today, access, async (f, _, _) => { await f.ClearDatesAsync(both, default); return 0; });
+        Assert.Contains((ForecastKind.SalesInvoice, second, "1404/06/15", 2000m), await Mine());
+
+        // گزارش‌ها با هم می‌خوانند و مانده هر دوره به دوره بعد می‌رسد
+        var periods = await Forecast(today, access, (f, _, _) => f.RunAsync(new CashForecastRequest("periods"), default));
+        var funds = await Forecast(today, access, (f, _, _) => f.RunAsync(new CashForecastRequest("funds"), default));
+        Assert.Equal(500m, periods.Opening);
+        Assert.Equal(periods.Opening + periods.In - periods.Out, periods.Close);
+        Assert.All(periods.Report.Rows.Zip(periods.Report.Rows.Skip(1)), r => Assert.Equal(r.First["close"], r.Second["open"]));
+        Assert.Equal((periods.Close, periods.Close, periods.In), (periods.Report.Rows[^1]["close"], funds.Report.Totals!["close"], funds.Report.Totals["in"]));
+        var own = funds.Report.Rows.Single(r => (string?)r["title"] == "بانک نقدینگی");
+        Assert.Equal((0m, 1100m, -1100m, 1100m, "1404/06/25"), (own["open"], own["out"], own["low"], own["gap"], own["date"]));
+        var worse = await Forecast(today, access, (f, _, _) => f.RunAsync(new CashForecastRequest("persons", CollectPercent: 50), default));
+        Assert.Equal((1050m, 350m), ((decimal)worse.Report.Rows.Single(r => ((string)r["title"]!).Contains("نقدینگی الف"))["in"]! - 350m, 350m)); // نصف ۲۱۰۰ و ۷۰۰
+
+        // نوبت زودتر، محدوده داده و مجوز
+        Assert.Equal("1404/05/25", await Forecast(today, access, (_, p, _) => p.MarkDoneAsync(plan, default)));
+        Assert.Equal(["1404/06/25"], (await Mine()).Where(i => i.Kind == ForecastKind.Plan).Select(i => i.Date));
+        var other = new Restricted(2, TreasuryPermissions.ForecastView).Limit(ScopeKind.CashBox).Limit(ScopeKind.BankAccount);
+        Assert.DoesNotContain(await Forecast(today, other, (_, p, _) => p.ListAsync(default)), p => p.Id == plan);
+        Assert.DoesNotContain(await Forecast(today, other, (f, _, _) => f.ItemsAsync(3, default)), i => i.Kind is ForecastKind.ReceivedCheque or ForecastKind.IssuedCheque);
+        await Assert.ThrowsAsync<ForbiddenException>(() => Forecast(today, other, (_, p, _) => p.MarkDoneAsync(plan, default)));
+        await Assert.ThrowsAsync<ForbiddenException>(() => Forecast(today, new Restricted(3), (f, _, _) => f.RunAsync(new CashForecastRequest("periods"), default)));
+        await Forecast(today, access, async (_, p, _) => { await p.DeleteAsync(plan, default); return 0; });
     }
 }

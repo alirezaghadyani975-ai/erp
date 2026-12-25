@@ -36,6 +36,12 @@ public class TreasuryDbContext : DbContext, ITreasuryDbContext
     public IQueryable<BankStatement> BankStatements => Set<BankStatement>();
     public IQueryable<BankMatch> BankMatches => Set<BankMatch>();
     public IQueryable<InvoiceSettlement> InvoiceSettlements => Set<InvoiceSettlement>();
+    public IQueryable<CashPlan> CashPlans => Set<CashPlan>();
+    public IQueryable<CashDate> CashDates => Set<CashDate>();
+    public IQueryable<CashForecastSetting> CashForecastSettings => Set<CashForecastSetting>();
+    public IQueryable<ForecastOrderRef> ForecastOrders => Set<ForecastOrderRef>().AsNoTracking();
+    public IQueryable<ForecastPayrollRef> ForecastPayroll => Set<ForecastPayrollRef>().AsNoTracking();
+    public IQueryable<CustomerTermRef> CustomerTerms => Set<CustomerTermRef>().AsNoTracking();
     public IQueryable<InvoiceRef> Invoices => Set<InvoiceRef>().AsNoTracking();
     public IQueryable<SettlementSourceRef> SettlementSources => Set<SettlementSourceRef>().AsNoTracking();
     public IQueryable<PersonRef> Persons => Set<PersonRef>().AsNoTracking();

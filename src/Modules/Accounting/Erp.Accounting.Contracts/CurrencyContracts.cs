@@ -7,6 +7,10 @@ public sealed record CurrencyInfo(short Id, string Code, string Title, byte Deci
 /// <param name="Rials">مانده ریالی همان ردیف‌ها.</param>
 public sealed record CurrencyBalance(decimal Amount, decimal Rials);
 
+/// <param name="Amount">مانده ارزی بدهکار (منفی = بدهی ما).</param>
+/// <param name="LastDate">تاریخ آخرین ردیف بستانکار (آخرین بدهی تازه)؛ بی بستانکار = آخرین ردیف.</param>
+public sealed record PartyCurrencyBalance(int PersonId, short CurrencyId, decimal Amount, decimal Rials, DateOnly LastDate);
+
 /// <summary>ارزها، نرخ روز و مانده ارزی برای خزانه‌داری و خرید؛ پیاده‌سازی در حسابداری (بدون مجوز؛ فرم خودش کنترل می‌کند).</summary>
 public interface ICurrencies
 {
@@ -22,6 +26,9 @@ public interface ICurrencies
 
     /// <summary>مانده ارزی یک شخص در یک معین تا تاریخ، از سندهای موقت و دائم.</summary>
     Task<CurrencyBalance> PersonBalanceAsync(int personId, int accountId, short currencyId, DateOnly asOf, CancellationToken ct);
+
+    /// <summary>مانده ارزی همه طرف حساب‌ها، جمع همه معین‌ها (پیش‌پرداخت ارزی از بدهی کم می‌شود)؛ مانده صفر نمی‌آید.</summary>
+    Task<IReadOnlyList<PartyCurrencyBalance>> PartyBalancesAsync(DateOnly asOf, CancellationToken ct);
 }
 
 /// <summary>تفصیلی پرونده‌های خرید خارجی در گروه «اعتبارات اسنادی»؛ پیاده‌سازی در حسابداری.</summary>

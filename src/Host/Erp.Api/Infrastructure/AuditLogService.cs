@@ -320,7 +320,7 @@ public static class AuditLabels
         ["CostFactor"] = "عامل هزینه", ["CostCenter"] = "مرکز هزینه", ["CostCenterType"] = "نوع مرکز هزینه",
         ["CostCenterAllocation"] = "تسهیم مرکز هزینه",
         ["ExpenseInvoice"] = "شناسایی هزینه", ["ExpenseInvoiceLine"] = "ردیف شناسایی هزینه",
-        ["CashBox"] = "صندوق", ["BankAccount"] = "حساب بانکی", ["ImprestFund"] = "تنخواه‌گردان", ["TransactionType"] = "نوع دریافت/پرداخت",
+        ["CashBox"] = "صندوق", ["BankAccount"] = "حساب بانکی", ["ImprestFund"] = "تنخواه‌گردان", ["CashPlan"] = "دریافت یا پرداخت ثابت", ["CashDate"] = "تاریخ در پیش‌بینی نقدینگی", ["CashForecastSetting"] = "تنظیمات پیش‌بینی نقدینگی", ["TransactionType"] = "نوع دریافت/پرداخت",
         ["Receipt"] = "دریافت", ["ReceiptLine"] = "ردیف دریافت", ["ReceivedCheque"] = "چک دریافتی",
         ["Payment"] = "پرداخت", ["PaymentLine"] = "ردیف پرداخت", ["IssuedCheque"] = "چک صادره",
         ["Transfer"] = "انتقال وجه", ["ImprestSettlement"] = "صورت‌هزینه تنخواه", ["ImprestSettlementLine"] = "ردیف صورت‌هزینه",
@@ -418,6 +418,8 @@ public static class AuditLabels
         ["Deadline"] = "مهلت جواب", ["WinnerId"] = "فروشنده انتخاب‌شده", ["DeliveryDays"] = "مدت تحویل (روز)", ["PaymentTerms"] = "شرایط پرداخت", ["LineRowNo"] = "ردیف", ["Factor"] = "ضریب", ["PackUnitId"] = "واحد فرعی", ["PackQuantity"] = "مقدار واحد فرعی",
         ["LotNo"] = "شماره سری", ["LotId"] = "سری ساخت", ["ProductionDate"] = "تاریخ تولید", ["ExpiryDate"] = "تاریخ انقضا", ["LotTracking"] = "رهگیری سری", ["ShelfLifeDays"] = "عمر مفید (روز)", ["ExpiryAlertDays"] = "یادآوری انقضا (روز)", ["LotQuarantine"] = "قرنطینه سری تازه", ["IsLegacy"] = "پیش از رهگیری", ["LineId"] = "ردیف",
         ["ImportFileId"] = "پرونده خرید خارجی", ["FileId"] = "پرونده", ["RegistrationNo"] = "ثبت سفارش", ["Incoterm"] = "شرایط تحویل", ["Weight"] = "وزن", ["Basis"] = "مبنای تقسیم", ["RateDate"] = "تاریخ نرخ", ["RunDate"] = "تاریخ تسعیر", ["Rate"] = "نرخ",
+        ["FirstDate"] = "اولین نوبت", ["Repeat"] = "تکرار", ["Occurrences"] = "تعداد نوبت", ["DoneThrough"] = "انجام‌شده تا", ["ForecastKind"] = "نوع قلم", ["ExpectedDate"] = "تاریخ مورد انتظار", ["Excluded"] = "حساب نشود", ["MinBalance"] = "حداقل موجودی", ["ReceivableDays"] = "مهلت مشتری (روز)", ["PayableDays"] = "مهلت پرداخت (روز)",
+        ["CustomerDelay"] = "دیرکرد مشتری (روز)", ["OverdueDays"] = "رسیدن طلب گذشته (روز)", ["DoubtfulDays"] = "طلب مشکوک (روز)", ["CollectDays"] = "وصول چک (روز کاری)", ["UseOrders"] = "حساب کردن سفارش‌ها", ["UsePayroll"] = "حساب کردن حقوق", ["PayDay"] = "روز پرداخت حقوق",
         ["PartyInCurrency"] = "حساب طرف مقابل ارزی", ["CurrencyFee"] = "کارمزد ارزی", ["DecimalPlaces"] = "رقم اعشار", ["FxRevaluation"] = "تسعیر", ["AsOf"] = "تا تاریخ", ["Gain"] = "سود تسعیر", ["Loss"] = "زیان تسعیر", ["Note"] = "توضیح", ["PayableKind"] = "طرف بستانکار",
         ["Control"] = "خرج بیش از بودجه", ["ControlUnbudgeted"] = "کنترل هزینه بی‌بودجه", ["BudgetId"] = "بودجه", ["BudgetLineId"] = "ردیف بودجه", ["FactorId"] = "عامل هزینه", ["M1"] = "ماه 1", ["M2"] = "ماه 2", ["M3"] = "ماه 3", ["M4"] = "ماه 4", ["M5"] = "ماه 5", ["M6"] = "ماه 6", ["M7"] = "ماه 7", ["M8"] = "ماه 8", ["M9"] = "ماه 9", ["M10"] = "ماه 10", ["M11"] = "ماه 11", ["M12"] = "ماه 12",
         ["ProductId"] = "محصول", ["BomId"] = "فرمول ساخت", ["OutputWarehouseId"] = "انبار محصول", ["WorkOrderId"] = "دستور تولید", ["ReleasedAt"] = "زمان آزادسازی", ["LeadTimeDays"] = "مدت تأمین (روز کاری)",
@@ -438,6 +440,8 @@ public static class AuditLabels
         ["Opening"] = "افتتاحیه", ["Normal"] = "عادی", ["Closing"] = "اختتامیه", ["ClosingTemporary"] = "بستن حساب‌های موقت",
         ["Open"] = "باز", ["Locked"] = "قفل", ["Closed"] = "بسته",
         ["Approved"] = "تأییدشده", ["Archived"] = "بایگانی", ["Control:None"] = "فقط گزارش", ["Control:Warn"] = "هشدار", ["Control:Block"] = "ممنوع", ["Basis:ToDate"] = "تا پایان ماه", ["Basis:Year"] = "کل سال", ["Amendment"] = "متمم", ["Kind:Transfer"] = "جابه‌جایی",
+        ["ForecastKind:SalesInvoice"] = "فاکتور فروش", ["ForecastKind:PurchaseInvoice"] = "فاکتور خرید", ["ForecastKind:Expense"] = "شناسایی هزینه", ["ForecastKind:AssetPurchase"] = "خرید دارایی", ["ForecastKind:AssetSale"] = "فروش دارایی", ["ForecastKind:ImportCost"] = "هزینه خرید خارجی", ["ForecastKind:ReceivedCheque"] = "چک دریافتنی", ["ForecastKind:IssuedCheque"] = "چک پرداختنی", ["ForecastKind:SalesOrder"] = "سفارش فروش", ["ForecastKind:PurchaseOrder"] = "سفارش خرید", ["ForecastKind:Salary"] = "حقوق", ["ForecastKind:Insurance"] = "بیمه حقوق", ["ForecastKind:PayrollTax"] = "مالیات حقوق", ["ForecastKind:CurrencyDebt"] = "بدهی ارزی",
+        ["Repeat:Once"] = "یک‌بار", ["Repeat:Weekly"] = "هر هفته", ["Repeat:Monthly"] = "هر ماه", ["Repeat:Quarterly"] = "هر سه ماه", ["Repeat:HalfYearly"] = "هر شش ماه", ["Repeat:Yearly"] = "هر سال", ["Direction:In"] = "دریافت", ["Direction:Out"] = "پرداخت",
         ["Planned"] = "در برنامه", ["Released"] = "آزادشده", ["Counting"] = "در حال شمارش", ["StraightLine"] = "خط مستقیم", ["Declining"] = "نزولی", ["Immediate"] = "زیر حد نصاب", ["InUse"] = "در اختیار", ["InStock"] = "در انبار", ["PurchaseInvoice"] = "فاکتور خرید", ["Out"] = "خارج‌شده", ["Acquire"] = "تحصیل", ["Improve"] = "مخارج بعدی", ["Move"] = "جابه‌جایی", ["Sale"] = "فروش", ["Scrap"] = "کنارگذاری", ["Blank"] = "سفید", ["Used"] = "استفاده‌شده", ["Available"] = "نزد ما", ["Delivered"] = "نزد ذی‌نفع",
         ["Basis:Value"] = "ارزش", ["Basis:Quantity"] = "مقدار", ["Basis:Weight"] = "وزن", ["FxRevaluation:None"] = "ندارد", ["Free"] = "آزاد", ["Quarantine"] = "قرنطینه", ["Blocked"] = "مسدود", ["LotTracking:None"] = "ندارد", ["LotTracking:Lot"] = "سری ساخت", ["LotExpiry"] = "سری ساخت و انقضا", ["Operating"] = "عملیاتی", ["NonOperating"] = "غیرعملیاتی",
         ["ChequeBook"] = "دسته‌چک", ["PromissoryNoteBook"] = "دفتر سفته",
@@ -448,7 +452,7 @@ public static class AuditLabels
     };
 
     private static readonly string[] AmountFields =
-        ["Amount", "VatAmount", "Debit", "Credit", "Total", "Fee", "MaxAmount", "CurrencyAmount"];
+        ["MinBalance", "Amount", "VatAmount", "Debit", "Credit", "Total", "Fee", "MaxAmount", "CurrencyAmount"];
 
     public static string Entity(string name) => Entities.GetValueOrDefault(name, name);
 
@@ -457,7 +461,7 @@ public static class AuditLabels
     [
         "Voucher", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ChequeOperation", "Guarantee", "ExpenseInvoice",
         "Person", "Account", "DetailType", "DetailAccount", "FiscalYear", "PostingTemplate", "CostCenter", "CostFactor",
-        "CostCenterType", "CashBox", "BankAccount", "ImprestFund", "TransactionType", "InstrumentBook", "BankGuarantee",
+        "CostCenterType", "CashBox", "BankAccount", "ImprestFund", "CashPlan", "CashDate", "CashForecastSetting", "TransactionType", "InstrumentBook", "BankGuarantee",
         "Bank", "LookupItem", "PersonRoleType", "VatRate", "CompanyProfile", "WorkYear", "BusinessProcess", "FormQuery", "CustomReport",
         "SalesInvoice", "SalesReturn", "Quote", "SalesOrder", "PurchaseRequest", "PurchaseInquiry", "PurchaseOrder", "ImportFile", "ImportCost", "ImportCostType", "Currency", "CurrencyRate", "Revaluation", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "MeasureUnit", "Warehouse", "Lot", "StockDoc", "StockCount", "Budget", "BudgetChange", "Bom", "WorkOrder", "ProductionReport", "Asset", "AssetGroup", "Employee", "OrgUnit", "Position", "Assignment", "Substitute", "CustomForm", "FormRecord",
     ];

@@ -41,7 +41,7 @@
             @if (r.Chart is { } chart && r.Rows.Count > 1)
             {
                 var (labels, series) = ChartData(r, chart);
-                <TrendChart Title="@chart.Title" Money="r.Columns.First(c => c.Key == chart.Series[0]).Kind == ReportColumnKind.Amount" Labels="labels" Series="series" />
+                <TrendChart Title="@chart.Title" Line="chart.Line" Money="r.Columns.First(c => c.Key == chart.Series[0]).Kind == ReportColumnKind.Amount" Labels="labels" Series="series" />
             }
             <div class="report-scroll">
                 <table class="report-grid">

@@ -10,6 +10,9 @@ using Erp.Purchases.Domain;
 using Erp.Sales.Application;
 using Erp.Sales.Domain;
 using Erp.SharedKernel.Abstractions;
+using Erp.Treasury.Application;
+using Erp.Treasury.Domain;
+using Microsoft.EntityFrameworkCore;
 using Erp.SharedKernel.Domain;
 using Erp.SharedKernel.Security;
 using Microsoft.Data.SqlClient;
@@ -165,13 +168,19 @@ public class OrderTests(SqlFixture db)
         await db.Run<SalesInvoiceService>(x => x.UpdateAsync(invoice, Invoice(2), default)); // ردیف‌های خودش مانده را پر نمی‌کند
         Assert.All((await db.Run<SalesInvoiceService, SalesInvoiceDto>(x => x.GetAsync(invoice, default))).Lines, l => Assert.Equal(order, l.OrderId));
 
+        // پیش‌بینی نقدینگی فقط باقی فاکتورنشده را می‌بیند: ۳۰ از ۵۰ کالا؛ تحویل بی‌فاکتور هم هنوز باقی است
+        async Task<decimal> Forecast(ForecastKind kind, long id) => (await db.Run<ITreasuryDbContext, List<ForecastOrderRef>>(x => x.ForecastOrders.Where(o => o.Kind == (byte)kind && o.Id == id).ToListAsync())).Sum(o => o.Amount);
+        Assert.Equal(27000m, await Forecast(ForecastKind.SalesOrder, order));
+
         // بستن: رزرو آزاد، تحویل تازه ممنوع، دوباره باز
         await db.Run<SalesOrderService>(x => x.CloseAsync(order, "انصراف مشتری", default));
+        Assert.Equal(0m, await Forecast(ForecastKind.SalesOrder, order));
         Assert.Equal(80m, await Available(item, warehouse));
         await Assert.ThrowsAsync<DomainException>(() => Stock(StockDocType.SalesIssue, warehouse, ali, "1419/02/06", Take(5, goods.Id)));
         Assert.Equal(OrderProgress.Closed, (await db.Run<SalesOrderService, SalesOrderDto>(x => x.GetAsync(order, default))).Progress);
         await db.Run<SalesOrderService>(x => x.ReopenAsync(order, default));
         await Stock(StockDocType.SalesIssue, warehouse, ali, "1419/02/06", Take(30, goods.Id));
+        Assert.Equal(27000m, await Forecast(ForecastKind.SalesOrder, order));
         var list = (await db.Run<SalesOrderService, List<SalesOrderListItemDto>>(x => x.ListAsync(null, "1419/01/01", null, false, default))).Single(o => o.Id == order);
         Assert.Equal((OrderProgress.Done, 100m, false), (list.Progress, list.Percent, list.Late));
         Assert.DoesNotContain(await db.Run<SalesOrderService, List<SalesOrderListItemDto>>(x => x.ListAsync(null, null, null, true, default)), o => o.Id == order);
@@ -248,6 +257,8 @@ public class OrderTests(SqlFixture db)
         var po = await db.Run<PurchaseOrderService, PurchaseOrderDto>(x => x.GetAsync(order, default));
         Assert.Equal((OrderProgress.Partial, 18m, receipt, invoice), (po.Progress, po.Lines[0].Remaining, po.Receipts.Single().Id, po.Invoices.Single().Id));
         Assert.Equal((100m, x1), (await db.Run<PurchaseRequestService, Dictionary<int, LastPurchaseDto>>(x => x.LastPurchasesAsync([a, b], null, default))).Values.Select(l => (l.UnitPrice, l.SupplierId)).Single());
+
+        Assert.Equal(1725m, (await db.Run<ITreasuryDbContext, List<ForecastOrderRef>>(x => x.ForecastOrders.Where(o => o.Kind == (byte)ForecastKind.PurchaseOrder && o.Id == order).ToListAsync())).Single().Amount); // ۲۳۰۰ × ۱۸ ÷ ۲۴
 
         // بستن سفارش نیمه‌کاره: درخواست فقط به اندازه رسیده پر شده است
         await db.Run<PurchaseOrderService>(x => x.CloseAsync(order, null, default));

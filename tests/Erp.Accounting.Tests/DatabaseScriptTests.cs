@@ -39,7 +39,7 @@ public class DatabaseScriptTests
              "Erp.Database.Migrations.45_asset_types.sql", "Erp.Database.Migrations.46_asset_purchase.sql", "Erp.Database.Migrations.47_org_chart.sql", "Erp.Database.Migrations.48_custom_forms.sql",
              "Erp.Database.Migrations.49_processes.sql", "Erp.Database.Migrations.50_work_calendar.sql", "Erp.Database.Migrations.51_reports.sql",
              "Erp.Database.Migrations.52_orders.sql", "Erp.Database.Migrations.53_currency_imports.sql", "Erp.Database.Migrations.54_lots.sql", "Erp.Database.Migrations.55_work_orders.sql",
-             "Erp.Database.Migrations.56_budgets.sql"],
+             "Erp.Database.Migrations.56_budgets.sql", "Erp.Database.Migrations.57_cash_forecast.sql"],
             names);
     }
 

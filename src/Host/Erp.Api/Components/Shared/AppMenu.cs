@@ -218,6 +218,12 @@ public static class AppMenu
                 new("اسناد تضمینی", Icons.Material.Outlined.VerifiedUser, "/treasury/guarantees", P(T.GuaranteeView)),
                 new("تسویه فاکتورها", Icons.Material.Outlined.PriceCheck, "/treasury/settlements", P(T.SettleView)),
                 new("صورت مغایرت بانکی", Icons.Material.Outlined.Rule, "/treasury/reconciliation", P(T.ReconcileView)),
+                new("پیش‌بینی نقدینگی", Icons.Material.Outlined.Timeline, Expanded: false, Children:
+                [
+                    new("پیش‌بینی نقدینگی", Icons.Material.Outlined.Timeline, "/treasury/forecast", P(T.ForecastView), NavLinkMatch.All),
+                    new("تاریخ دریافت و پرداخت‌ها", Icons.Material.Outlined.EditCalendar, "/treasury/forecast/items", P(T.ForecastView)),
+                    new("دریافت و پرداخت‌های ثابت", Icons.Material.Outlined.EventRepeat, "/treasury/forecast/plans", P(T.ForecastView)),
+                ]),
                 new("گزارش‌های خزانه", Icons.Material.Outlined.Assessment, Expanded: false, Children:
                 [
                     new("چک‌های دریافتنی", Icons.Material.Outlined.FactCheck, "/treasury/reports/cheques-in", P(T.Reports)),
@@ -378,6 +384,7 @@ public static class AppMenu
         ("/treasury/guarantees", P(T.GuaranteeView)),
         ("/treasury/reports", P(T.Reports)),
         ("/treasury/settlements", P(T.SettleView)),
+        ("/treasury/forecast", P(T.ForecastView)),
         ("/treasury/reconciliation", P(T.ReconcileView)),
         ("/treasury/instruments", P(T.InstrumentView)),
         ("/treasury/setup", P(T.Setup)),

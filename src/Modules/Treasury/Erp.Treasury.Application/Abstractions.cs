@@ -27,6 +27,16 @@ public interface ITreasuryDbContext
     IQueryable<BankStatement> BankStatements { get; }
     IQueryable<BankMatch> BankMatches { get; }
     IQueryable<InvoiceSettlement> InvoiceSettlements { get; }
+    IQueryable<CashPlan> CashPlans { get; }
+    IQueryable<CashDate> CashDates { get; }
+    IQueryable<CashForecastSetting> CashForecastSettings { get; }
+
+    /// <summary>فقط‌خواندنی: باقی سفارش‌های فروش و خرید که هنوز فاکتور نشده (trs.vForecastOrders).</summary>
+    IQueryable<ForecastOrderRef> ForecastOrders { get; }
+    /// <summary>فقط‌خواندنی: اجراهای قطعی حقوق با خالص، پرداخت‌شده، بیمه و مالیات (trs.vForecastPayroll).</summary>
+    IQueryable<ForecastPayrollRef> ForecastPayroll { get; }
+    /// <summary>فقط‌خواندنی: مهلت پرداخت هر مشتری (فروش).</summary>
+    IQueryable<CustomerTermRef> CustomerTerms { get; }
 
     /// <summary>فقط‌خواندنی: فاکتورهای فروش، خرید و هزینه با مانده‌شان.</summary>
     IQueryable<InvoiceRef> Invoices { get; }
@@ -112,6 +122,10 @@ public static class DependencyInjection
         services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, TreasuryReminders>();
         services.AddScoped<BankReconciliationService>();
         services.AddScoped<InstrumentService>();
+        services.AddScoped<CashForecastSource>();
+        services.AddScoped<CashForecastService>();
+        services.AddScoped<CashPlanService>();
+        services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, CashForecastReminders>();
         return services;
     }
 }
