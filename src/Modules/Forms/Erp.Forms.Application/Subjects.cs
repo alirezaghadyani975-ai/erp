@@ -98,6 +98,20 @@ public sealed record BuiltInSubject(string Entity, string Title, string Url, str
                    (SELECT ISNULL(SUM(x.Amount), 0) FROM pur.ImportCosts x WHERE x.FileId = f.Id) AS F5, f.RegistrationNo AS F6, f.[Description] AS F7
             FROM pur.ImportFiles f JOIN base.Persons p ON p.Id = f.SupplierId JOIN base.Currencies c ON c.Id = f.CurrencyId WHERE f.Id = @id
             """),
+        new("Budget", "بودجه", "/budgets", "acc.budget.view", "تصویب بودجه",
+            Fields((1, FieldType.Text, "عنوان"), (2, FieldType.Text, "سال مالی"), (3, FieldType.Number, "جمع ردیف‌ها"), (4, FieldType.LongText, "شرح")),
+            """
+            SELECT b.Id, CAST(b.CreatedAt AS DATE), b.CreatedBy, b.Title AS F1, y.Title AS F2,
+                   (SELECT SUM(l.M1 + l.M2 + l.M3 + l.M4 + l.M5 + l.M6 + l.M7 + l.M8 + l.M9 + l.M10 + l.M11 + l.M12) FROM fin.BudgetLines l WHERE l.BudgetId = b.Id) AS F3, b.[Description] AS F4
+            FROM fin.Budgets b JOIN fin.FiscalYears y ON y.Id = b.FiscalYearId WHERE b.Id = @id
+            """),
+        new("BudgetChange", "اصلاحیه بودجه", "/budgets/changes", "acc.budget.view", "تأیید اصلاحیه بودجه",
+            Fields((1, FieldType.Text, "بودجه"), (2, FieldType.Text, "نوع"), (3, FieldType.Number, "مبلغ"), (4, FieldType.LongText, "شرح")),
+            """
+            SELECT c.DocNo, c.DocDate, c.CreatedBy, b.Title AS F1, CASE c.Kind WHEN 1 THEN N'متمم' ELSE N'جابه‌جایی' END AS F2,
+                   CASE c.Kind WHEN 1 THEN (SELECT SUM(l.Amount) FROM fin.BudgetChangeLines l WHERE l.ChangeId = c.Id) ELSE (SELECT SUM(l.Amount) FROM fin.BudgetChangeLines l WHERE l.ChangeId = c.Id AND l.Amount > 0) END AS F3, c.[Description] AS F4
+            FROM fin.BudgetChanges c JOIN fin.Budgets b ON b.Id = c.BudgetId WHERE c.Id = @id
+            """),
         new("WorkOrder", "دستور تولید", "/production/orders", "prd.order.view", "آزادسازی دستور تولید",
             Fields((1, FieldType.Text, "محصول"), (2, FieldType.Number, "مقدار"), (3, FieldType.Date, "شروع"), (4, FieldType.Date, "موعد"), (5, FieldType.Text, "انبار محصول"), (6, FieldType.LongText, "شرح")),
             """

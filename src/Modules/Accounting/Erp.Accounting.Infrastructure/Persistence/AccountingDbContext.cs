@@ -1,5 +1,7 @@
 using Erp.Accounting.Application.Abstractions;
+using Erp.Accounting.Application.Budgets;
 using Erp.Accounting.Domain.BaseData;
+using Erp.Accounting.Domain.Budgets;
 using Erp.Accounting.Domain.ChartOfAccounts;
 using Erp.Accounting.Domain.Details;
 using Erp.Accounting.Domain.FiscalYears;
@@ -33,6 +35,9 @@ public class AccountingDbContext : DbContext, IAccountingDbContext
     public DbSet<VoucherLine> VoucherLines => Set<VoucherLine>();
     public DbSet<PostingTemplate> PostingTemplates => Set<PostingTemplate>();
     public DbSet<VoucherTemplate> VoucherTemplates => Set<VoucherTemplate>();
+    public DbSet<Budget> Budgets => Set<Budget>();
+    public DbSet<BudgetChange> BudgetChanges => Set<BudgetChange>();
+    public IQueryable<BudgetMoveRef> BudgetMoves => Set<BudgetMoveRef>().AsNoTracking();
 
     public async Task<short> CreateFiscalYearAsync(int persianYear, byte startMonth, CancellationToken ct)
     {

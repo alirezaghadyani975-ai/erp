@@ -1,4 +1,6 @@
+using Erp.Accounting.Application.Budgets;
 using Erp.Accounting.Domain.BaseData;
+using Erp.Accounting.Domain.Budgets;
 using Erp.Accounting.Domain.ChartOfAccounts;
 using Erp.Accounting.Domain.Details;
 using Erp.Accounting.Domain.FiscalYears;
@@ -28,6 +30,10 @@ public interface IAccountingDbContext
     DbSet<VoucherLine> VoucherLines { get; }
     DbSet<PostingTemplate> PostingTemplates { get; }
     DbSet<VoucherTemplate> VoucherTemplates { get; }
+    DbSet<Budget> Budgets { get; }
+    DbSet<BudgetChange> BudgetChanges { get; }
+    /// <summary>فقط‌خواندنی: گردش سندهای موقت و دائم با دوره، عامل و مرکز (fin.vBudgetMoves).</summary>
+    IQueryable<BudgetMoveRef> BudgetMoves { get; }
 
     DatabaseFacade Database { get; }
 

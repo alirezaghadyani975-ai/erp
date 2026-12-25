@@ -1,0 +1,432 @@
+@page "/budgets/new"
+@page "/budgets/{Id:int}"
+@using Erp.Api.Components.Pages.Reports
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="@Heading" />
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
+<FormToolbar Title="@Heading" Permission="acc.budget" AuditEntity="Budget" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="@(Status != BudgetStatus.Archived)" CanDelete="@(Status == BudgetStatus.Draft)" Busy="_saving" Version="_version"
+             LockReason="@(Status == BudgetStatus.Archived ? "این بودجه بایگانی شده است و فقط دیده می‌شود." : null)"
+             OnNew="@(() => Tabs.Go("/budgets/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+    <Chips>
+        @if (_dto is { } d)
+        {
+            <BudgetState Status="d.Status" />
+            @if (d.ChangeCount > 0) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/budgets/changes?budget={d.Id}"))">@d.ChangeCount اصلاحیه</MudLink> }
+        }
+    </Chips>
+    <Extra>
+        @if (_dto is { } o && !_editing)
+        {
+            <IfAllowed Permission="@AccountingPermissions.BudgetApprove">
+                @if (o.Status != BudgetStatus.Approved)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Verified" Disabled="_saving" OnClick="ApproveAsync">تصویب</MudButton>
+                }
+            </IfAllowed>
+            @if (o.Status == BudgetStatus.Approved)
+            {
+                <IfAllowed Url="/budgets/changes/new">
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.SwapHoriz" OnClick="@(() => Tabs.Go($"/budgets/changes/new?budget={Id}"))">متمم یا جابه‌جایی</MudButton>
+                </IfAllowed>
+            }
+            <IfAllowed Url="/budgets/report">
+                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Assessment" OnClick="@(() => Tabs.Go($"/budgets/report?budget={Id}"))">بودجه و عملکرد</MudButton>
+            </IfAllowed>
+            <IfAllowed Permission="@AccountingPermissions.BudgetApprove">
+                @if (o.Status != BudgetStatus.Draft && o.ChangeCount == 0) { <MudButton Variant="Variant.Text" OnClick="ReturnAsync">برگشت به پیش‌نویس</MudButton> }
+            </IfAllowed>
+        }
+    </Extra>
+</FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true" Fields="@([nameof(_version), nameof(_yearId), nameof(_title), nameof(_control), nameof(_basis), nameof(_unbudgeted), nameof(_description), nameof(_lines)])" />
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+
+<div class="@(_editing ? null : "view-mode")">
+<MudPaper Class="pa-4 mb-3" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="4" md="2"><YearSelect @bind-Value="_yearId" Years="_years" Disabled="@(!_editing || !IsNew)" /></MudItem>
+        <MudItem xs="12" sm="8" md="4"><MudTextField @bind-Value="_title" Label="عنوان" Required="true" RequiredError="عنوان بودجه را بنویسید" MaxLength="100" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="6" md="3">
+            <MudSelect T="BudgetControl" @bind-Value="_control" Label="خرج بیش از بودجه" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" HelperText="@ControlHelp">
+                <MudSelectItem T="BudgetControl" Value="BudgetControl.None">فقط گزارش</MudSelectItem>
+                <MudSelectItem T="BudgetControl" Value="BudgetControl.Warn">هشدار</MudSelectItem>
+                <MudSelectItem T="BudgetControl" Value="BudgetControl.Block">ممنوع</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudSelect T="BudgetBasis" @bind-Value="_basis" Label="سنجش با" Disabled="@(!_editing || _control == BudgetControl.None)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                <MudSelectItem T="BudgetBasis" Value="BudgetBasis.ToDate">جمع بودجه تا پایان ماه سند</MudSelectItem>
+                <MudSelectItem T="BudgetBasis" Value="BudgetBasis.Year">بودجه کل سال</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        @if (_control != BudgetControl.None)
+        {
+            <MudItem xs="12"><MudCheckBox T="bool" @bind-Value="_unbudgeted" Label="@($"هزینه‌ای که ردیف بودجه ندارد هم {(_control == BudgetControl.Block ? "ممنوع باشد" : "هشدار بدهد")}")" Disabled="!_editing" Dense="true" /></MudItem>
+        }
+        <MudItem xs="12"><MudTextField @bind-Value="_description" Label="شرح" MaxLength="500" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-2">
+        <MudText Typo="Typo.subtitle1"><b>ردیف‌ها (@_lines.Count)</b></MudText>
+        <MudTextField T="string" @bind-Value="_term" Immediate="true" Placeholder="جستجو در ردیف‌ها" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" data-no-draft />
+        <MudSpacer />
+        @if (CanEditLines)
+        {
+            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.AutoFixHigh" OnClick="OpenSuggest">پر کردن از سال قبل یا بودجه دیگر</MudButton>
+            <PasteLines TLine="BudgetLineDialog.Line" Columns="PasteColumns" Parse="ParseLineAsync" OnAdd="AddPasted" ShowKeys="false" />
+            <MudButton Variant="Variant.Outlined" data-add-line="true" StartIcon="@Icons.Material.Filled.Add" OnClick="() => _dialog!.Open(new())">ردیف جدید</MudButton>
+        }
+        else if (Status == BudgetStatus.Approved && !_editing)
+        {
+            <IfAllowed Permission="@AccountingPermissions.BudgetEdit">
+                <MudTooltip Text="رقمش را بعد با متمم یا جابه‌جایی بدهید"><MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="() => _emptyDialog!.Open(new())">ردیف بی‌مبلغ</MudButton></MudTooltip>
+            </IfAllowed>
+        }
+    </MudStack>
+    <MudTable SortLabel="مرتب‌سازی" T="BudgetLineDialog.Line" Items="Shown" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" OnRowClick="@(a => _dialog!.Open(a.Item!))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="BudgetLineDialog.Line" SortBy="@(x => AccountText(x))">حساب</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BudgetLineDialog.Line" SortBy="@(x => CenterText(x))">مرکز هزینه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BudgetLineDialog.Line" SortBy="@(x => FactorText(x))">عامل هزینه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BudgetLineDialog.Line" SortBy="@(x => x.Description)">شرح</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="BudgetLineDialog.Line" SortBy="@(x => x.Months.Sum())">@(HasChanges ? "اولیه" : "مبلغ سال")</MudTableSortLabel></MudTh>
+            @if (HasChanges) { <MudTh Class="num"><MudTableSortLabel T="BudgetLineDialog.Line" SortBy="@(x => x.Final.Sum())">با اصلاحیه</MudTableSortLabel></MudTh> }
+            <MudTh Class="num"><MudTableSortLabel T="BudgetLineDialog.Line" SortBy="@(x => Year(x) / 12)">میانگین ماه</MudTableSortLabel></MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@AccountText(context) @if (Side(context) is not BudgetSide.Cost and var side) { <span class="select-hint"> (@BudgetReportService.SideTitle(side))</span> }</MudTd>
+            <MudTd>@CenterText(context)</MudTd>
+            <MudTd>@FactorText(context)</MudTd>
+            <MudTd>@context.Description</MudTd>
+            <MudTd Class="num">@Format.Amount(context.Months.Sum())</MudTd>
+            @if (HasChanges) { <MudTd Class="num"><b>@Format.Amount(context.Final.Sum())</b></MudTd> }
+            <MudTd Class="num">@Format.Amount(Math.Round(Year(context) / 12))</MudTd>
+            <MudTd>@if (CanEditLines) { <span @onclick:stopPropagation="true"><MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => Remove(context)" aria-label="حذف ردیف" /></span> }</MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4" Typo="Typo.body2">@(CanEditLines ? "با «پر کردن از سال قبل» شروع کنید یا «ردیف جدید» بزنید. درآمد و هزینه هر دو مثبت نوشته می‌شوند." : "ردیفی نیست.")</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="Shown.Count" /></PagerContent>
+    </MudTable>
+    @if (_lines.Count > 0)
+    {
+        <MudDivider Class="my-3" />
+        <MudStack Row="true" Spacing="6" Wrap="Wrap.Wrap" Justify="Justify.FlexEnd">
+            <div><MudText Typo="Typo.caption" Color="Color.Secondary">درآمد</MudText><MudText Class="num">@Format.Amount(Income)</MudText></div>
+            <div><MudText Typo="Typo.caption" Color="Color.Secondary">هزینه</MudText><MudText Class="num">@Format.Amount(Cost)</MudText></div>
+            <div><MudText Typo="Typo.caption" Color="Color.Secondary">سود (زیان) بودجه</MudText><MudText Class="num"><b>@Format.Amount(Income - Cost)</b></MudText></div>
+            @if (Other != 0) { <div><MudText Typo="Typo.caption" Color="Color.Secondary">دارایی و بدهی</MudText><MudText Class="num">@Format.Amount(Other)</MudText></div> }
+        </MudStack>
+    }
+</MudPaper>
+</div>
+
+<BudgetLineDialog @ref="_dialog" Options="_options" Periods="Periods" ReadOnly="!CanEditLines" OnSave="PutLineAsync" />
+<BudgetLineDialog @ref="_emptyDialog" Options="_options" NoAmounts="true" OnSave="AddEmptyAsync" />
+
+<MudDialog @bind-Visible="_suggestOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">پر کردن ردیف‌های بودجه</MudText></TitleContent>
+    <DialogContent>
+        <MudGrid Spacing="2">
+            <MudItem xs="12">
+                <MudRadioGroup T="bool" @bind-Value="_fromBudget">
+                    <MudRadio T="bool" Value="false" Color="Color.Primary">عملکرد یک سال</MudRadio>
+                    <MudRadio T="bool" Value="true" Color="Color.Primary" Disabled="_budgets.Count == 0">یک بودجه دیگر</MudRadio>
+                </MudRadioGroup>
+            </MudItem>
+            @if (_fromBudget)
+            {
+                <MudItem xs="12">
+                    <MudSelect T="int?" @bind-Value="_sourceBudget" Label="بودجه مبدأ" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        @foreach (var b in _budgets) { <MudSelectItem T="int?" Value="b.Id">@($"{b.Year}، {b.Title} ({BudgetState.Text(b.Status)})")</MudSelectItem> }
+                    </MudSelect>
+                </MudItem>
+            }
+            else
+            {
+                <MudItem xs="12" sm="6"><YearSelect @bind-Value="_sourceYear" Years="_years" Label="سال مبنا" /></MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="BudgetDetailLevel" @bind-Value="_level" Label="ریز ردیف‌ها" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        <MudSelectItem T="BudgetDetailLevel" Value="BudgetDetailLevel.General">حساب کل</MudSelectItem>
+                        <MudSelectItem T="BudgetDetailLevel" Value="BudgetDetailLevel.Account">معین</MudSelectItem>
+                        <MudSelectItem T="BudgetDetailLevel" Value="BudgetDetailLevel.Center">معین و مرکز</MudSelectItem>
+                        <MudSelectItem T="BudgetDetailLevel" Value="BudgetDetailLevel.Factor">معین، مرکز و عامل</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+            }
+            <MudItem xs="6"><MudNumericField T="decimal" @bind-Value="_percent" Label="درصد رشد (منفی = کاهش)" HideSpinButtons="true" Format="0.##" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6">
+                <MudSelect T="decimal" @bind-Value="_round" Label="گرد کردن مبلغ سال" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    <MudSelectItem T="decimal" Value="1m">بی‌گرد کردن</MudSelectItem>
+                    <MudSelectItem T="decimal" Value="1000000m">یک میلیون ریال</MudSelectItem>
+                    <MudSelectItem T="decimal" Value="10000000m">ده میلیون ریال</MudSelectItem>
+                    <MudSelectItem T="decimal" Value="100000000m">صد میلیون ریال</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">
+            @(_fromBudget ? "رقم‌ها با اصلاحیه‌های تأییدشده آورده می‌شوند." : "درآمد، بهای تمام‌شده و هزینه‌های سندهای موقت و دائم آن سال، با همان پراکندگی بین ماه‌ها.") ردیف تکراری با رقم تازه جایگزین می‌شود.
+        </MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _suggestOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SuggestAsync" Disabled="@(_saving || (_fromBudget ? _sourceBudget is null : _sourceYear is null))">پر کن</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private bool IsNew => Id is null;
+    private string Heading => IsNew ? "بودجه جدید" : _dto?.Title is { } t ? t.Contains("بودجه") ? t : $"بودجه {t}" : "بودجه";
+    private BudgetStatus Status => _dto?.Status ?? BudgetStatus.Draft;
+    private bool CanEditLines => _editing && Status == BudgetStatus.Draft;
+    private bool HasChanges => _lines.Any(l => l.Final.Count > 0 && !l.Final.SequenceEqual(l.Months));
+    private List<string> Periods => _years.FirstOrDefault(y => y.Id == _yearId)?.Periods.OrderBy(p => p.PeriodNo).Select(p => p.Title).ToList() ?? [];
+    private string? ControlHelp => _control switch
+    {
+        BudgetControl.Warn => "هنگام ثبت پرسیده می‌شود", BudgetControl.Block => "ثبت نمی‌شود، مگر با مجوز", _ => null
+    };
+
+    private List<FiscalYearDto> _years = [];
+    private List<BudgetListItemDto> _budgets = [];
+    private BudgetOptionsDto _options = new([], [], []);
+    private Dictionary<int, BudgetOption> _accounts = [], _centers = [], _factors = [];
+    private List<BudgetLineDialog.Line> _lines = [];
+    private BudgetDto? _dto;
+    private BudgetLineDialog? _dialog, _emptyDialog;
+    private short? _yearId, _sourceYear;
+    private int? _sourceBudget;
+    private string? _title, _description, _term, _error;
+    private BudgetControl _control = BudgetControl.Warn;
+    private BudgetBasis _basis = BudgetBasis.ToDate;
+    private BudgetDetailLevel _level = BudgetDetailLevel.Factor;
+    private decimal _percent, _round = 1_000_000;
+    private bool _loading = true, _loaded, _saving, _editing, _suggestOpen, _fromBudget, _unbudgeted;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+    private int? _loadedFor;
+
+    private static decimal Year(BudgetLineDialog.Line l) => l.Final.Count > 0 ? l.Final.Sum() : l.Months.Sum();
+    private static string? Name(Dictionary<int, BudgetOption> from, int? id, bool code = false) => id is int i ? from.TryGetValue(i, out var o) ? code ? o.Text : o.Title : "؟" : null;
+    private string? AccountText(BudgetLineDialog.Line l) => Name(_accounts, l.AccountId, true);
+    private string? CenterText(BudgetLineDialog.Line l) => Name(_centers, l.CenterId);
+    private string? FactorText(BudgetLineDialog.Line l) => Name(_factors, l.FactorId);
+    private BudgetSide Side(BudgetLineDialog.Line l) => l.AccountId is int a && _accounts.TryGetValue(a, out var o) ? o.Side : BudgetSide.Cost;
+    private decimal Income => _lines.Sum(l => Side(l).Income(Year(l)));
+    private decimal Cost => _lines.Sum(l => Side(l).Cost(Year(l)));
+    private decimal Other => _lines.Where(l => Side(l) == BudgetSide.Other).Sum(Year);
+
+    private List<BudgetLineDialog.Line> Shown => PersianText.NormalizeOrNull(_term) is not { } t ? _lines
+        : _lines.Where(l => new[] { AccountText(l), CenterText(l), FactorText(l), l.Description }.Any(x => x?.Contains(t) == true)).ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded && _loadedFor == Id) return; // فقط تب عوض شده است
+        (_loaded, _loadedFor, _loading, _error) = (true, Id, true, null);
+        _years = ((await Backend.Run<FiscalYearService, List<FiscalYearDto>>(s => s.GetAllAsync(default))).Value ?? []).OrderByDescending(y => y.StartDate).ToList();
+        _budgets = (await Backend.Run<BudgetService, List<BudgetListItemDto>>(s => s.ListAsync(default))).Value ?? [];
+        SetOptions((await Backend.Run<BudgetService, BudgetOptionsDto>(s => s.OptionsAsync(default))).Value ?? new([], [], []));
+        if (Id is int id) await LoadAsync(id);
+        else
+        {
+            _yearId ??= _years.FirstOrDefault()?.Id;
+            _title ??= _years.FirstOrDefault() is { } y ? $"بودجه {y.Title}" : null;
+        }
+        _editing = IsNew;
+        _loading = false;
+    }
+
+    private void SetOptions(BudgetOptionsDto options)
+    {
+        _options = options;
+        (_accounts, _centers, _factors) = (options.Accounts.ToDictionary(o => o.Id), options.Centers.ToDictionary(o => o.Id), options.Factors.ToDictionary(o => o.Id));
+    }
+
+    private async Task LoadAsync(int id)
+    {
+        _version = await Backend.VersionAsync("Budget", id);
+        var r = await Backend.Run<BudgetService, BudgetDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var d = _dto = r.Value!;
+        (_yearId, _title, _control, _basis, _unbudgeted, _description) = (d.FiscalYearId, d.Title, d.Control, d.Basis, d.ControlUnbudgeted, d.Description);
+        Known(d.Lines);
+        _lines = d.Lines.Select(Model).ToList();
+    }
+
+    /// <summary>حساب، مرکز یا عاملی که دیگر فعال نیست هم در ردیف خوانده شود.</summary>
+    private void Known(IEnumerable<BudgetLineDto> lines)
+    {
+        foreach (var l in lines)
+        {
+            if (l.AccountId is int a && !_accounts.ContainsKey(a)) { var parts = l.Account!.Split(' ', 2); _options.Accounts.Add(_accounts[a] = new BudgetOption(a, parts[0], parts[^1], l.Side)); }
+            if (l.CenterId is int c && !_centers.ContainsKey(c)) _options.Centers.Add(_centers[c] = new BudgetOption(c, "", l.Center!));
+            if (l.FactorId is int f && !_factors.ContainsKey(f)) _options.Factors.Add(_factors[f] = new BudgetOption(f, "", l.Factor!));
+        }
+    }
+
+    private static BudgetLineDialog.Line Model(BudgetLineDto l) => new()
+    {
+        Id = l.Id, AccountId = l.AccountId, CenterId = l.CenterId, FactorId = l.FactorId, Description = l.Description, Months = [.. l.Months], Final = l.Id == 0 ? [] : [.. l.Final], IsNew = false
+    };
+
+    // ---------------- ردیف‌ها ----------------
+
+    private Task<string?> PutLineAsync(BudgetLineDialog.Line old, BudgetLineDialog.Line line)
+    {
+        if (_lines.Any(l => !ReferenceEquals(l, old) && l.SameKey(line))) return Task.FromResult<string?>("ردیفی با همین حساب، مرکز و عامل هست؛ همان را اصلاح کنید.");
+        (line.IsNew, line.Final) = (false, []);
+        if (_lines.IndexOf(old) is >= 0 and var i) _lines[i] = line; else _lines.Add(line);
+        StateHasChanged();
+        return Task.FromResult<string?>(null);
+    }
+
+    private void Remove(BudgetLineDialog.Line line) => _lines.Remove(line);
+
+    private static readonly PasteColumn[] PasteColumns =
+    [
+        new("حساب", "کد حساب", "معین", "کل", "کد"), new("مرکز هزینه", "مرکز"), new("عامل هزینه", "عامل"), new("شرح", "توضیح"), new("مبلغ سال", "مبلغ", "سال", "بودجه"),
+        .. Enumerable.Range(1, Budget.Months).Select(m => new PasteColumn($"ماه {m}", $"{m}")),
+    ];
+
+    private Task<BudgetLineDialog.Line> ParseLineAsync(ExcelRow row)
+    {
+        static int? Find(List<BudgetOption> options, string? text, string what) => text is null ? null : (PasteText.Find(options, text, o => o.Code, o => o.Title) ?? throw new FormatException($"{what} «{text}» پیدا نشد.")).Id;
+        var line = new BudgetLineDialog.Line
+        {
+            AccountId = Find(_options.Accounts, row.Text("حساب"), "حساب"), CenterId = Find(_options.Centers, row.Text("مرکز هزینه"), "مرکز هزینه"), FactorId = Find(_options.Factors, row.Text("عامل هزینه"), "عامل هزینه"),
+            Description = row.Text("شرح"), IsNew = false
+        };
+        if (line is { AccountId: null, CenterId: null, FactorId: null }) throw new FormatException("حساب، مرکز یا عامل هزینه خالی است.");
+        var months = Enumerable.Range(1, Budget.Months).Select(m => row.Number($"ماه {m}") ?? 0).ToList();
+        var year = row.Number("مبلغ سال");
+        if (year < 0 || months.Any(m => m < 0)) throw new FormatException("مبلغ منفی است؛ درآمد و هزینه هر دو مثبت نوشته می‌شوند.");
+        if (months.Sum() == 0 && year is not > 0) throw new FormatException("مبلغ سال یا ماه‌ها خالی است.");
+        if (year > 0 && months.Sum() > 0 && months.Sum() != year) throw new FormatException($"جمع ماه‌ها ({months.Sum():#,0}) با مبلغ سال یکی نیست.");
+        line.Months = months.Sum() > 0 ? months : [.. BudgetMath.Spread(year!.Value)];
+        return Task.FromResult(line);
+    }
+
+    private void AddPasted(List<BudgetLineDialog.Line> lines) => Merge(lines);
+
+    /// <summary>ردیف با کلید تکراری با رقم تازه جایگزین می‌شود.</summary>
+    private void Merge(List<BudgetLineDialog.Line> lines)
+    {
+        foreach (var line in lines)
+            if (_lines.FindIndex(l => l.SameKey(line)) is >= 0 and var i) _lines[i] = line; else _lines.Add(line);
+        StateHasChanged();
+    }
+
+    private void OpenSuggest()
+    {
+        var current = _years.FirstOrDefault(y => y.Id == _yearId);
+        _sourceYear ??= _years.Where(y => current is null || string.CompareOrdinal(y.StartDate, current.StartDate) < 0).FirstOrDefault()?.Id ?? _yearId;
+        _suggestOpen = true;
+    }
+
+    private async Task SuggestAsync()
+    {
+        _saving = true;
+        var request = _fromBudget ? new SuggestBudgetRequest(null, _sourceBudget, _percent, _level, _round) : new SuggestBudgetRequest(_sourceYear, null, _percent, _level, _round);
+        var r = await Backend.Run<BudgetService, List<BudgetLineDto>>(s => s.SuggestAsync(request, default));
+        _saving = false;
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _suggestOpen = false;
+        if (r.Value!.Count == 0) { Snackbar.Add("با این گرد کردن ردیفی نماند؛ گرد کردن را کمتر کنید.", Severity.Warning); return; }
+        Known(r.Value);
+        Merge(r.Value.Select(Model).ToList());
+        Snackbar.Add($"{r.Value.Count} ردیف آورده شد. هنوز ذخیره نشده است.", Severity.Info);
+    }
+
+    private async Task<string?> AddEmptyAsync(BudgetLineDialog.Line _, BudgetLineDialog.Line line)
+    {
+        if (Id is not int id) return null;
+        var r = await Backend.Run<BudgetService, int>(s => s.AddEmptyLineAsync(id, new BudgetLineRequest(line.AccountId, line.CenterId, line.FactorId, line.Description, []), default), _version);
+        if (!r.Success) return r.Error;
+        Snackbar.Add("ردیف اضافه شد؛ رقمش را با متمم یا جابه‌جایی بدهید.", Severity.Success);
+        await LoadAsync(id);
+        StateHasChanged();
+        return null;
+    }
+
+    // ---------------- ذخیره و وضعیت ----------------
+
+    private async Task CancelAsync()
+    {
+        _error = null;
+        if (Id is int id) { await LoadAsync(id); _editing = false; }
+        else (_title, _description, _lines) = (null, null, []);
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_title)) { _error = "عنوان بودجه را بنویسید."; return; }
+        if (_yearId is not short year) { _error = "سال مالی را انتخاب کنید."; return; }
+        var request = new SaveBudgetRequest(year, _title, _control, _basis, _description,
+            Status == BudgetStatus.Draft ? _lines.Select(l => new BudgetLineRequest(l.AccountId, l.CenterId, l.FactorId, l.Description, l.Months)).ToList() : null, _unbudgeted);
+        _saving = true;
+        if (Id is int id)
+        {
+            var r = await Backend.Run<BudgetService>(s => s.UpdateAsync(id, request, default), _version);
+            _saving = false;
+            if (!r.Success) { _error = r.Error; return; }
+            Snackbar.Add("بودجه ذخیره شد.", Severity.Success);
+            await LoadAsync(id);
+            _editing = false;
+        }
+        else
+        {
+            var r = await Backend.Run<BudgetService, int>(s => s.CreateAsync(request, default));
+            _saving = false;
+            if (!r.Success) { _error = r.Error; return; }
+            Snackbar.Add("بودجه ذخیره شد؛ تا تصویب نشود در کنترل به کار نمی‌رود.", Severity.Success);
+            Tabs.Go($"/budgets/{r.Value}");
+        }
+    }
+
+    private async Task DoAsync(Func<BudgetService, int, Task> action, string done)
+    {
+        if (Id is not int id) return;
+        _saving = true;
+        var r = await Backend.Run<BudgetService>(s => action(s, id), _version);
+        _saving = false;
+        if (!r.Success) { _error = r.Error; return; }
+        _error = null;
+        Snackbar.Add(done, Severity.Success);
+        await LoadAsync(id);
+    }
+
+    private async Task ApproveAsync()
+    {
+        var other = _budgets.FirstOrDefault(b => b.FiscalYearId == _yearId && b.Status == BudgetStatus.Approved && b.Id != Id);
+        if (!await Dialogs.AskAsync("تصویب بودجه", $"«{_dto?.Title}» بودجه مصوب سال {_dto?.Year} شود؟ از این پس رقم‌هایش فقط با متمم یا جابه‌جایی عوض می‌شود.{(other is null ? "" : $" «{other.Title}» بایگانی می‌شود.")}", "تصویب")) return;
+        await DoAsync((s, id) => s.ApproveAsync(id, default), "بودجه تصویب شد.");
+    }
+
+    private Task ReturnAsync() => DoAsync((s, id) => s.ReturnToDraftAsync(id, default), "بودجه به پیش‌نویس برگشت.");
+
+    private async Task DeleteAsync()
+    {
+        if (Id is not int id || !await Dialogs.DeleteAsync($"«{_dto?.Title}»", "همه ردیف‌هایش هم حذف می‌شود.")) return;
+        var r = await Backend.Run<BudgetService>(s => s.DeleteAsync(id, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("بودجه حذف شد.", Severity.Success);
+        Tabs.CloseCurrentAndGo("/budgets");
+    }
+}

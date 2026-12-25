@@ -1,4 +1,6 @@
+using Erp.Accounting.Application.Budgets;
 using Erp.Accounting.Contracts;
+using Erp.Accounting.Domain.Budgets;
 using Erp.Api.Components.Shared;
 using Erp.Api.Components.Shared.Inputs;
 using Erp.BaseData.Application.Companies;
@@ -60,7 +62,7 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
 {
     public static readonly IReadOnlySet<string> Entities = new HashSet<string>
     {
-        "Quote", "SalesOrder", "PurchaseRequest", "PurchaseInquiry", "PurchaseOrder", "ImportFile", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "WorkOrder", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice", "Asset", "FormRecord",
+        "Quote", "SalesOrder", "PurchaseRequest", "PurchaseInquiry", "PurchaseOrder", "ImportFile", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "WorkOrder", "Budget", "BudgetChange", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice", "Asset", "FormRecord",
     };
 
     private T S<T>() where T : notnull => services.GetRequiredService<T>();
@@ -221,6 +223,35 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                     Columns = columns,
                     Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", l.ItemCode, l.ItemTitle, Q(l.Quantity), l.UnitTitle, .. consumption ? [l.CostFactor, l.CostCenter] : Array.Empty<string?>(), .. lots ? [string.Join("؛ ", l.Lots.Select(k => LotModel.Text(k) + (l.Lots.Count > 1 ? $" ({Q(k.Quantity)})" : "")))] : Array.Empty<string?>(), PackText(l.Pack, l.PackUnit, l.Description)]).ToList(),
                     Description = f.Description, Signs = f.Type.IsReceipt() ? ["تحویل‌دهنده", "انباردار", "تأییدکننده"] : ["درخواست‌کننده", "انباردار", "تحویل‌گیرنده"],
+                };
+            }
+            case "Budget":
+            {
+                // ستون‌ها فصلی؛ دوازده ماه در صفحه جا نمی‌شود و در گزارش «ماه به ماه» هست
+                var f = await S<BudgetService>().GetAsync((int)id, ct);
+                static decimal Quarter(BudgetLineDto l, int q) => l.Final.Skip(q * 3).Take(3).Sum();
+                string?[] Sum(string title, Func<BudgetSide, decimal, decimal> share) => [null, title, null, null, .. Enumerable.Range(0, 4).Select(q => M(f.Lines.Sum(l => share(l.Side, Quarter(l, q))))), M(f.Lines.Sum(l => share(l.Side, l.Final.Sum())))];
+                var (income, cost) = (f.Lines.Sum(l => l.Side.Income(l.Final.Sum())), f.Lines.Sum(l => l.Side.Cost(l.Final.Sum())));
+                return new PrintDoc
+                {
+                    Title = f.Title, No = f.Year, Date = f.ApprovedAt ?? "تصویب نشده", Landscape = true, Info = [("سال مالی", f.Year), ("وضعیت", Erp.Api.Components.Pages.Budgets.BudgetState.Text(f.Status)), ("اصلاحیه‌ها", f.ChangeCount > 0 ? "رقم‌ها با اصلاحیه‌های تأییدشده است" : null)],
+                    Columns = [RowNo, new("حساب"), new("مرکز هزینه", null, 14), new("عامل هزینه", null, 14), new("سه‌ماهه اول", "num", 11), new("سه‌ماهه دوم", "num", 11), new("سه‌ماهه سوم", "num", 11), new("سه‌ماهه چهارم", "num", 11), new("سال", "num", 12)],
+                    Rows = [.. f.Lines.Select((l, i) => (string?[])[$"{i + 1}", l.Account ?? l.Description, l.Center, l.Factor, .. Enumerable.Range(0, 4).Select(q => M(Quarter(l, q))), M(l.Final.Sum())]),
+                        .. income != 0 ? [Sum("جمع درآمد (منهای برگشت و تخفیف)", BudgetSides.Income)] : Array.Empty<string?[]>(), .. cost != 0 ? [Sum("جمع هزینه‌ها", BudgetSides.Cost)] : Array.Empty<string?[]>()],
+                    Totals = income != 0 && cost != 0 ? [("سود (زیان) بودجه", income - cost)] : [],
+                    Description = f.Description, Signs = ["تهیه‌کننده", "مدیر مالی", "مدیرعامل"],
+                };
+            }
+            case "BudgetChange":
+            {
+                var f = await S<BudgetChangeService>().GetAsync((int)id, ct);
+                return new PrintDoc
+                {
+                    Title = f.Kind == BudgetChangeKind.Transfer ? "جابه‌جایی بودجه" : "متمم بودجه", No = Format.No(f.DocNo), Date = f.Date, Info = [("بودجه", f.Budget), ("تاریخ تأیید", f.ApprovedAt ?? "تأیید نشده")],
+                    Columns = [RowNo, new("ردیف بودجه"), new("ماه", null, 14), new("کاهش (ریال)", "num", 18), new("افزایش (ریال)", "num", 18)],
+                    Rows = f.Lines.Select((l, i) => (string?[])[$"{i + 1}", l.Line, l.Period, l.Amount < 0 ? M(-l.Amount) : null, l.Amount > 0 ? M(l.Amount) : null]).ToList(),
+                    Footer = ["جمع", null, null, Z(-f.Lines.Where(l => l.Amount < 0).Sum(l => l.Amount)), Z(f.Lines.Where(l => l.Amount > 0).Sum(l => l.Amount))],
+                    Description = f.Description, Signs = ["درخواست‌کننده", "مدیر مالی", "تأییدکننده"],
                 };
             }
             case "WorkOrder":

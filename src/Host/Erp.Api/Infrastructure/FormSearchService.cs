@@ -1,3 +1,4 @@
+using Erp.Accounting.Application;
 using Erp.Accounting.Application.Abstractions;
 using Erp.Expenses.Application;
 using Erp.Inventory.Application;
@@ -104,6 +105,9 @@ public sealed class FormSearchService(IServiceProvider services, IAccessControl 
             if (access.Has(TreasuryPermissions.ImprestView))
                 foreach (var f in await cash.ImprestSettlements.AsNoTracking().Where(f => f.DocNo == n).Select(f => new { f.Id, f.DocDate }).ToListAsync(ct))
                     Add($"صورت‌هزینه تنخواه {No(n)}", f.DocDate, null, "/treasury/imprest", "ImprestSettlement", f.Id);
+            if (access.Has(AccountingPermissions.BudgetView))
+                foreach (var f in await S<IAccountingDbContext>().BudgetChanges.AsNoTracking().Where(f => f.DocNo == n).Select(f => new { f.Id, f.DocDate, Budget = S<IAccountingDbContext>().Budgets.Where(b => b.Id == f.BudgetId).Select(b => b.Title).FirstOrDefault() }).ToListAsync(ct))
+                    Add($"اصلاحیه بودجه {No(n)}", f.DocDate, f.Budget, "/budgets/changes", "BudgetChange", f.Id);
             if (access.Has(ProductionPermissions.OrderView))
                 foreach (var f in await S<IProductionDbContext>().WorkOrders.AsNoTracking().Where(f => f.DocNo == n).Select(f => new { f.Id, f.DocDate }).ToListAsync(ct))
                     Add($"دستور تولید {No(n)}", f.DocDate, null, "/production/orders", "WorkOrder", f.Id);

@@ -1,0 +1,23 @@
+@* انتخاب حساب، مرکز یا عامل هزینه بودجه از فهرست آماده *@
+<MudAutocomplete T="BudgetOption" Value="Selected" ValueChanged="v => ValueChanged.InvokeAsync(v?.Id)" SearchFunc="Search" ToStringFunc="@(o => o?.Text)" Label="@Label" Placeholder="@Placeholder" Clearable="true"
+                 ResetValueOnEmptyText="true" Strict="false" Dense="true" MaxItems="60" Disabled="Disabled" Variant="Variant.Outlined" Margin="Margin.Dense">
+    <ItemTemplate Context="o"><span class="code ml-2">@o.Code</span> @o.Title</ItemTemplate>
+    <NoItemsTemplate><MudText Typo="Typo.body2" Class="pa-2">موردی پیدا نشد.</MudText></NoItemsTemplate>
+</MudAutocomplete>
+
+@code {
+    [Parameter] public int? Value { get; set; }
+    [Parameter] public EventCallback<int?> ValueChanged { get; set; }
+    [Parameter, EditorRequired] public List<BudgetOption> Options { get; set; } = [];
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private BudgetOption? Selected => Options.FirstOrDefault(o => o.Id == Value);
+
+    private Task<IEnumerable<BudgetOption>> Search(string? term, CancellationToken ct)
+    {
+        var t = PersianText.NormalizeOrNull(term);
+        return Task.FromResult(t is null || t == Selected?.Text ? Options : Options.Where(o => o.Code.StartsWith(t) || o.Title.Contains(t)));
+    }
+}

@@ -1,0 +1,84 @@
+@* یک ردیف بودجه: حساب، مرکز، عامل و رقم هر ماه؛ مبلغ سال به نسبت ماه‌ها تقسیم می‌شود *@
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(ReadOnly ? "ردیف بودجه" : _line.IsNew ? "ردیف تازه بودجه" : "اصلاح ردیف بودجه")</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">@_error</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="6"><BudgetPick @bind-Value="_line.AccountId" Options="Options.Accounts" Label="حساب (کل یا معین)" Disabled="ReadOnly" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField @bind-Value="_line.Description" Label="شرح" MaxLength="200" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" md="6"><BudgetPick @bind-Value="_line.CenterId" Options="Options.Centers" Label="مرکز هزینه (خالی = همه)" Disabled="ReadOnly" /></MudItem>
+            <MudItem xs="12" md="6"><BudgetPick @bind-Value="_line.FactorId" Options="Options.Factors" Label="عامل هزینه (خالی = همه)" Disabled="ReadOnly" /></MudItem>
+            @if (!NoAmounts)
+            {
+                <MudItem xs="12" md="6">
+                    <MudNumericField T="decimal" Value="_line.Months.Sum()" ValueChanged="YearChanged" Label="مبلغ سال (ریال)" Format="#,0" Min="0" HideSpinButtons="true" Class="num" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     HelperText="@(ReadOnly ? null : "به نسبت ماه‌های پایین تقسیم می‌شود")" />
+                </MudItem>
+                <MudItem xs="12" md="6" Class="d-flex align-center">
+                    @if (!ReadOnly) { <MudButton Variant="Variant.Text" OnClick="@(() => _line.Months = [.. BudgetMath.Spread(_line.Months.Sum())])">تقسیم مساوی بین ماه‌ها</MudButton> }
+                </MudItem>
+                @for (var i = 0; i < Budget.Months; i++)
+                {
+                    var m = i;
+                    <MudItem xs="6" sm="4" md="3">
+                        <MudNumericField T="decimal" Value="_line.Months[m]" ValueChanged="v => _line.Months[m] = v" Label="@(Periods.ElementAtOrDefault(m) ?? $"ماه {m + 1}")" Format="#,0" Min="0" HideSpinButtons="true" Class="num" Disabled="ReadOnly"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@(Changed(m) is { } c ? $"با اصلاحیه: {Format.Amount(c)}" : null)" />
+                    </MudItem>
+                }
+            }
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">@(ReadOnly ? "بستن" : "انصراف")</MudButton>
+        @if (!ReadOnly) { <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">تأیید</MudButton> }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>ردیف در فرم بودجه.</summary>
+    public sealed class Line
+    {
+        public int Id { get; set; }
+        public int? AccountId { get; set; }
+        public int? CenterId { get; set; }
+        public int? FactorId { get; set; }
+        public string? Description { get; set; }
+        public List<decimal> Months { get; set; } = [.. new decimal[Budget.Months]];
+        /// <summary>با اصلاحیه‌های تأییدشده؛ خالی در ردیف تازه.</summary>
+        public List<decimal> Final { get; set; } = [];
+        public bool IsNew { get; set; } = true;
+
+        public Line Copy() => new() { Id = Id, AccountId = AccountId, CenterId = CenterId, FactorId = FactorId, Description = Description, Months = [.. Months], Final = [.. Final], IsNew = IsNew };
+        public bool SameKey(Line o) => (AccountId, CenterId, FactorId) == (o.AccountId, o.CenterId, o.FactorId);
+    }
+
+    [Parameter, EditorRequired] public BudgetOptionsDto Options { get; set; } = new([], [], []);
+    [Parameter] public List<string> Periods { get; set; } = [];
+    [Parameter] public bool ReadOnly { get; set; }
+    /// <summary>ردیف بی‌مبلغ بودجه مصوب.</summary>
+    [Parameter] public bool NoAmounts { get; set; }
+    /// <summary>خطا (مثلاً ردیف تکراری) یا null = پذیرفته شد و پنجره بسته می‌شود.</summary>
+    /// <remarks>ورودی اول همان شیئی است که با Open داده شد؛ دومی رونوشت اصلاح‌شده.</remarks>
+    [Parameter, EditorRequired] public Func<Line, Line, Task<string?>> OnSave { get; set; } = null!;
+
+    private Line _source = new();
+    private bool _open;
+    private Line _line = new();
+    private string? _error;
+
+    public void Open(Line line)
+    {
+        (_source, _line, _error, _open) = (line, line.Copy(), null, true);
+        StateHasChanged();
+    }
+
+    private decimal? Changed(int m) => _line.Final.Count == Budget.Months && _line.Final[m] != _line.Months[m] ? _line.Final[m] : null;
+
+    private void YearChanged(decimal total) => _line.Months = [.. BudgetMath.Spread(total, _line.Months)];
+
+    private async Task SaveAsync()
+    {
+        _error = _line is { AccountId: null, CenterId: null, FactorId: null } ? "حساب، مرکز یا عامل هزینه را انتخاب کنید." : await OnSave(_source, _line);
+        if (_error is null) _open = false;
+    }
+}

@@ -190,6 +190,12 @@ public static class AppMenu
                     new("الگوهای صدور سند", Icons.Material.Outlined.AutoMode, "/posting-templates", P(A.TemplateView)),
                 ]),
             ]),
+            new("بودجه", Icons.Material.Outlined.Savings, Expanded: false, Children:
+            [
+                new("بودجه‌ها", Icons.Material.Outlined.Savings, "/budgets", P(A.BudgetView), NavLinkMatch.All),
+                new("متمم و جابه‌جایی", Icons.Material.Outlined.SwapHoriz, "/budgets/changes", P(A.BudgetView)),
+                new("بودجه و عملکرد", Icons.Material.Outlined.Assessment, "/budgets/report", P(A.BudgetReport)),
+            ]),
             new("هزینه‌ها", Icons.Material.Outlined.RequestQuote, Expanded: false, Children:
             [
                 new("شناسایی هزینه", Icons.Material.Outlined.Receipt, "/expenses", P(ExpensePermissions.View), NavLinkMatch.All),
@@ -278,6 +284,11 @@ public static class AppMenu
         ("/base/currencies", P(A.CurrencyView)),
         ("/reports/review", P(A.Review)),
         ("/reports/analysis", P(A.TrialBalance)),
+        ("/budgets/changes/new", P(A.BudgetCreate)),
+        ("/budgets/changes", P(A.BudgetView)),
+        ("/budgets/report", P(A.BudgetReport)),
+        ("/budgets/new", P(A.BudgetCreate)),
+        ("/budgets", P(A.BudgetView)),
         ("/reports/statements", P(A.Statements)),
         ("/reports/books", P(A.Books)),
         ("/vouchers/numbering", P(A.VoucherPermanent, A.VoucherRenumber)),

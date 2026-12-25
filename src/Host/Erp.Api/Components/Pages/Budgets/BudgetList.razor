@@ -1,0 +1,76 @@
+@page "/budgets"
+@inject Backend Backend
+@inject TabService Tabs
+@inject ISnackbar Snackbar
+
+<TabTitle Text="بودجه‌ها" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">بودجه‌ها</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
+    <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />
+    <IfAllowed Url="/budgets/new">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/budgets/new"))">بودجه جدید</MudButton>
+    </IfAllowed>
+</MudStack>
+<PageHelp>
+    برای هر سال می‌شود چند بودجه پیش‌نویس داشت (خوش‌بینانه، محتاطانه)، ولی فقط یکی «مصوب» است و گزارش و کنترل با همان انجام می‌شود.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable SortLabel="مرتب‌سازی" T="BudgetListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => Tabs.Go($"/budgets/{a.Item!.Id}"))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="BudgetListItemDto" SortBy="@(x => x.Year)">سال مالی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BudgetListItemDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BudgetListItemDto" SortBy="@(x => x.Status)">وضعیت</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BudgetListItemDto" SortBy="@(x => x.Control)">خرج بیش از بودجه</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="BudgetListItemDto" SortBy="@(x => x.LineCount)">ردیف</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="BudgetListItemDto" SortBy="@(x => x.ChangeCount)">اصلاحیه</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="BudgetListItemDto" SortBy="@(x => x.Revenue)">درآمد</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="BudgetListItemDto" SortBy="@(x => x.Expense)">هزینه</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="BudgetListItemDto" SortBy="@(x => x.Revenue - x.Expense)">سود (زیان)</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="BudgetListItemDto" SortBy="@(x => x.Other)">دارایی و بدهی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BudgetListItemDto" SortBy="@(x => x.ApprovedAt)">تاریخ تصویب</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@context.Year</span></MudTd>
+            <MudTd>@context.Title</MudTd>
+            <MudTd><BudgetState Status="context.Status" /></MudTd>
+            <MudTd>@BudgetState.Text(context.Control)</MudTd>
+            <MudTd Class="num">@context.LineCount</MudTd>
+            <MudTd Class="num">@context.ChangeCount</MudTd>
+            <MudTd Class="num">@Format.Amount(context.Revenue)</MudTd>
+            <MudTd Class="num">@Format.Amount(context.Expense)</MudTd>
+            <MudTd Class="num"><b>@Format.Amount(context.Revenue - context.Expense)</b></MudTd>
+            <MudTd Class="num">@Format.Amount(context.Other)</MudTd>
+            <MudTd><span class="code">@context.ApprovedAt</span></MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">هنوز بودجه‌ای تعریف نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private List<BudgetListItemDto> _rows = [];
+    private bool _loading = true;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<BudgetService, List<BudgetListItemDto>>(s => s.ListAsync(default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build("بودجه‌ها", [],
+    [
+        new ExcelColumn<BudgetListItemDto>("سال مالی", r => r.Year, ExcelKind.Code), new("عنوان", r => r.Title), new("وضعیت", r => BudgetState.Text(r.Status)), new("خرج بیش از بودجه", r => BudgetState.Text(r.Control)),
+        new("ردیف", r => r.LineCount, ExcelKind.Number), new("اصلاحیه", r => r.ChangeCount, ExcelKind.Number), new("درآمد", r => r.Revenue, ExcelKind.Amount), new("هزینه", r => r.Expense, ExcelKind.Amount),
+        new("سود (زیان)", r => r.Revenue - r.Expense, ExcelKind.Amount), new("دارایی و بدهی", r => r.Other, ExcelKind.Amount), new("تاریخ تصویب", r => r.ApprovedAt, ExcelKind.Code),
+    ], _rows);
+}

@@ -41,6 +41,10 @@ public static class DependencyInjection
         services.AddScoped<Currencies.CurrencyReportService>();
         services.AddScoped<IImportDetailLinks, ImportDetailLinks>();
         services.AddScoped<FundGuard>();
+        services.AddScoped<Budgets.BudgetGuard>();
+        services.AddScoped<Budgets.BudgetService>();
+        services.AddScoped<Budgets.BudgetChangeService>();
+        services.AddScoped<Budgets.BudgetReportService>();
         services.AddScoped<IVoucherPosting, PostingService>();
         services.AddScoped<IVoucherDrafts, PostingService>();
         services.AddScoped<PostingTemplateService>();

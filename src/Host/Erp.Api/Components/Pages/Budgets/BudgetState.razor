@@ -1,0 +1,10 @@
+@* وضعیت بودجه *@
+<MudChip T="string" Size="Size.Small" Color="@(Status switch { BudgetStatus.Approved => Color.Success, BudgetStatus.Draft => Color.Info, _ => Color.Default })" Variant="@(Status == BudgetStatus.Archived ? Variant.Outlined : Variant.Filled)">@Text(Status)</MudChip>
+
+@code {
+    [Parameter, EditorRequired] public BudgetStatus Status { get; set; }
+
+    public static string Text(BudgetStatus s) => s switch { BudgetStatus.Approved => "مصوب", BudgetStatus.Draft => "پیش‌نویس", _ => "بایگانی" };
+    public static string Text(BudgetControl c) => c switch { BudgetControl.Warn => "هشدار", BudgetControl.Block => "ممنوع", _ => "فقط گزارش" };
+    public static string Text(BudgetChangeKind k) => k == BudgetChangeKind.Transfer ? "جابه‌جایی" : "متمم";
+}

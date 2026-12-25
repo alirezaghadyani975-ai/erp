@@ -1,4 +1,5 @@
 using Erp.Accounting.Application.Abstractions;
+using Erp.Accounting.Application.Budgets;
 using Erp.Accounting.Application.Vouchers;
 using Erp.Accounting.Application.Details;
 using Erp.Accounting.Contracts;
@@ -20,7 +21,7 @@ namespace Erp.Accounting.Application.Posting;
 /// معین و طرف هر ردیف از الگوی همان نوع سند، تفصیلی‌ها از داده‌های سند منبع به ترتیب قاعده تفصیلی معین.
 /// همه کنترل‌های سند دستی (قاعده تفصیلی، ماهیت عامل، وظیفه مرکز، تراز، سال و دوره باز) این‌جا هم برقرار است.
 /// </summary>
-public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProvider clock, IUnitOfWork uow, FundGuard funds) : IVoucherPosting, IVoucherDrafts
+public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProvider clock, IUnitOfWork uow, FundGuard funds, BudgetGuard budgets) : IVoucherPosting, IVoucherDrafts
 {
     public async Task<PostedVoucher> PostAsync(PostingRequest request, CancellationToken ct)
     {
@@ -39,7 +40,7 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
 
         await using var tx = await uow.BeginAsync(ct);
         var voucher = await LiveVoucherAsync(request.SourceModule, request.DocType, request.DocumentId, tracking: true, ct);
-        var before = FundGuard.Of(voucher);
+        var (before, budgetBefore) = (FundGuard.Of(voucher), BudgetGuard.Of(voucher));
         if (voucher is not null)
         {
             EnsureNotPermanent(voucher);
@@ -87,6 +88,7 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
         voucher.MarkTemporary();          // تراز و حداقل دو ردیف
         await db.SaveChangesAsync(ct);
         await funds.CheckAsync(before, FundGuard.Of(voucher), ct);
+        if (!BudgetGuard.IsCalculated(request.SourceModule, request.DocType)) await budgets.CheckAsync(budgetBefore, BudgetGuard.Of(voucher), ct);
         await tx.CommitAsync(ct);
 
         return ToPosted(voucher);

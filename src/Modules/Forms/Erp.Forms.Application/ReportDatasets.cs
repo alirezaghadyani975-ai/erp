@@ -133,6 +133,18 @@ public static class ReportDatasets
             FROM (SELECT d.WarehouseId, l.ItemId, SUM(CASE WHEN d.DocType < 10 THEN l.Quantity ELSE -l.Quantity END) AS Quantity, MAX(d.DocDate) AS LastMove
                   FROM inv.StockDocLines l JOIN inv.StockDocs d ON d.Id = l.DocId GROUP BY d.WarehouseId, l.ItemId) x JOIN inv.Warehouses w ON w.Id = x.WarehouseId {ItemJoins}
             """, null),
+        new("budget_months", "بودجه، ماه به ماه", "مالی", "رقم نهایی هر ردیف بودجه در هر ماه (اولیه و اصلاحیه‌های تأییدشده جدا).", ["acc.budget.view"],
+            [F("budget", "بودجه", Text, pick: true), F("status", "وضعیت", Text, pick: true), F("year", "سال مالی", Text, pick: true), F("period_no", "شماره ماه", Number), F("period", "ماه", Text, pick: true),
+                F("account_code", "کد حساب", Text), F("account", "حساب", Text), F("center", "مرکز هزینه", Text, pick: true), F("factor", "عامل هزینه", Text, pick: true), F("original", "اولیه", Number), F("changes", "اصلاحیه", Number), F("final", "نهایی", Number)],
+            """
+            SELECT b.Title AS budget, CASE b.[Status] WHEN 1 THEN N'پیش‌نویس' WHEN 2 THEN N'مصوب' ELSE N'بایگانی' END AS [status], y.Title AS [year], p.PeriodNo AS period_no, p.Title AS period, a.Code AS account_code, a.Title AS account,
+                   c.Title AS center, f.Title AS factor, m.Amount AS original, x.Amount AS changes, m.Amount + x.Amount AS final
+            FROM fin.BudgetLines l JOIN fin.Budgets b ON b.Id = l.BudgetId JOIN fin.FiscalYears y ON y.Id = b.FiscalYearId
+                 CROSS APPLY (VALUES (1, l.M1), (2, l.M2), (3, l.M3), (4, l.M4), (5, l.M5), (6, l.M6), (7, l.M7), (8, l.M8), (9, l.M9), (10, l.M10), (11, l.M11), (12, l.M12)) m (PeriodNo, Amount)
+                 JOIN fin.FiscalPeriods p ON p.FiscalYearId = b.FiscalYearId AND p.PeriodNo = m.PeriodNo
+                 CROSS APPLY (SELECT ISNULL(SUM(k.Amount), 0) AS Amount FROM fin.BudgetChangeLines k JOIN fin.BudgetChanges h ON h.Id = k.ChangeId AND h.[Status] = 2 WHERE k.BudgetLineId = l.Id AND k.PeriodNo = m.PeriodNo) x
+                 LEFT JOIN fin.Accounts a ON a.Id = l.AccountId LEFT JOIN fin.DetailAccounts c ON c.Id = l.CenterId LEFT JOIN fin.DetailAccounts f ON f.Id = l.FactorId
+            """, null),
         new("work_orders", "دستورهای تولید", "تولید", "هر دستور تولید با مقدار تولیدشده و مانده؛ مانده دستور بسته صفر است.", ["prd.order.view"],
             [F("doc_no", "شماره", Number), F("date", "تاریخ", Date), F("start_date", "شروع", Date), F("due_date", "موعد", Date), F("status", "وضعیت", Text, pick: true), F("warehouse", "انبار محصول", Text, pick: true), .. ItemFields,
                 F("quantity", "مقدار", Number), F("done", "تولیدشده", Number), F("remaining", "مانده", Number), F("sales_order", "سفارش فروش", Number), F("description", "شرح", Text)],

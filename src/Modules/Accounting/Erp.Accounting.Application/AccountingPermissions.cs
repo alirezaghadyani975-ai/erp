@@ -41,6 +41,16 @@ public static class AccountingPermissions
     public const string Revalue = "acc.currency.revalue";
     public const string CurrencyReport = "acc.report.currency";
 
+    public const string BudgetView = "acc.budget.view";
+    public const string BudgetCreate = "acc.budget.create";
+    public const string BudgetEdit = "acc.budget.edit";
+    public const string BudgetDelete = "acc.budget.delete";
+    /// <summary>تصویب بودجه و اصلاحیه، برگشت آن‌ها، و تغییر شیوه کنترل بودجه مصوب.</summary>
+    public const string BudgetApprove = "acc.budget.approve";
+    /// <summary>ثبت سندی که از بودجه «ممنوع» رد می‌شود، با تأیید.</summary>
+    public const string BudgetOverride = "acc.budget.override";
+    public const string BudgetReport = "acc.report.budget";
+
     public const string TrialBalance = "acc.report.trial";
     public const string Ledger = "acc.report.ledger";
     public const string Review = "acc.report.review";
@@ -59,8 +69,10 @@ public static class AccountingPermissions
         .Add("acc.template", "الگوهای صدور سند", ("view", "مشاهده"), ("edit", "اصلاح"))
         .Add("acc.vtemplate", "سندهای الگو", ("edit", "تعریف و اصلاح"))
         .Add("acc.currency", "ارز", ("view", "مشاهده ارزها و نرخ روز"), ("edit", "تعریف ارز و ثبت نرخ"), ("revalue", "تسعیر ارز"))
+        .Crud("acc.budget", "بودجه")
+        .Add("acc.budget", "بودجه", ("approve", "تصویب بودجه و تأیید اصلاحیه"), ("override", "خرج بیش از بودجه"))
         .Add("acc.report", "گزارش‌های حسابداری", ("trial", "تراز آزمایشی"), ("ledger", "دفتر معین و تفصیلی"),
             ("review", "مرور حساب‌ها"), ("statements", "ترازنامه و سود و زیان"),
-            ("books", "دفاتر قانونی (روزنامه و کل)"), ("currency", "مانده و گردش ارزی"))
+            ("books", "دفاتر قانونی (روزنامه و کل)"), ("currency", "مانده و گردش ارزی"), ("budget", "بودجه و عملکرد"))
         .Add("acc.dashboard", "صفحه نخست", ("view", "خلاصه مالی"));
 }

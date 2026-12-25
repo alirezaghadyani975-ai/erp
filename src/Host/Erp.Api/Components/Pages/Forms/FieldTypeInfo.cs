@@ -38,7 +38,7 @@ public sealed record FieldTypeInfo(FieldType Type, string Group, string Title, s
         ("Quote", "پیش‌فاکتور"), ("SalesOrder", "سفارش فروش"), ("PurchaseRequest", "درخواست خرید"), ("PurchaseInquiry", "استعلام قیمت"), ("PurchaseOrder", "سفارش خرید"),
         ("SalesInvoice", "فاکتور فروش"), ("SalesReturn", "برگشت از فروش"), ("PurchaseInvoice", "فاکتور خرید"), ("PurchaseReturn", "برگشت از خرید"),
         ("StockDoc", "رسید و حواله انبار"), ("Receipt", "دریافت"), ("Payment", "پرداخت"), ("ExpenseInvoice", "شناسایی هزینه"), ("ImprestSettlement", "صورت‌هزینه تنخواه"),
-        ("Voucher", "سند حسابداری"), ("Asset", "دارایی ثابت"), ("WorkOrder", "دستور تولید"), ("ProductionReport", "گزارش تولید"),
+        ("Voucher", "سند حسابداری"), ("Asset", "دارایی ثابت"), ("WorkOrder", "دستور تولید"), ("Budget", "بودجه"), ("BudgetChange", "اصلاحیه بودجه"), ("ProductionReport", "گزارش تولید"),
     ];
 }
 

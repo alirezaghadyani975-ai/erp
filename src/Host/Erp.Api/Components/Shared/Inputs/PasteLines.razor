@@ -10,7 +10,7 @@
     <MudTooltip Text="ردیف‌ها را در اکسل کپی کنید و همین‌جا یا داخل جدول Ctrl+V بزنید">
         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.ContentPaste" OnClick="Open">چسباندن از اکسل</MudButton>
     </MudTooltip>
-    <span class="grid-keys">Enter خانه بعد، ↑ ↓ ردیف دیگر، Ctrl+D مثل بالا@(Keys is null ? "" : $"، {Keys}")</span>
+    @if (ShowKeys) { <span class="grid-keys">Enter خانه بعد، ↑ ↓ ردیف دیگر، Ctrl+D مثل بالا@(Keys is null ? "" : $"، {Keys}")</span> }
 </span>
 
 <MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true }">
@@ -81,6 +81,8 @@
     [Parameter, EditorRequired] public EventCallback<List<TLine>> OnAdd { get; set; }
     /// <summary>میانبرهای ویژه این جدول برای راهنمای کنار دکمه.</summary>
     [Parameter] public string? Keys { get; set; }
+    /// <summary>فهرستی که خانه‌هایش در خود جدول پر نمی‌شود، میانبر جدول ندارد.</summary>
+    [Parameter] public bool ShowKeys { get; set; } = true;
 
     private sealed record Row(int No, string[] Cells, TLine? Line, string? Error);
 

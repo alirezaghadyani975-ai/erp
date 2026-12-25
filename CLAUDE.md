@@ -202,6 +202,9 @@
 - **دستور تولید و برنامه‌ریزی مواد** (اسکریپت ۵۵، طرح `docs/work-orders-design.md`، `/production/orders|plan|load`): `WorkOrder` اختیاری و بی سند است؛ تولیدشده، مانده و مواد لازم از ویوهای `prd.vWorkOrderProgress`/`vWorkOrderNeeds`
   (فرمول امروز) حساب می‌شود، نه ذخیره. گزارش تولید فقط از دستور آزادشده با همان محصول (تریگر 50550). MRP در `MaterialPlanner` (بدون دیتابیس) و `PlanningService`؛ مدت تأمین، کمترین مقدار و مضرب روی `Item` (`SetPlanning`).
   دستور باز در «در راه» و `inv.vItemSupply.Demand` هم هست. مدت‌ها روز کاری. قفل فرایند: `IProcessGate` با `WorkOrder`.
+- **بودجه** (اسکریپت ۵۶، طرح `docs/budget-design.md`، `/budgets`، حسابداری `Budgets/`): چند پیش‌نویس و یک مصوب در سال؛ کلید ردیف = حساب (کل/معین)، مرکز، عامل (خالی = همه) و M1..M12. هر گردش فقط به دقیق‌ترین ردیف
+  می‌رسد (`BudgetMath.Match`: مرکز، عامل، معین، کل). رقم مصوب فقط با `BudgetChange` (متمم، جابه‌جایی) عوض می‌شود (تریگر 50560). عملکرد از `fin.vBudgetMoves`؛ جای ردیف در سود و زیان `BudgetSide` (رقم همیشه مثبت، کاهنده‌ها جدا).
+  کنترل هنگام ثبت: `BudgetGuard` در `PostingService` و موقت کردن سند دستی (سند محاسبه‌ای تازه را به `IsCalculated` اضافه کن)؛ «ممنوع» فقط با `acc.budget.override`. قفل فرایند: `Budget`، `BudgetChange`.
 - موجودیت ذخیره‌نشده با هیچ‌چیز برابر نیست، حتی خودش (`Entity.Equals`)؛ `List.Remove` رویش کار نمی‌کند، `RemoveAll(x => ReferenceEquals(...))`.
 - پارامتر آدرس (`SupplyParameterFromQuery`) از نوع short و byte پشتیبانی نمی‌شود و صفحه بی‌صدا باز نمی‌شود؛ int یا string بگذار.
 - **دوره قفل** برای سند انبار هم هست (اسکریپت ۴۰، `StockDocService.EnsurePeriodOpenAsync`؛ تریگر 50345). نوشتن بها آزاد است.
@@ -217,7 +220,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`56_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`57_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

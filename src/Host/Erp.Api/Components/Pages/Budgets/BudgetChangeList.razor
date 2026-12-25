@@ -1,0 +1,81 @@
+@page "/budgets/changes"
+@inject Backend Backend
+@inject TabService Tabs
+@inject ISnackbar Snackbar
+
+<TabTitle Text="اصلاحیه‌های بودجه" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">اصلاحیه‌های بودجه</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
+    <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />
+    <IfAllowed Url="/budgets/changes/new">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/budgets/changes/new"))">اصلاحیه جدید</MudButton>
+    </IfAllowed>
+</MudStack>
+<PageHelp>متمم رقم ردیف‌ها را کم یا زیاد می‌کند و جابه‌جایی بین ردیف‌ها یا ماه‌ها منتقل می‌کند. تا «تأیید» نشود اثری ندارد و رقم اولیه بودجه همیشه می‌ماند.</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudTextField T="string" @bind-Value="_term" Immediate="true" DebounceInterval="300" OnDebounceIntervalElapsed="_ => LoadAsync()" Placeholder="شماره، بودجه یا شرح" Clearable="true"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:320px" />
+        @if (_budget is not null) { <MudChip T="string" OnClose="async _ => { _budget = null; await LoadAsync(); }">فقط یک بودجه</MudChip> }
+    </MudStack>
+    <MudTable SortLabel="مرتب‌سازی" T="BudgetChangeListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading"
+              OnRowClick="@(a => Tabs.Go($"/budgets/changes/{a.Item!.Id}"))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="BudgetChangeListItemDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BudgetChangeListItemDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BudgetChangeListItemDto" SortBy="@(x => x.Budget)">بودجه</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BudgetChangeListItemDto" SortBy="@(x => x.Kind)">نوع</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BudgetChangeListItemDto" SortBy="@(x => x.Status)">وضعیت</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="BudgetChangeListItemDto" SortBy="@(x => x.Description)">شرح</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="BudgetChangeListItemDto" SortBy="@(x => x.Amount)">مبلغ</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@Format.No(context.DocNo)</span></MudTd>
+            <MudTd><span class="code">@context.Date</span></MudTd>
+            <MudTd>@context.Budget</MudTd>
+            <MudTd>@BudgetState.Text(context.Kind)</MudTd>
+            <MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Status == BudgetChangeStatus.Approved ? Color.Success : Color.Info)">@Status(context.Status)</MudChip></MudTd>
+            <MudTd>@context.Description</MudTd>
+            <MudTd Class="num"><b>@Format.Amount(context.Amount)</b></MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">اصلاحیه‌ای نیست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    /// <summary>از فرم بودجه: فقط اصلاحیه‌های همان.</summary>
+    [SupplyParameterFromQuery(Name = "budget")] public int? BudgetParam { get; set; }
+
+    private List<BudgetChangeListItemDto> _rows = [];
+    private bool _loading = true;
+    private string? _term;
+    private int? _budget;
+
+    private static string Status(BudgetChangeStatus s) => s == BudgetChangeStatus.Approved ? "تأییدشده" : "پیش‌نویس";
+
+    protected override Task OnInitializedAsync()
+    {
+        _budget = BudgetParam;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<BudgetChangeService, List<BudgetChangeListItemDto>>(s => s.ListAsync(_budget, _term, default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build("اصلاحیه‌های بودجه", [],
+    [
+        new ExcelColumn<BudgetChangeListItemDto>("شماره", r => Format.No(r.DocNo), ExcelKind.Code), new("تاریخ", r => r.Date, ExcelKind.Code), new("بودجه", r => r.Budget), new("نوع", r => BudgetState.Text(r.Kind)),
+        new("وضعیت", r => Status(r.Status)), new("شرح", r => r.Description), new("مبلغ", r => r.Amount, ExcelKind.Amount),
+    ], _rows);
+}

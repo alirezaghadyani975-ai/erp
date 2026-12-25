@@ -18,7 +18,8 @@ public class AccessAndAuditTests(SqlFixture db)
     private async Task<short> YearAsync()
     {
         await Lock.WaitAsync();
-        try { return _year ??= await db.Run<FiscalYearService, short>(s => s.CreateAsync(1409, 1, default)); }
+        try { return _year ??= (await db.Run<FiscalYearService, List<FiscalYearDto>>(s => s.GetAllAsync(default))).FirstOrDefault(y => y.Title == "1409")?.Id // با BudgetTests مشترک است
+            ?? await db.Run<FiscalYearService, short>(s => s.CreateAsync(1409, 1, default)); }
         finally { Lock.Release(); }
     }
 
