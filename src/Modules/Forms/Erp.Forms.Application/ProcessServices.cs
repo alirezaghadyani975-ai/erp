@@ -38,7 +38,7 @@ public sealed record SimulationTaskDto(int Index, string Node, string Title, str
 public sealed record SimulationDto(List<(EventKind Kind, string Text, string? User)> Log, List<SimulationTaskDto> Tasks, HashSet<string> Visited, HashSet<string> Active, HashSet<string> Walked, string? Result, ResultKind? ResultKind, string? Error);
 
 /// <summary>طراحی فرایند: ساخت از الگو، ذخیره طرح، آزمایش بدون ثبت، انتشار نسخه.</summary>
-public class ProcessDesignService(IFormsDbContext db, SubjectReader subjects, ActionRunner actions, AssigneeResolver resolver, IUserDirectory users, IAccessControl access, ICurrentUser user, TimeProvider clock)
+public class ProcessDesignService(IFormsDbContext db, SubjectReader subjects, ActionRunner actions, AssigneeResolver resolver, IUserDirectory users, IAccessControl access, ICurrentUser user, TimeProvider clock, IWorkCalendar calendar)
 {
     public async Task<List<ProcessListItemDto>> ListAsync(CancellationToken ct)
     {
@@ -160,7 +160,7 @@ public class ProcessDesignService(IFormsDbContext db, SubjectReader subjects, Ac
     {
         access.Demand(FormsPermissions.Process);
         var host = new Simulator(actions, resolver, clock.GetUtcNow().UtcDateTime);
-        var form = definition.Merge(subject);
+        var form = definition.Merge(subject.With(await calendar.GetAsync(ct)));
         var instance = new ProcessInstance(0, 0, "test", 0, "فرم آزمایشی", new Actor(null, requesterId, requesterName ?? "درخواست‌کننده"), requesterId, null, host.NowUtc);
         var run = new ProcessRun(instance, definition, form, FormEngine.Clean(form, values), new Actor(null, requesterId, requesterName ?? "درخواست‌کننده"))
         {
@@ -311,7 +311,7 @@ public class ProcessTaskService(IFormsDbContext db, ProcessRuntime runtime, IRec
         var own = run.Process.Form.Fields.Select(f => f.Key).ToHashSet();
         var editable = ProcessRuntime.Editable(node, run.Form, run.Process.Form);
         // فیلد فرایند که هنوز خالی است و در این مرحله هم باز نیست، دیده نمی‌شود
-        var form = new FormDefinition { Fields = run.Form.Fields.Where(f => !hidden.Contains(f.Key) && (!own.Contains(f.Key) || editable.Contains(f.Key) || !run.Values[f.Key].IsEmpty(f.Type)) && f.Type != FieldType.Button).ToList() };
+        var form = new FormDefinition { Fields = run.Form.Fields.Where(f => !hidden.Contains(f.Key) && (!own.Contains(f.Key) || editable.Contains(f.Key) || !run.Values[f.Key].IsEmpty(f.Type)) && f.Type != FieldType.Button).ToList(), Calendar = run.Form.Calendar };
         var open = task.State == TaskState.Open && run.Instance.IsRunning;
         return new TaskDetailDto(task.Id, instanceId, run.Instance.Title, await TitleOfAsync(run.Instance.ProcessId, ct), node.Title, node.Help, task.Role, run.Instance.StartedByName, run.Instance.StartedAt, task.DueAt, form, run.Values,
             open && canAct ? editable : [], node.Fields.Where(f => f.Value == FieldAccess.Required).Select(f => f.Key).ToHashSet(), node.Outcomes, open && canAct, open && canAct && !node.NoDelegate,

@@ -38,6 +38,8 @@
         var hits = AppForms.Visible(Session).Where(f => f.Title.Contains(term) || f.Keywords.Contains(term)).Select(Form).ToList();
         hits.AddRange((await FormMenu.ItemsAsync()).Where(f => f.Title.Contains(term) || f.MenuGroup?.Contains(term) == true)
             .Select(f => new SearchHit(f.Title, "فرم‌های شرکت", $"/f/{f.Code}", Icons.Material.Outlined.Description)));
+        hits.AddRange((await FormMenu.ReportsAsync()).Where(r => r.Title.Contains(term) || r.MenuGroup?.Contains(term) == true)
+            .Select(r => new SearchHit(r.Title, "گزارش‌های شرکت", $"/r/{r.Code}", Icons.Material.Outlined.Assessment)));
 
         // عدد (شماره فرم، سند یا چک) یا متنی که رقم دارد (شماره فاکتور فروشنده)
         if (term.Any(char.IsAsciiDigit))

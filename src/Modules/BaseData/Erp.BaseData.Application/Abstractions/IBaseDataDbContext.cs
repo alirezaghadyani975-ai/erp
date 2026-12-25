@@ -19,6 +19,7 @@ public interface IBaseDataDbContext
     DbSet<LookupItem> LookupItems { get; }
     DbSet<Bank> Banks { get; }
     DbSet<VatRate> VatRates { get; }
+    DbSet<WorkYear> WorkYears { get; }
     DbSet<Attachment> Attachments { get; }
     DbSet<CompanyProfile> CompanyProfiles { get; }
 

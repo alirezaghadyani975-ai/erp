@@ -114,7 +114,7 @@ public sealed record BuiltInSubject(string Entity, string Title, string Url, str
 }
 
 /// <summary>موضوع فرایند: فرم شرکت یا فرم خود برنامه، با یک شکل.</summary>
-public class SubjectReader(IFormsDbContext db)
+public class SubjectReader(IFormsDbContext db, IWorkCalendar calendar)
 {
     public const string FormRecord = "FormRecord";
 
@@ -128,9 +128,9 @@ public class SubjectReader(IFormsDbContext db)
     public async Task<(string Title, FormDefinition Definition, string? Gate)> DescribeAsync(string subject, CancellationToken ct)
     {
         if (CodeOf(subject) is not { } code)
-            return BuiltInSubject.Find(subject) is { } b ? (b.Title, b.Definition, b.Gate) : throw new DomainException("فرم این فرایند شناخته نیست.");
+            return BuiltInSubject.Find(subject) is { } b ? (b.Title, b.Definition.With(await calendar.GetAsync(ct)), b.Gate) : throw new DomainException("فرم این فرایند شناخته نیست.");
         var form = await db.Forms.AsNoTracking().Include(f => f.Versions).FirstOrDefaultAsync(f => f.Code == code, ct) ?? throw new DomainException("فرم این فرایند حذف شده است.");
-        return (form.Title, FormDefinition.Parse(form.Published?.DefinitionJson ?? form.DraftJson), null);
+        return (form.Title, FormDefinition.Parse(form.Published?.DefinitionJson ?? form.DraftJson).With(await calendar.GetAsync(ct)), null);
     }
 
     /// <summary>کلید موضوع یک رکورد (برای پیدا کردن فرایندهایش).</summary>
@@ -145,7 +145,7 @@ public class SubjectReader(IFormsDbContext db)
             var r = await db.Records.AsNoTracking().Include(x => x.Values).FirstOrDefaultAsync(x => x.Id == id, ct);
             if (r is null) return null;
             var form = await db.Forms.AsNoTracking().Include(f => f.Versions).FirstAsync(f => f.Id == r.FormId, ct);
-            var def = FormDefinition.Parse(form.Versions.First(v => v.VersionNo == r.VersionNo).DefinitionJson);
+            var def = FormDefinition.Parse(form.Versions.First(v => v.VersionNo == r.VersionNo).DefinitionJson).With(await calendar.GetAsync(ct));
             return new SubjectData(entity, id, FormReferenceService.RecordTitle(form.Title, r.RecordNo), $"/f/{form.Code}/{id}", r.RecordDate, r.RecordNo, r.CreatedBy, r.CreatedByName, def, r.ToValues());
         }
         if (BuiltInSubject.Find(entity) is not { } s || await db.ReadRowAsync(s.Sql, id, ct) is not { } row) return null;
@@ -161,6 +161,6 @@ public class SubjectReader(IFormsDbContext db)
         }
         var no = Convert.ToInt32(row["DocNo"], CultureInfo.InvariantCulture);
         var date = row["DocDate"] is DateTime dt ? DateOnly.FromDateTime(dt) : (DateOnly)row["DocDate"]!;
-        return new SubjectData(entity, id, $"{s.Title} {no:000000}", s.UrlOf(id, values), date, no, Convert.ToInt32(row["CreatedBy"], CultureInfo.InvariantCulture), null, s.Definition, values);
+        return new SubjectData(entity, id, $"{s.Title} {no:000000}", s.UrlOf(id, values), date, no, Convert.ToInt32(row["CreatedBy"], CultureInfo.InvariantCulture), null, s.Definition.With(await calendar.GetAsync(ct)), values);
     }
 }

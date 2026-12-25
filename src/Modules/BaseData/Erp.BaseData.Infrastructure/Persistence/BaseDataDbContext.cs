@@ -28,6 +28,7 @@ public class BaseDataDbContext : DbContext, IBaseDataDbContext
     public DbSet<LookupItem> LookupItems => Set<LookupItem>();
     public DbSet<Bank> Banks => Set<Bank>();
     public DbSet<VatRate> VatRates => Set<VatRate>();
+    public DbSet<WorkYear> WorkYears => Set<WorkYear>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
 

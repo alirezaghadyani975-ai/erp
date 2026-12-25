@@ -21,6 +21,7 @@ public interface IFormsDbContext
 
     IQueryable<FormQuery> Queries { get; }
     IQueryable<FormConnection> Connections { get; }
+    IQueryable<CustomReport> Reports { get; }
     IQueryable<BusinessProcess> Processes { get; }
     IQueryable<ProcessVersion> ProcessVersions { get; }
     IQueryable<ProcessInstance> Instances { get; }
@@ -65,6 +66,8 @@ public static class FormsPermissions
 {
     public const string Design = "frm.design.manage";
     public const string Query = "frm.query.manage";
+    /// <summary>گزارش با ویزارد؛ SELECT و روال مجوز <see cref="Query"/> هم می‌خواهد.</summary>
+    public const string Report = "frm.report.manage";
     public const string Connection = "frm.connection.manage";
     public const string Process = "wf.process.manage";
     public const string Monitor = "wf.monitor.view";
@@ -74,7 +77,8 @@ public static class FormsPermissions
         .Add("frm.design", "فرم‌ساز", ("manage", "طراحی و انتشار فرم"))
         .Add("wf.process", "فرایندساز", ("manage", "طراحی و انتشار فرایند"))
         .Add("wf.monitor", "پیگیری فرایندها", ("view", "دیدن همه کارهای در جریان"), ("manage", "جابه‌جایی مسئول، لغو و باز کردن قفل"))
-        .Add("frm.query", "پرس‌وجوها", ("manage", "نوشتن پرس‌وجو (همه داده‌های شرکت را می‌تواند بخواند)"))
+        .Add("frm.report", "گزارش‌ساز", ("manage", "ساختن و تغییر گزارش"))
+        .Add("frm.query", "پرس‌وجوها", ("manage", "نوشتن پرس‌وجو، و گزارش با SELECT یا روال (همه داده‌های شرکت را می‌تواند بخواند)"))
         .Add("frm.connection", "وب‌سرویس‌ها", ("manage", "تعریف وب‌سرویس بیرونی"));
 }
 
@@ -129,6 +133,9 @@ public static class DependencyInjection
         services.AddScoped<FormRecordService>();
         services.AddScoped<FormReferenceService>();
         services.AddScoped<QueryService>();
+        services.AddScoped<ReportEngine>();
+        services.AddScoped<ReportDesignService>();
+        services.AddScoped<ReportRunService>();
         services.AddScoped<AiAssistService>();
         services.AddScoped<ConnectionService>();
         services.AddScoped<ActionRunner>();

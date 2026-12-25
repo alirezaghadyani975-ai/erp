@@ -50,7 +50,7 @@ public static class FormTemplates
                 var from = d.Add(FieldType.Date, "از تاریخ", f => (f.Required, f.InList) = (true, true));
                 var to = d.Add(FieldType.Date, "تا تاریخ", f => (f.Required, f.InList, f.ShowIf) = (true, true, new ShowRule(hourly.Key, "0")));
                 d.Add(FieldType.Number, "ساعت مرخصی", f => (f.Required, f.Min, f.Max, f.ShowIf) = (true, 0.5m, 8, new ShowRule(hourly.Key, "1")));
-                d.Add(FieldType.Computed, "تعداد روز", f => (f.Formula, f.InList, f.ShowIf, f.Help) = ($"{to.Key} - {from.Key} + 1", true, new ShowRule(hourly.Key, "0"), "با تعطیلات بین دو تاریخ"));
+                d.Add(FieldType.Computed, "تعداد روز", f => (f.Formula, f.InList, f.ShowIf, f.Help) = ($"WORKDAYS({from.Key}, {to.Key})", true, new ShowRule(hourly.Key, "0"), "بدون تعطیلات، اگر تقویم کاری سال تعریف شده باشد"));
                 d.Add(FieldType.Employee, "جانشین در این مدت");
                 d.Add(FieldType.LongText, "علت", f => f.ShowIf = new ShowRule(kind.Key, "بدون حقوق"));
                 d.Rules.Add(new FormRule { Formula = $"IF({hourly.Key} = 1, 1, {to.Key} >= {from.Key})", Message = "«تا تاریخ» نباید پیش از «از تاریخ» باشد." });

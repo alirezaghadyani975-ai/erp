@@ -1,0 +1,98 @@
+@* پرسش‌های پیش از اجرای گزارش: بازه تاریخ و عدد، انتخاب چند گزینه، شخص و کالا و ... . قفل‌شده فقط نشان داده می‌شود. *@
+
+<MudGrid Spacing="2" Class="align-center">
+    @foreach (var p in Prompts)
+    {
+        var a = Of(p);
+        @if (p.Locked)
+        {
+            <MudItem xs="12" sm="6" md="3" @key="p.Key"><MudText Typo="Typo.body2" Color="Color.Secondary"><MudIcon Icon="@Icons.Material.Outlined.Lock" Size="Size.Small" Style="vertical-align:middle" /> @p.Title: @LockedText(p, a)</MudText></MudItem>
+        }
+        else if (p.Kind == PromptKind.Range && p.Type == FieldType.Date)
+        {
+            <MudItem xs="6" sm="3" md="2" @key="@($"{p.Key}f")"><PersianDateField Value="@Text(a.Value)" ValueChanged="v => SetDate(a.Value, v)" Label="@($"از {p.Title}")" Required="p.Required" /></MudItem>
+            <MudItem xs="6" sm="3" md="2" @key="@($"{p.Key}t")"><PersianDateField Value="@Text(a.To)" ValueChanged="v => SetDate(a.To, v)" Label="@($"تا {p.Title}")" /></MudItem>
+        }
+        else if (p.Kind == PromptKind.Range)
+        {
+            <MudItem xs="6" sm="3" md="2" @key="@($"{p.Key}f")"><MudNumericField T="decimal?" Value="a.Value.Number" ValueChanged="v => { a.Value.Number = v; return Changed.InvokeAsync(); }" Label="@($"از {p.Title}")" Format="#,0.######" HideSpinButtons="true" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="6" sm="3" md="2" @key="@($"{p.Key}t")"><MudNumericField T="decimal?" Value="a.To.Number" ValueChanged="v => { a.To.Number = v; return Changed.InvokeAsync(); }" Label="@($"تا {p.Title}")" Format="#,0.######" HideSpinButtons="true" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        }
+        else if (p.Kind == PromptKind.Pick)
+        {
+            <MudItem xs="12" sm="6" md="3" @key="p.Key">
+                <MudSelect T="string" MultiSelection="true" SelectedValues="a.Picks" SelectedValuesChanged="v => { a.Picks = v?.ToList() ?? []; return Changed.InvokeAsync(); }" Label="@p.Title" Clearable="true" Placeholder="همه" Delimiter="، " Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" MaxHeight="360">
+                    @foreach (var o in _options.GetValueOrDefault(p.Key) ?? []) { <MudSelectItem T="string" Value="o">@o</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+        }
+        else if (p.Type == FieldType.YesNo)
+        {
+            <MudItem xs="6" sm="3" md="2" @key="p.Key">
+                <MudSelect T="decimal?" Value="a.Value.Number" ValueChanged="v => { a.Value.Number = v; return Changed.InvokeAsync(); }" Label="@p.Title" Clearable="true" Placeholder="هر دو" ToStringFunc="@(v => v is null ? null : v == 1 ? "بله" : "خیر")" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    <MudSelectItem T="decimal?" Value="1">بله</MudSelectItem><MudSelectItem T="decimal?" Value="0">خیر</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+        }
+        else
+        {
+            <MudItem xs="12" sm="6" md="3" @key="p.Key"><FieldInput Field="new FormField { Key = p.Key, Title = p.Title, Type = p.Type, Options = p.Options, Required = p.Required, Decimals = 6 }" Value="a.Value" Changed="Changed" /></MudItem>
+        }
+    }
+</MudGrid>
+@if (Range is { } r)
+{
+    <DateRangePicks From="@Text(r.From)" To="@Text(r.To)" Picked="x => PickRange(r, x)" />
+}
+
+@code {
+    [Parameter, EditorRequired] public List<ReportPrompt> Prompts { get; set; } = [];
+    [Parameter, EditorRequired] public Dictionary<string, ReportAnswer> Answers { get; set; } = null!;
+    /// <summary>گزینه‌های یک فیلد انتخابی.</summary>
+    [Parameter, EditorRequired] public Func<string, Task<List<string>>> LoadOptions { get; set; } = null!;
+    [Parameter] public EventCallback Changed { get; set; }
+    /// <summary>بعد از زدن یک بازه آماده (در صفحه اجرا گزارش دوباره اجرا می‌شود).</summary>
+    [Parameter] public EventCallback RangePicked { get; set; }
+
+    private readonly Dictionary<string, List<string>> _options = [];
+    private string? _loadedFor;
+
+    private ReportAnswer Of(ReportPrompt p) => Answers.TryGetValue(p.Key, out var a) ? a : Answers[p.Key] = new ReportAnswer();
+    private static string? Text(FieldValue v) => v.Date is { } d ? PersianDate.ToPersian(d) : null;
+
+    /// <summary>بازه‌ای که دکمه‌های آماده پرش می‌کند: اولین بازه تاریخ، یا دو ورودی تاریخ SELECT و روال.</summary>
+    private (FieldValue From, FieldValue To)? Range
+    {
+        get
+        {
+            var open = Prompts.Where(p => !p.Locked && p.Type == FieldType.Date).ToList();
+            if (open.FirstOrDefault(p => p.Kind == PromptKind.Range) is { } range) return (Of(range).Value, Of(range).To);
+            return open.Count == 2 ? (Of(open[0]).Value, Of(open[1]).Value) : null;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var picks = Prompts.Where(p => p.Kind == PromptKind.Pick && !p.Locked).ToList();
+        var key = string.Join('|', picks.Select(p => $"{p.Key}:{p.Field}"));
+        if (key == _loadedFor) return;
+        _loadedFor = key;
+        foreach (var p in picks) _options[p.Key] = await LoadOptions(p.Field!);
+    }
+
+    private static string LockedText(ReportPrompt p, ReportAnswer a) =>
+        p.Default == ReportDefaults.Me ? a.Value.Title ?? "کارمند خود شما (پرونده وصل نیست)" : p.Kind == PromptKind.Range && p.Type == FieldType.Date ? $"{Text(a.Value)} تا {Text(a.To)}" : FormText.Show(p.Type, a.Value, "؟")!;
+
+    private Task SetDate(FieldValue v, string? text)
+    {
+        v.Date = PersianDate.TryParse(text, out var d) ? d : null;
+        return Changed.InvokeAsync();
+    }
+
+    private async Task PickRange((FieldValue From, FieldValue To) r, (string From, string To) picked)
+    {
+        (r.From.Date, r.To.Date) = (PersianDate.Parse(picked.From), PersianDate.Parse(picked.To));
+        await Changed.InvokeAsync();
+        await RangePicked.InvokeAsync();
+    }
+}

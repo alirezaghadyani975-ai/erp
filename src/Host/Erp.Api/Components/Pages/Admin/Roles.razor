@@ -106,7 +106,7 @@
     private sealed record PermGroup(string Title, List<PermissionDef> Items);
     private sealed record PermModule(string Title, List<PermGroup> Groups);
 
-    /// <summary>مجوز فرم‌هایی که همین شرکت با فرم‌ساز ساخته؛ مجوز فرم‌های شرکت‌های دیگر در نقش دست نمی‌خورد.</summary>
+    /// <summary>مجوز فرم‌ها و گزارش‌هایی که همین شرکت ساخته؛ مجوز مال شرکت‌های دیگر در نقش دست نمی‌خورد.</summary>
     private List<PermissionDef> _forms = [];
 
     private IReadOnlyList<PermissionDef> All => _forms.Count == 0 ? Catalog.All : [.. Catalog.All, .. _forms];
@@ -123,6 +123,7 @@
     {
         await LoadAsync();
         _forms = (await Backend.Run<Erp.Forms.Application.FormCatalogService, List<PermissionDef>>(s => s.PermissionsAsync(default))).Value ?? [];
+        _forms.AddRange((await Backend.Run<Erp.Forms.Application.ReportRunService, List<PermissionDef>>(s => s.PermissionsAsync(default))).Value ?? []);
     }
 
     private async Task LoadAsync()

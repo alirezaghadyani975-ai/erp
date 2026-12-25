@@ -2,7 +2,6 @@
 @page "/forms/queries/{Id:int}"
 @* نوشتن پرس‌وجو: SQL، ورودی‌ها، اجرای آزمایشی و عنوان ستون‌های خروجی. *@
 @using System.Globalization
-@using System.Text.RegularExpressions
 @inject Backend Backend
 @inject ISnackbar Snackbar
 @inject TabService Tabs
@@ -140,9 +139,8 @@
     /// <summary>پارامترهای متن که متغیر تعریف‌شده خودش نیستند.</summary>
     private void FindInputs()
     {
-        var declared = Regex.Matches(_sql, @"(?:DECLARE|,)\s*@(\w+)\s+(?:INT|BIGINT|SMALLINT|TINYINT|DATE|DATETIME2?|DECIMAL|N?VARCHAR|BIT|TABLE)", RegexOptions.IgnoreCase).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in Regex.Matches(_sql, @"(?<!@)@([A-Za-z_]\w*)").Select(m => m.Groups[1].Value).Distinct(StringComparer.OrdinalIgnoreCase))
-            if (!declared.Contains(name) && _shape.Inputs.All(i => !i.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) _shape.Inputs.Add(new QueryField { Name = name, Title = name });
+        foreach (var name in SqlInputs.Find(_sql))
+            if (_shape.Inputs.All(i => !i.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) _shape.Inputs.Add(new QueryField { Name = name, Title = name });
     }
 
     private async Task RunAsync()

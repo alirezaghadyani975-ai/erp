@@ -1,0 +1,125 @@
+@page "/r/{Code}"
+@* اجرای یک گزارش شرکت. آدرس می‌تواند جواب پرسش‌ها را هم داشته باشد (?item=12&item_title=...)، مثلاً از دکمه یک فرم. *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject TabService Tabs
+@inject NavigationManager Nav
+@inject UserPrefs Prefs
+
+<TabTitle Text="@(_view?.Title ?? "گزارش")" />
+
+@if (_view is not { } view)
+{
+    @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+    else { <MudProgressLinear Indeterminate="true" /> }
+    return;
+}
+
+<div class="no-print">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+        <MudText Typo="Typo.h5">@view.Title</MudText>
+        <MudSpacer />
+        @if (view.CanEdit) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Edit" OnClick="@(() => Tabs.Go($"/report-builder/{view.Id}/design"))">تغییر گزارش</MudButton> }
+    </MudStack>
+    @if (view.Description is not null) { <PageHelp>@view.Description</PageHelp> }
+    <MudPaper Class="pa-3 mb-3" Elevation="1" data-no-draft>
+        <ReportPrompts Prompts="view.Prompts" Answers="_answers" LoadOptions="OptionsAsync" RangePicked="RunAsync" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RunAsync" Disabled="_busy" Class="mt-2">نمایش</MudButton>
+    </MudPaper>
+</div>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line">@_error</MudAlert> }
+@if (_busy) { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="no-print" /> }
+@if (_run?.More == true) { <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">فقط @ReportEngine.MaxRows.ToString("#,0") ردیف اول خوانده شد و جمع‌ها هم مال همین ردیف‌هاست؛ بازه یا شرط را کوچک‌تر کنید.</MudAlert> }
+<ReportTableView Report="_run?.Table" />
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+
+    private ReportViewDto? _view;
+    private ReportRunDto? _run;
+    private Dictionary<string, ReportAnswer> _answers = [];
+    private string? _error, _loadedFor;
+    private bool _busy;
+
+    private string PrefKey => $"/r/{Code}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == Code) return;
+        _loadedFor = Code;
+        var code = Code;
+        var r = await Backend.Run<ReportRunService, ReportViewDto>(s => s.GetAsync(code, default));
+        if (!r.Success) { _error = r.Error; return; }
+        _answers = r.Value!.Defaults;
+        var linked = FromAddress(r.Value.Prompts);
+        if (!linked) await RestoreAsync(r.Value.Prompts);
+        _view = r.Value;
+        // گزارشی که چیز اجباری خالی ندارد همان اول نشان داده می‌شود
+        if (_view.Prompts.All(p => !p.Required || !_answers[p.Key].IsEmpty(p)) && (linked || _view.Prompts.Count == 0 || _view.Prompts.Any(p => !_answers[p.Key].IsEmpty(p)))) await RunAsync();
+    }
+
+    /// <summary>جواب‌های داخل آدرس؛ نام = فیلد منبع یا نام ورودی، برای مرجع همراه _title.</summary>
+    private bool FromAddress(List<ReportPrompt> prompts)
+    {
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
+        var any = false;
+        foreach (var p in prompts.Where(p => !p.Locked))
+        {
+            var name = p.Field ?? p.Key;
+            var a = _answers[p.Key];
+            string? Get(string suffix) => query.TryGetValue(name + suffix, out var v) && !string.IsNullOrWhiteSpace(v) ? v.ToString() : null;
+            if (Get("") is { } text)
+            {
+                if (p.Kind == PromptKind.Pick) a.Picks = [text];
+                else if (p.Type.IsReference()) (a.Value.RefId, a.Value.Title) = (long.TryParse(text, out var id) ? id : null, Get("_title") ?? text);
+                else a.Value = FormText.Parse(p.Type, text);
+                if (p.Kind == PromptKind.Range) a.To = a.Value.Copy();
+                any = true;
+            }
+            if (Get("_from") is { } from) (a.Value, any) = (FormText.Parse(p.Type, from), true);
+            if (Get("_to") is { } to) (a.To, any) = (FormText.Parse(p.Type, to), true);
+        }
+        return any;
+    }
+
+    private sealed class Saved { public string? Range { get; set; } public Dictionary<string, ReportAnswer> Answers { get; set; } = []; }
+
+    private ReportPrompt? DateRange => _view?.Prompts.FirstOrDefault(p => !p.Locked && p is { Kind: PromptKind.Range, Type: FieldType.Date });
+    private static string? Text(FieldValue v) => v.Date is { } d ? PersianDate.ToPersian(d) : null;
+
+    /// <summary>آخرین جواب‌های خود کاربر؛ بازه آماده با تاریخ امروز و تاریخ دلخواه قدیمی برنمی‌گردد.</summary>
+    private async Task RestoreAsync(List<ReportPrompt> prompts)
+    {
+        if (await Prefs.GetAsync(PrefKey) is not { } json) return;
+        try
+        {
+            var saved = System.Text.Json.JsonSerializer.Deserialize<Saved>(json);
+            foreach (var p in prompts.Where(p => !p.Locked && p.Type != FieldType.Date)) if (saved?.Answers.GetValueOrDefault(p.Key) is { } a) _answers[p.Key] = a;
+            if (prompts.FirstOrDefault(p => !p.Locked && p is { Kind: PromptKind.Range, Type: FieldType.Date }) is { } range && DateRanges.Resolve(saved?.Range) is { } dates)
+                (_answers[range.Key].Value.Date, _answers[range.Key].To.Date) = (PersianDate.Parse(dates.From), PersianDate.Parse(dates.To));
+        }
+        catch (System.Text.Json.JsonException) { }
+    }
+
+    private async Task<List<string>> OptionsAsync(string field)
+    {
+        var code = Code;
+        var r = await Backend.Run<ReportRunService, List<string>>(s => s.OptionsAsync(code, null, field, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        return r.Value ?? [];
+    }
+
+    private async Task RunAsync()
+    {
+        (_busy, _error) = (true, null);
+        StateHasChanged();
+        var (code, answers) = (Code, _answers);
+        var r = await Backend.Run<ReportRunService, ReportRunDto>(s => s.RunAsync(code, answers, default));
+        _busy = false;
+        if (!r.Success) { (_error, _run) = (r.Error, null); return; }
+        _run = r.Value;
+        StateHasChanged();
+        var range = DateRange is { } p ? _answers[p.Key] : null;
+        await Prefs.SetAsync(PrefKey, System.Text.Json.JsonSerializer.Serialize(new Saved { Range = range is null ? null : DateRanges.KeyOf(Text(range.Value), Text(range.To)), Answers = _answers.Where(a => a.Value.Value.Date is null).ToDictionary() }));
+    }
+}

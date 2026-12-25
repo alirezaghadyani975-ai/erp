@@ -1,0 +1,88 @@
+@page "/report-builder/new"
+@inject Backend Backend
+@inject TabService Tabs
+@inject AppSession Session
+
+<TabTitle Text="گزارش جدید" />
+
+<MudText Typo="Typo.h5" Class="mb-3">گزارش جدید</MudText>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+
+<MudPaper Class="pa-4 mb-3" Elevation="1" Style="max-width:900px">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="7"><MudTextField T="string" @bind-Value="_title" Immediate="true" Label="عنوان گزارش" Required="true" MaxLength="100" AutoFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" sm="5"><MudTextField T="string" @bind-Value="_group" Label="گروه منو (اختیاری)" Placeholder="مثلاً مدیریتی" MaxLength="60" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_copy is not null) { <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">کپی از گزارش «@_copy.Title»</MudAlert> }
+else
+{
+    <MudText Typo="Typo.subtitle2" Class="mb-2">چطور می‌سازید</MudText>
+    <div class="template-cards mb-4" style="max-width:900px">
+        @Card("wizard", Icons.Material.Outlined.AutoFixHigh, "با ویزارد", "منبع را انتخاب می‌کنید و ستون، دسته و شرط می‌چینید؛ بدون کد.")
+        @if (Session.Has(FormsPermissions.Query))
+        {
+            @Card("sql", Icons.Material.Outlined.Code, "با SELECT", "متن SELECT یا متن یک روال را می‌چسبانید؛ ستون‌ها خودش پیدا می‌شود.")
+            @Card("proc", Icons.Material.Outlined.Storage, "از روال دیتابیس (SP)", "روالی را که در schema rep ساخته‌اید انتخاب می‌کنید.")
+        }
+    </div>
+    @if (_templates.Count > 0)
+    {
+        <MudText Typo="Typo.subtitle2" Class="mb-2">یا از یک گزارش آماده شروع کنید</MudText>
+        <div class="template-cards mb-4" style="max-width:900px">
+            @foreach (var t in _templates) { @Card(t.Key, Icons.Material.Outlined.Assessment, t.Title, t.Description) }
+        </div>
+    }
+}
+<MudButton Variant="Variant.Filled" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowBack" OnClick="CreateAsync" Disabled="_busy || string.IsNullOrWhiteSpace(_title)">ساخت و طراحی</MudButton>
+
+@code {
+    [SupplyParameterFromQuery(Name = "copy")] public int? CopyId { get; set; }
+
+    private List<ReportTemplate> _templates = [];
+    private ReportDesignDto? _copy;
+    private string? _title, _group, _error;
+    private string _start = "wizard";
+    private bool _busy, _loaded;
+
+    private RenderFragment Card(string key, string icon, string title, string text) =>
+        @<button type="button" class="template-card @(_start == key ? "selected" : null)" @onclick="() => Pick(key, title)" aria-pressed="@(_start == key ? "true" : "false")"><MudIcon Icon="@icon" /><b>@title</b><span>@text</span></button>;
+
+    private void Pick(string key, string title)
+    {
+        // عنوان گزارش آماده فقط وقتی می‌نشیند که کاربر خودش چیزی ننوشته باشد
+        if (string.IsNullOrWhiteSpace(_title) || _templates.Any(t => t.Title == _title)) _title = _templates.Any(t => t.Key == key) ? title : null;
+        _start = key;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded) return;
+        _loaded = true;
+        if (CopyId is int id)
+        {
+            var r = await Backend.Run<ReportDesignService, ReportDesignDto>(s => s.GetAsync(id, default));
+            if (r.Success) (_copy, _title, _group) = (r.Value, $"{r.Value!.Title} (کپی)", r.Value.MenuGroup); else _error = r.Error;
+            return;
+        }
+        _templates = (await Backend.Run<ReportDesignService, List<ReportTemplate>>(s => Task.FromResult(s.Templates()))).Value ?? [];
+    }
+
+    private async Task CreateAsync()
+    {
+        _busy = true;
+        var definition = _copy?.Definition ?? _start switch
+        {
+            "wizard" => new ReportDefinition(),
+            "sql" => new ReportDefinition { Source = ReportSource.Sql, Sql = "" },
+            "proc" => new ReportDefinition { Source = ReportSource.Procedure },
+            _ => _templates.First(t => t.Key == _start).Create(),
+        };
+        var request = new SaveReportRequest(_title!, _group, _copy?.Description, definition, false);
+        var r = await Backend.Run<ReportDesignService, int>(s => s.SaveAsync(null, request, default));
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Tabs.CloseCurrentAndGo($"/report-builder/{r.Value}/design");
+    }
+}

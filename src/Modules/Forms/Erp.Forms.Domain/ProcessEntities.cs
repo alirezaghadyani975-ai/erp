@@ -150,9 +150,9 @@ public class ProcessInstance : AggregateRoot<long>
         return t;
     }
 
-    internal ProcessTask AddTask(ProcessToken token, ProcessNode node, AssigneeSlot slot, int order, bool open, DateTime nowUtc)
+    internal ProcessTask AddTask(ProcessToken token, ProcessNode node, AssigneeSlot slot, int order, bool open, DateTime? dueAt, DateTime nowUtc)
     {
-        var t = new ProcessTask(token, node, slot, order, open, nowUtc);
+        var t = new ProcessTask(token, node, slot, order, open, dueAt, nowUtc);
         _tasks.Add(t);
         return t;
     }
@@ -194,11 +194,11 @@ public class ProcessTask : Entity<long>
 
     private ProcessTask() { } // EF
 
-    internal ProcessTask(ProcessToken token, ProcessNode node, AssigneeSlot slot, int order, bool open, DateTime nowUtc)
+    internal ProcessTask(ProcessToken token, ProcessNode node, AssigneeSlot slot, int order, bool open, DateTime? dueAt, DateTime nowUtc)
     {
         (Token, NodeKey, Title, OrderNo, Role, CreatedAt) = (token, node.Key, node.Title, order, slot.Role is { Length: > 200 } r ? r[..200] : slot.Role, nowUtc);
         foreach (var p in slot.People) _users.Add(new ProcessTaskUser(p));
-        if (open) Open(node.DueHours, nowUtc);
+        if (open) Open(dueAt, nowUtc);
     }
 
     public long InstanceId { get; private set; }
@@ -223,7 +223,7 @@ public class ProcessTask : Entity<long>
 
     public string People => string.Join("، ", _users.Select(u => u.Name).Distinct());
 
-    internal void Open(int? dueHours, DateTime nowUtc) => (State, OpenedAt, DueAt) = (TaskState.Open, nowUtc, dueHours is int h ? nowUtc.AddHours(h) : null);
+    internal void Open(DateTime? dueAt, DateTime nowUtc) => (State, OpenedAt, DueAt) = (TaskState.Open, nowUtc, dueAt);
 
     internal void Cancel() => State = TaskState.Cancelled;
 

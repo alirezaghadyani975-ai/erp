@@ -158,8 +158,10 @@ public sealed class ProcessNode
     public Dictionary<string, FieldAccess> Fields { get; set; } = [];
     /// <summary>همه فیلدهای فرم قابل اصلاح (برگشت به درخواست‌کننده).</summary>
     public bool EditAll { get; set; }
-    /// <summary>مهلت به ساعت.</summary>
+    /// <summary>مهلت به ساعت؛ روزهای تعطیل تقویم کاری حساب نمی‌شود، مگر <see cref="CalendarDays"/>.</summary>
     public int? DueHours { get; set; }
+    /// <summary>مهلت یا انتظار این مرحله با روزهای معمولی (با تعطیلات) حساب شود.</summary>
+    public bool CalendarDays { get; set; }
     public OnDueAction OnDue { get; set; }
     public string? DueOutcome { get; set; }
     /// <summary>اگر مسئولی پیدا نشد، با اولین تصمیم رد شود؛ وگرنه به مسئول فرایند می‌رود.</summary>
@@ -273,7 +275,7 @@ public sealed class ProcessDefinition
     public FormDefinition Merge(FormDefinition subject)
     {
         if (Form.Fields.Count == 0) return subject;
-        return new FormDefinition { Fields = [.. subject.Fields, .. Form.Fields], Rules = subject.Rules, LastKey = subject.LastKey };
+        return new FormDefinition { Fields = [.. subject.Fields, .. Form.Fields], Rules = subject.Rules, LastKey = subject.LastKey, Calendar = subject.Calendar };
     }
 
     /// <summary>حذف مرحله: خط‌هایی که به آن می‌رسید به مرحله بعدش وصل می‌شوند.</summary>

@@ -10,7 +10,8 @@ public static class FormulaText
 {
     private static readonly Dictionary<string, string> Functions = new()
     {
-        ["IF"] = "اگر", ["MIN"] = "کمینه", ["MAX"] = "بیشینه", ["ROUND"] = "گرد", ["FLOOR"] = "کف", ["CEILING"] = "سقف", ["ABS"] = "قدر مطلق"
+        ["IF"] = "اگر", ["MIN"] = "کمینه", ["MAX"] = "بیشینه", ["ROUND"] = "گرد", ["FLOOR"] = "کف", ["CEILING"] = "سقف", ["ABS"] = "قدر مطلق",
+        ["WORKDAYS"] = "روز کاری", ["ADDWORKDAYS"] = "تاریخ + روز کاری"
     };
 
     private static readonly Dictionary<string, string> Ops = new()

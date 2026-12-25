@@ -255,7 +255,11 @@ else
         Tabs.MarkDirty(Context?.Key);
     }
 
-    private void Restored() => (_dirty, _selected, _table) = (true, null, null);
+    private void Restored()
+    {
+        (_dirty, _selected, _table) = (true, null, null);
+        _def.Calendar = _dto?.Definition.Calendar ?? _def.Calendar;
+    }
 
     private async Task<bool> SaveAsync()
     {
@@ -312,6 +316,7 @@ else
             next.LastKey = Math.Max(_def.LastKey, next.AllFields.Max(f => int.Parse(f.Key[1..])));
             foreach (var f in next.AllFields) f.Width = f.Width is 3 or 4 or 6 or 12 ? f.Width : 6;
             next.Normalize();
+            next.Calendar = _def.Calendar;
             (_def, _selected, _table) = (next, null, null);
             _step = 1;
             Touch();

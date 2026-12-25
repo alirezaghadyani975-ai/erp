@@ -14,6 +14,7 @@ public static class AppPages
         ("فاکتور خرید تازه", "/purchases/new"),
         ("شناسایی هزینه تازه", "/expenses/new"),
         ("سند حسابداری تازه", "/vouchers/new"),
+        ("گزارش شرکت با همین کالا (کد گزارش را از آدرسش بگذارید)", "/r/کد?item={F1}&item_title={F1:title}"),
         ("کاردکس یک کالا", "/inventory/kardex?item={F1}"),
     ];
 

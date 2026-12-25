@@ -39,18 +39,20 @@ public static class AppMenu
                 : Permissions is null || Permissions.Any(access.Has);
     }
 
-    private const string FormsModule = "فرم‌های شرکت";
+    private const string FormsModule = "فرم‌های شرکت", ReportsModule = "گزارش‌های شرکت";
 
     private static string[] P(params string[] keys) => keys;
 
-    /// <summary>منو با فرم‌هایی که شرکت با فرم‌ساز ساخته است: هم‌گروه‌ها کنار هم، بی‌گروه‌ها اول.</summary>
-    public static Node[] WithForms(IReadOnlyList<MenuFormDto> forms)
+    /// <summary>منو با فرم‌ها و گزارش‌هایی که خود شرکت ساخته است: هم‌گروه‌ها کنار هم، بی‌گروه‌ها اول.</summary>
+    public static Node[] WithForms(IReadOnlyList<MenuFormDto> forms, IReadOnlyList<MenuReportDto> reports)
     {
-        if (forms.Count == 0) return Tree;
-        static Node Link(MenuFormDto f) => new(f.Title, Icons.Material.Outlined.Description, $"/f/{f.Code}", P(FormPermission.Of(f.Code, "view")));
-        Node[] own = [.. forms.Where(f => f.MenuGroup is null).Select(Link),
-            .. forms.Where(f => f.MenuGroup is not null).GroupBy(f => f.MenuGroup!).Select(g => new Node(g.Key, Icons.Material.Outlined.Folder, Children: [.. g.Select(Link)]))];
-        return [.. Tree.Select(n => n.Title == FormsModule ? n with { Children = [.. own, .. n.Children!] } : n)];
+        if (forms.Count == 0 && reports.Count == 0) return Tree;
+        static Node[] Grouped(IEnumerable<(string? Group, Node Node)> items) => [.. items.Where(i => i.Group is null).Select(i => i.Node),
+            .. items.Where(i => i.Group is not null).GroupBy(i => i.Group!).Select(g => new Node(g.Key, Icons.Material.Outlined.Folder, Children: [.. g.Select(i => i.Node)]))];
+        var ownForms = Grouped(forms.Select(f => (f.MenuGroup, new Node(f.Title, Icons.Material.Outlined.Description, $"/f/{f.Code}", P(FormPermission.Of(f.Code, "view"))))).ToList());
+        // فهرست گزارش‌ها را سرویس فقط با آن‌هایی می‌دهد که کاربر می‌بیند (سازنده گزارش خودش را بی‌مجوز جدا می‌بیند)
+        var ownReports = Grouped(reports.Select(r => (r.MenuGroup, new Node(r.Title, Icons.Material.Outlined.Assessment, $"/r/{r.Code}"))).ToList());
+        return [.. Tree.Select(n => n.Title == FormsModule ? n with { Children = [.. ownForms, .. n.Children!] } : n.Title == ReportsModule ? n with { Children = [.. ownReports, .. n.Children!] } : n)];
     }
 
     public static readonly Node[] Tree =
@@ -220,6 +222,11 @@ public static class AppMenu
                 new("وب‌سرویس‌ها", Icons.Material.Outlined.Cloud, "/forms/connections", P(FormsPermissions.Connection)),
             ]),
         ]),
+        // گزارش‌های منتشرشده شرکت با WithForms بالای این می‌آیند
+        new(ReportsModule, Icons.Material.Outlined.QueryStats, Children:
+        [
+            new("گزارش‌ساز", Icons.Material.Outlined.AutoGraph, "/report-builder", P(FormsPermissions.Report)),
+        ]),
         new("اطلاعات پایه", Icons.Material.Outlined.Storage, Children:
         [
             new("مشخصات شرکت", Icons.Material.Outlined.Business, "/base/company", P(B.Company)),
@@ -228,6 +235,7 @@ public static class AppMenu
             new("جدول‌های پایه", Icons.Material.Outlined.ListAlt, "/base/lookups", P(B.Lookups)),
             new("بانک‌ها", Icons.Material.Outlined.AccountBalance, "/base/banks", P(B.Banks)),
             new("تنظیمات سالانه", Icons.Material.Outlined.EditCalendar, "/base/year-settings", P(B.VatRates, AS.Groups)),
+            new("تقویم کاری", Icons.Material.Outlined.CalendarMonth, "/base/calendar", P(B.Calendar)),
         ]),
         new("مدیریت سیستم", Icons.Material.Outlined.AdminPanelSettings, Expanded: false, Children:
         [
@@ -360,7 +368,9 @@ public static class AppMenu
         ("/base/lookups", P(B.Lookups)),
         ("/base/banks", P(B.Banks)),
         ("/base/year-settings", P(B.VatRates, AS.Groups)),
+        ("/base/calendar", P(B.Calendar)),
         ("/base/company", P(B.Company)),
+        ("/report-builder", P(FormsPermissions.Report)),
         ("/forms/queries", P(FormsPermissions.Query)),
         ("/forms/connections", P(FormsPermissions.Connection)),
         ("/forms", P(FormsPermissions.Design)),

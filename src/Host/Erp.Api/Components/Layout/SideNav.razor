@@ -55,7 +55,7 @@
 
     private async Task LoadFormsAsync()
     {
-        var next = AppMenu.WithForms(await FormMenu.ItemsAsync());
+        var next = AppMenu.WithForms(await FormMenu.ItemsAsync(), await FormMenu.ReportsAsync());
         if (next == _tree) return;
         var open = _module?.Title;
         _tree = next;

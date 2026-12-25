@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Forms.Application;
 
 /// <summary>طراحی فرم‌های شرکت: ساخت (خالی، از الگو یا کپی)، ذخیره طرح، انتشار نسخه، غیرفعال و حذف.</summary>
-public class FormDesignService(IFormsDbContext db, IAccessControl access, ICurrentUser user, TimeProvider clock, ActionRunner actions)
+public class FormDesignService(IFormsDbContext db, IAccessControl access, ICurrentUser user, TimeProvider clock, ActionRunner actions, IWorkCalendar calendar)
 {
     public async Task<List<FormListItemDto>> ListAsync(CancellationToken ct)
     {
@@ -26,7 +26,7 @@ public class FormDesignService(IFormsDbContext db, IAccessControl access, ICurre
     {
         access.Demand(FormsPermissions.Design);
         var f = await LoadAsync(id, false, ct);
-        var definition = FormDefinition.Parse(f.DraftJson);
+        var definition = FormDefinition.Parse(f.DraftJson).With(await calendar.GetAsync(ct));
         return new FormDesignDto(f.Id, f.Code, f.Title, f.MenuGroup, f.Description, f.IsActive, f.CurrentVersion, f.HasUnpublishedChanges, await db.Records.CountAsync(r => r.FormId == id, ct),
             definition, definition.Errors());
     }
@@ -208,7 +208,7 @@ public class FormReferenceService(IFormsDbContext db, IAccessControl access)
 }
 
 /// <summary>پر کردن فرم‌های شرکت. مجوز هر فرم جداست (<see cref="FormPermission"/>) و «فقط اسناد خودش» هم رعایت می‌شود.</summary>
-public class FormRecordService(IFormsDbContext db, FormReferenceService references, IAccessControl access, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, ActionRunner actions, ProcessRuntime processes)
+public class FormRecordService(IFormsDbContext db, FormReferenceService references, IAccessControl access, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, ActionRunner actions, ProcessRuntime processes, IWorkCalendar calendar)
 {
     /// <summary>تعداد رکوردی که فهرست یک‌جا می‌آورد؛ بیشتر از آن با پیام و فیلتر.</summary>
     public const int ListLimit = 1000;
@@ -219,7 +219,7 @@ public class FormRecordService(IFormsDbContext db, FormReferenceService referenc
     {
         var form = await FormAsync(code, "create", ct);
         if (!form.IsActive) throw new DomainException($"فرم «{form.Title}» غیرفعال است و رکورد تازه نمی‌گیرد.");
-        var view = View(form, form.CurrentVersion!.Value);
+        var view = await ViewAsync(form, form.CurrentVersion!.Value, ct);
         var values = await DefaultsAsync(view.Definition, ct);
         if (link is { } l && view.Definition.Fields.Where(f => f.Type == FieldType.AppDocument).OrderBy(f => f.Source == l.Entity ? 0 : 1).FirstOrDefault(f => f.Source is null || f.Source == l.Entity) is { } target)
             (values[target.Key].RefId, values[target.Key].Title, values[target.Key].Text) = (l.Id, l.Title, l.Url);
@@ -270,7 +270,7 @@ public class FormRecordService(IFormsDbContext db, FormReferenceService referenc
         else
         {
             var form = await FormAsync(code, "create", ct);
-            result = await RunEventAsync(actions, View(form, form.CurrentVersion!.Value).Definition, request, Extra(form.Title, null, request.Date), false, ct);
+            result = await RunEventAsync(actions, (await ViewAsync(form, form.CurrentVersion!.Value, ct)).Definition, request, Extra(form.Title, null, request.Date), false, ct);
         }
         await tx.CommitAsync(ct);
         return result;
@@ -309,7 +309,7 @@ public class FormRecordService(IFormsDbContext db, FormReferenceService referenc
             Demand(form, "view");
             access.DemandOwner(record.CreatedBy);
         }
-        return new FormRecordDto(record.Id, View(form, record.VersionNo), record.RecordNo, PersianDate.ToPersian(record.RecordDate), record.CreatedByName, record.CreatedAt, record.ToValues(),
+        return new FormRecordDto(record.Id, await ViewAsync(form, record.VersionNo, ct), record.RecordNo, PersianDate.ToPersian(record.RecordDate), record.CreatedByName, record.CreatedAt, record.ToValues(),
             await processes.LockReasonAsync(SubjectReader.FormRecord, id, ct));
     }
 
@@ -317,7 +317,7 @@ public class FormRecordService(IFormsDbContext db, FormReferenceService referenc
     public async Task<FormRecordListDto> ListAsync(string code, string? term, string? from, string? to, CancellationToken ct, int limit = ListLimit)
     {
         var form = await FormAsync(code, "view", ct);
-        var view = View(form, form.CurrentVersion!.Value);
+        var view = await ViewAsync(form, form.CurrentVersion!.Value, ct);
         var query = db.Records.AsNoTracking().Where(r => r.FormId == form.Id);
         if (access.OwnDocsOnly) query = query.Where(r => r.CreatedBy == access.UserId);
         if (PersianDate.TryParse(from, out var start)) query = query.Where(r => r.RecordDate >= start);
@@ -343,7 +343,7 @@ public class FormRecordService(IFormsDbContext db, FormReferenceService referenc
         var form = await FormAsync(code, "create", ct);
         if (!form.IsActive) throw new DomainException($"فرم «{form.Title}» غیرفعال است و رکورد تازه نمی‌گیرد.");
         var version = form.CurrentVersion!.Value;
-        return (await InsertAsync(form, version, View(form, version).Definition, PersianDate.Parse(r.Date), r.Values, ct, submit)).Id;
+        return (await InsertAsync(form, version, (await ViewAsync(form, version, ct)).Definition, PersianDate.Parse(r.Date), r.Values, ct, submit)).Id;
     }
 
     private async Task<FormRecord> InsertAsync(CustomForm form, int version, FormDefinition definition, DateOnly date, FormValues input, CancellationToken ct, bool submit = false)
@@ -376,7 +376,7 @@ public class FormRecordService(IFormsDbContext db, FormReferenceService referenc
         var form = await db.Forms.AsNoTracking().Include(f => f.Versions).FirstOrDefaultAsync(f => f.Code == code && f.CurrentVersion != null, ct) ?? throw new DomainException("فرمی که باید ساخته شود حذف شده یا منتشر نشده است.");
         if (!form.IsActive) throw new DomainException($"فرم «{form.Title}» غیرفعال است و رکورد تازه نمی‌گیرد.");
         var version = form.CurrentVersion!.Value;
-        var definition = View(form, version).Definition;
+        var definition = (await ViewAsync(form, version, ct)).Definition;
         var values = await DefaultsAsync(definition, ct);
         fill((definition, values));
         try
@@ -394,7 +394,7 @@ public class FormRecordService(IFormsDbContext db, FormReferenceService referenc
         var record = await db.Records.Include(r => r.Values).FirstOrDefaultAsync(r => r.Id == id, ct) ?? throw new DomainException("رکوردی که باید به‌روز شود حذف شده است.");
         var form = await db.Forms.AsNoTracking().Include(f => f.Versions).FirstAsync(f => f.Id == record.FormId, ct);
         if (!fromProcess && await processes.LockReasonAsync(SubjectReader.FormRecord, id, ct) is { } reason) throw new DomainException($"{FormReferenceService.RecordTitle(form.Title, record.RecordNo)}: {reason}");
-        var definition = View(form, record.VersionNo).Definition;
+        var definition = (await ViewAsync(form, record.VersionNo, ct)).Definition;
         var (before, values) = (record.ToValues(), record.ToValues());
         change((definition, values));
         var next = await PrepareAsync(definition, values, before, form.Title, record.RecordNo, record.RecordDate, ct);
@@ -408,7 +408,7 @@ public class FormRecordService(IFormsDbContext db, FormReferenceService referenc
     {
         var (form, record) = await RecordAsync(id, "edit", ct);
         if (await processes.LockReasonAsync(SubjectReader.FormRecord, id, ct) is { } reason) throw new DomainException(reason);
-        var definition = View(form, record.VersionNo).Definition;
+        var definition = (await ViewAsync(form, record.VersionNo, ct)).Definition;
         var date = PersianDate.Parse(r.Date);
         var values = await PrepareAsync(definition, r.Values, record.ToValues(), form.Title, record.RecordNo, date, ct);
         record.ChangeDate(date, clock.GetUtcNow().UtcDateTime);
@@ -464,6 +464,6 @@ public class FormRecordService(IFormsDbContext db, FormReferenceService referenc
             throw new ForbiddenException($"شما مجوز «{form.Title} - {FormPermission.Actions.First(a => a.Action == action).Title}» را ندارید.");
     }
 
-    private static FormViewDto View(CustomForm form, int version) =>
-        new(form.Code, form.Title, form.Description, version, FormDefinition.Parse(form.Versions.First(v => v.VersionNo == version).DefinitionJson), form.IsActive);
+    private async Task<FormViewDto> ViewAsync(CustomForm form, int version, CancellationToken ct) =>
+        new(form.Code, form.Title, form.Description, version, FormDefinition.Parse(form.Versions.First(v => v.VersionNo == version).DefinitionJson).With(await calendar.GetAsync(ct)), form.IsActive);
 }

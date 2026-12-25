@@ -84,13 +84,17 @@ public sealed class ProcessEngine(IProcessHost host)
         if (Conclude(node, all, outcome) is not { } final)
         {
             // در تأیید نوبتی نفر بعد
-            if (ModeOf(node) == TaskMode.Sequence) all.Where(t => t.State == TaskState.Waiting).OrderBy(t => t.OrderNo).FirstOrDefault()?.Open(node.DueHours, host.NowUtc);
+            if (ModeOf(node) == TaskMode.Sequence) all.Where(t => t.State == TaskState.Waiting).OrderBy(t => t.OrderNo).FirstOrDefault()?.Open(After(run, node, node.DueHours), host.NowUtc);
             return;
         }
         foreach (var t in all.Where(t => t.State is TaskState.Open or TaskState.Waiting)) t.Cancel();
         task.Token.Leave(TokenStatus.Passed, host.NowUtc);
         await EnterAsync(run, final.Next, node.Key, ct);
     }
+
+    /// <summary>پایان یک مدت از الان، با تقویم کاری شرکت؛ بدون تقویم همان ساعت‌های معمولی.</summary>
+    private DateTime? After(ProcessRun run, ProcessNode node, int? hours) =>
+        hours is not int h ? null : node.CalendarDays ? host.NowUtc.AddHours(h) : run.Form.Calendar.AddHoursUtc(host.NowUtc, h);
 
     private static TaskMode ModeOf(ProcessNode node) => node.Assignee?.Kind == AssigneeKind.ManagerChain ? TaskMode.Sequence : node.Mode;
 
@@ -141,7 +145,7 @@ public sealed class ProcessEngine(IProcessHost host)
                 case NodeKind.Wait:
                     token.DueAt = node.Wait switch
                     {
-                        WaitMode.Duration => host.NowUtc.AddHours(node.WaitHours ?? 0),
+                        WaitMode.Duration => After(run, node, node.WaitHours ?? 0),
                         // شروع همان روز به وقت ایران
                         WaitMode.UntilDate => run.Values[node.WaitField ?? ""].Date is { } d ? PersianDate.IranDayStartUtc(d) : host.NowUtc,
                         _ => host.NowUtc + CheckEvery, // شرط هر چند دقیقه دوباره سنجیده می‌شود
@@ -194,7 +198,7 @@ public sealed class ProcessEngine(IProcessHost host)
         // «هر کدام زودتر» یک کار مشترک است
         if (mode == TaskMode.Any && slots.Count > 1)
             slots = [new AssigneeSlot(string.Join("، ", slots.Select(s => s.Role).OfType<string>().Distinct()) is { Length: > 0 } r ? r : null, slots.SelectMany(s => s.People).DistinctBy(p => (p.EmployeeId, p.EmployeeId is null ? p.UserId : null)).ToList())];
-        for (var i = 0; i < slots.Count; i++) run.Instance.AddTask(token, node, slots[i], i + 1, mode != TaskMode.Sequence || i == 0, host.NowUtc);
+        for (var i = 0; i < slots.Count; i++) run.Instance.AddTask(token, node, slots[i], i + 1, mode != TaskMode.Sequence || i == 0, After(run, node, node.DueHours), host.NowUtc);
         return null;
     }
 

@@ -1,0 +1,238 @@
+@* گام چیدن: فیلدها کنار، و سه جا برای گذاشتنشان: دسته‌های ردیف، ستون‌های چرخشی و ستون‌های گزارش. *@
+@using Erp.SharedKernel.Reports
+@inject ISnackbar Snackbar
+
+<div class="report-layout">
+    <MudPaper Class="pa-3 designer-tools" Elevation="1">
+        <MudText Typo="Typo.subtitle2" Class="mb-1">فیلدها</MudText>
+        <MudTextField T="string" @bind-Value="_find" Immediate="true" Placeholder="جستجو" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="جستجوی فیلد" />
+        <div class="mt-2">
+            @foreach (var f in Fields.Where(f => string.IsNullOrWhiteSpace(_find) || f.Title.Contains(PersianText.NormalizeOrNull(_find) ?? "")))
+            {
+                <div class="source-field" @key="f.Name">
+                    <button type="button" class="designer-tool" title="افزودن به ستون‌ها" @onclick="() => AddColumn(f)"><MudIcon Icon="@FieldTypeInfo.Of(f.Type).Icon" Size="Size.Small" /><span>@f.Title</span></button>
+                    <MudIconButton Icon="@Icons.Material.Outlined.TableRows" Size="Size.Small" OnClick="() => AddGroup(f)" title="دسته‌بندی ردیف‌ها" aria-label="@($"دسته‌بندی با {f.Title}")" />
+                    <MudIconButton Icon="@Icons.Material.Outlined.ViewColumn" Size="Size.Small" OnClick="() => SetPivot(f)" title="هر مقدارش یک ستون" aria-label="@($"ستون کردن {f.Title}")" />
+                </div>
+            }
+        </div>
+    </MudPaper>
+    <div class="report-arrange">
+        <MudPaper Class="pa-4 mb-3" Elevation="1">
+            <MudText Typo="Typo.subtitle2">ردیف‌ها به تفکیکِ</MudText>
+            @if (Def.Groups.Count == 0) { <MudText Typo="Typo.body2" Color="Color.Secondary">دسته‌بندی ندارد؛ هر ردیف داده یک ردیف گزارش است. برای جمع زدن (مثلاً هر مشتری یا هر ماه) دکمه <MudIcon Icon="@Icons.Material.Outlined.TableRows" Size="Size.Small" Style="vertical-align:middle" /> کنار فیلد را بزنید.</MudText> }
+            @foreach (var (g, i) in Def.Groups.Select((g, i) => (g, i)))
+            {
+                <div class="report-part" @key="g">
+                    <span class="wizard-no">@(i + 1)</span>
+                    @GroupEditor(g)
+                    <MudIconButton Icon="@Icons.Material.Outlined.KeyboardArrowUp" Size="Size.Small" Disabled="i == 0" OnClick="() => Set(() => Move(Def.Groups, i, -1))" aria-label="بالاتر" />
+                    <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="() => RemoveGroup(g)" aria-label="برداشتن دسته" />
+                </div>
+            }
+            @if (Def.Groups.Count == 2) { <MudSwitch T="bool" Value="!Def.Flat" ValueChanged="v => Set(() => Def.Flat = !v)" Label="دسته دوم زیر اولی باز و بسته شود" Color="Color.Primary" /> }
+            @if (Def.Pivot is { } p)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-3">و هر مقدارِ این فیلد یک ستون</MudText>
+                <div class="report-part">
+                    @GroupEditor(p)
+                    <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="RemovePivot" aria-label="برداشتن ستون‌های چرخشی" />
+                </div>
+            }
+        </MudPaper>
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                <MudText Typo="Typo.subtitle2">ستون‌ها</MudText><MudSpacer />
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Outlined.Functions" OnClick="AddFormula">ستون محاسباتی</MudButton>
+                @if (Def.IsSummary) { <MudButton Size="Size.Small" StartIcon="@Icons.Material.Outlined.Tag" OnClick="() => Set(() => Def.AddColumn(null, ReportAgg.Count))">تعداد ردیف</MudButton> }
+            </MudStack>
+            @if (Def.Columns.Count == 0) { <div class="designer-empty mt-2"><MudText>روی فیلدهای کنار بزنید تا ستون شوند.</MudText></div> }
+            @foreach (var (c, i) in Def.Columns.Select((c, i) => (c, i)))
+            {
+                var field = Fields.FirstOrDefault(f => f.Name == c.Field);
+                var formula = field is null && c.Field is null && c.Agg == ReportAgg.None;
+                <div class="report-part" @key="c.Key">
+                    <MudTextField T="string" Value="c.Title" ValueChanged="@(v => Set(() => c.Title = v ?? ""))" Label="@(formula ? "عنوان ستون محاسباتی" : c.Agg == ReportAgg.Count ? "عنوان تعداد" : field?.Title ?? "فیلد حذف‌شده")" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" Class="part-title" />
+                    @if (formula) { <FormulaField Value="@c.Formula" ValueChanged="v => Set(() => c.Formula = v)" Catalog="Variables(c)" /> }
+                    else if (field is not null && (Def.IsSummary || field.Type.IsNumeric()))
+                    {
+                        <MudSelect T="ReportAgg" Value="c.Agg" ValueChanged="v => Set(() => SetAgg(c, field, v))" Label="@(Def.IsSummary ? "محاسبه" : "پایین ستون")" ToStringFunc="@(a => AggTitle(a, field))" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="part-small">
+                            @foreach (var a in Aggs(field)) { <MudSelectItem T="ReportAgg" Value="a">@AggTitle(a, field)</MudSelectItem> }
+                        </MudSelect>
+                    }
+                    else if (field?.Type == FieldType.Date) { @UnitSelect(c.Unit, u => c.Unit = u) }
+                    <MudMenu Icon="@Icons.Material.Outlined.Tune" Size="Size.Small" AriaLabel="@($"تنظیم {c.Title}")" Dense="true">
+                        <MudMenuItem OnClick="() => _settings = c">سرگروه و شکل نمایش</MudMenuItem>
+                        <MudMenuItem OnClick="() => Set(() => c.Hidden = !c.Hidden)">@(c.Hidden ? "نشان دادن" : "پنهان؛ فقط در محاسبه")</MudMenuItem>
+                        <MudMenuItem OnClick="() => Set(() => Copy(c, i))">کپی</MudMenuItem>
+                    </MudMenu>
+                    <MudIconButton Icon="@Icons.Material.Outlined.KeyboardArrowUp" Size="Size.Small" Disabled="i == 0" OnClick="() => Set(() => Move(Def.Columns, i, -1))" aria-label="جلوتر" />
+                    <MudIconButton Icon="@Icons.Material.Outlined.KeyboardArrowDown" Size="Size.Small" Disabled="i == Def.Columns.Count - 1" OnClick="() => Set(() => Move(Def.Columns, i, 1))" aria-label="عقب‌تر" />
+                    <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="() => Set(() => RemoveColumn(c))" aria-label="@($"حذف {c.Title}")" />
+                    @if (c.Hidden || c.Header is not null || c.Kind is not null) { <div class="part-note muted">@Note(c)</div> }
+                </div>
+            }
+        </MudPaper>
+    </div>
+</div>
+
+<MudDialog Visible="_settings is not null" VisibleChanged="v => { if (!v) _settings = null; }" Options="new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@_settings?.Title</MudText></TitleContent>
+    <DialogContent>
+        @if (_settings is { } s)
+        {
+            <MudTextField T="string" Value="s.Header" ValueChanged="v => Set(() => s.Header = string.IsNullOrWhiteSpace(v) ? null : v)" Label="سرگروه" HelperText="ستون‌های پشت سر هم با یک سرگروه، زیر یک عنوان می‌آیند" MaxLength="60" Disabled="Def.Pivot is not null" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudSelect T="ReportColumnKind?" Value="s.Kind" ValueChanged="v => Set(() => s.Kind = v)" Label="شکل نمایش" ToStringFunc="KindTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="mt-3">
+                <MudSelectItem T="ReportColumnKind?" Value="null">@KindTitle(null)</MudSelectItem>
+                @foreach (var k in Enum.GetValues<ReportColumnKind>()) { <MudSelectItem T="ReportColumnKind?" Value="k">@KindTitle(k)</MudSelectItem> }
+            </MudSelect>
+        }
+    </DialogContent>
+    <DialogActions><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => _settings = null">بستن</MudButton></DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter, EditorRequired] public ReportDefinition Def { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlyList<ReportSourceField> Fields { get; set; } = [];
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private string? _find;
+    private ReportField? _settings;
+
+    private Task Set(Action set)
+    {
+        set();
+        return Changed.InvokeAsync();
+    }
+
+    private static void Move<T>(List<T> list, int from, int by)
+    {
+        var x = list[from];
+        list.RemoveAt(from);
+        list.Insert(from + by, x);
+    }
+
+    // ---------- دسته ----------
+
+    private RenderFragment GroupEditor(ReportGroup g) => @<text>
+        <MudTextField T="string" Value="@(g.Title ?? TitleOf(g.Field))" ValueChanged="v => Set(() => g.Title = string.IsNullOrWhiteSpace(v) || v == TitleOf(g.Field) ? null : v)" Label="@(TitleOf(g.Field) ?? "فیلد حذف‌شده")" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" Class="part-title" />
+        @if (Fields.FirstOrDefault(f => f.Name == g.Field)?.Type == FieldType.Date) { @UnitSelect(g.Unit, u => g.Unit = u) }
+    </text>;
+
+    private RenderFragment UnitSelect(DateUnit unit, Action<DateUnit> set) =>
+        @<MudSelect T="DateUnit" Value="unit" ValueChanged="v => Set(() => set(v))" Label="به دقتِ" ToStringFunc="ReportDefinition.TitleOf" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="part-small">
+            @foreach (var u in Enum.GetValues<DateUnit>()) { <MudSelectItem T="DateUnit" Value="u">@ReportDefinition.TitleOf(u)</MudSelectItem> }
+        </MudSelect>;
+
+    private string? TitleOf(string name) => Fields.FirstOrDefault(f => f.Name == name)?.Title;
+
+    private Task AddGroup(ReportSourceField f)
+    {
+        if (Def.Groups.Any(g => g.Field == f.Name && f.Type != FieldType.Date)) return Task.CompletedTask;
+        if (Def.Groups.Count == ReportDefinition.MaxGroups) { Snackbar.Add($"حداکثر {ReportDefinition.MaxGroups} دسته ممکن است.", Severity.Warning); return Task.CompletedTask; }
+        return Set(() =>
+        {
+            Def.Groups.Add(new ReportGroup { Field = f.Name, Unit = f.Type == FieldType.Date ? DateUnit.Month : DateUnit.Day });
+            Summarize(f.Name);
+        });
+    }
+
+    private Task SetPivot(ReportSourceField f) => Set(() =>
+    {
+        Def.Pivot = new ReportGroup { Field = f.Name, Unit = f.Type == FieldType.Date ? DateUnit.Month : DateUnit.Day };
+        Def.Landscape = true;
+        Summarize(f.Name);
+    });
+
+    /// <summary>گزارش ریز که دسته‌بندی شد: عددها جمع می‌شوند و ستون‌های متنی (که دیگر در یک ردیف یک مقدار ندارند) برداشته می‌شوند.</summary>
+    private void Summarize(string grouped)
+    {
+        var removed = new List<string>();
+        foreach (var c in Def.Columns.Where(c => c.Field is not null && c.Agg == ReportAgg.None).ToList())
+        {
+            if (Fields.FirstOrDefault(f => f.Name == c.Field) is { } f && f.Type.IsNumeric()) { c.Agg = ReportAgg.Sum; continue; }
+            if (c.Field != grouped) removed.Add(c.Title);
+            RemoveColumn(c);
+        }
+        if (Def.Columns.Count == 0) Def.AddColumn(null, ReportAgg.Count);
+        if (removed.Count > 0) Snackbar.Add($"ستون‌های {string.Join("، ", removed)} برداشته شد؛ در گزارش جمع‌زده هر ردیف چند مقدار از آن‌ها دارد. اگر لازم است، دسته بگذاریدشان یا دوباره با «آخرین» اضافه کنید.", Severity.Info);
+        FixSort();
+    }
+
+    private Task RemoveGroup(ReportGroup g) => Set(() =>
+    {
+        Def.Groups.Remove(g);
+        Relax();
+        FixSort();
+    });
+
+    private Task RemovePivot() => Set(() =>
+    {
+        Def.Pivot = null;
+        Relax();
+    });
+
+    /// <summary>آخرین دسته که رفت، گزارش دوباره ریز می‌شود.</summary>
+    private void Relax()
+    {
+        if (Def.IsSummary) return;
+        Def.Columns.RemoveAll(c => c.Agg is ReportAgg.Count or ReportAgg.CountDistinct or ReportAgg.Share);
+        foreach (var c in Def.Columns.Where(c => c.Agg != ReportAgg.Sum)) c.Agg = ReportAgg.None;
+        FixSort();
+    }
+
+    private void FixSort()
+    {
+        if (Def.SortBy is { } s && Def.Columns.All(c => c.Key != s) && (s[0] != 'G' || int.Parse(s[1..]) > Def.Groups.Count)) (Def.SortBy, Def.SortDesc) = (null, false);
+        Def.Chart.RemoveAll(k => Def.Columns.All(c => c.Key != k));
+    }
+
+    // ---------- ستون ----------
+
+    private Task AddColumn(ReportSourceField f) => Set(() =>
+    {
+        var agg = Def.IsSummary ? ReportDefinition.AggsOf(f.Type)[0] : ReportAgg.None;
+        Def.AddColumn(f, agg, AutoTitle(agg, f));
+    });
+
+    private Task AddFormula() => Set(() => Def.AddColumn(null, title: "محاسبه"));
+
+    private void RemoveColumn(ReportField c)
+    {
+        Def.Columns.Remove(c);
+        FixSort();
+    }
+
+    private void Copy(ReportField c, int index)
+    {
+        var copy = Def.AddColumn(null, c.Agg, $"{c.Title} ۲", x => (x.Field, x.Unit, x.Formula, x.Kind, x.Header) = (c.Field, c.Unit, c.Formula, c.Kind, c.Header));
+        Def.Columns.Remove(copy);
+        Def.Columns.Insert(index + 1, copy);
+    }
+
+    private static void SetAgg(ReportField c, ReportSourceField f, ReportAgg agg)
+    {
+        // عنوانی که خود برنامه گذاشته با محاسبه عوض می‌شود
+        if (c.Title == AutoTitle(c.Agg, f)) c.Title = AutoTitle(agg, f);
+        c.Agg = agg;
+    }
+
+    private static string AutoTitle(ReportAgg agg, ReportSourceField f) => agg switch
+    {
+        ReportAgg.CountDistinct => $"تعداد {f.Title}", ReportAgg.Average => $"میانگین {f.Title}", ReportAgg.Min => f.Type.IsNumeric() ? $"کمترین {f.Title}" : $"اولین {f.Title}",
+        ReportAgg.Max => f.Type.IsNumeric() ? $"بیشترین {f.Title}" : $"آخرین {f.Title}", ReportAgg.Share => $"درصد {f.Title}", _ => f.Title,
+    };
+
+    private IEnumerable<ReportAgg> Aggs(ReportSourceField f) => Def.IsSummary ? ReportDefinition.AggsOf(f.Type) : [ReportAgg.None, ReportAgg.Sum, ReportAgg.Average, ReportAgg.Min, ReportAgg.Max];
+
+    private static string AggTitle(ReportAgg a, ReportSourceField f) => a == ReportAgg.None ? f.Type == FieldType.Amount ? "خودکار (جمع)" : "بدون جمع" : ReportDefinition.TitleOf(a);
+
+    private List<FormulaVariableDto> Variables(ReportField c) => Def.Variables(c).Select(v => new FormulaVariableDto(v.Code, v.Title, v.Group)).ToList();
+
+    private static string KindTitle(ReportColumnKind? k) => k switch
+    {
+        null => "خودکار", ReportColumnKind.Text => "متن", ReportColumnKind.Code => "کد یا تاریخ", ReportColumnKind.Number => "عدد", ReportColumnKind.Amount => "مبلغ", _ => "درصد",
+    };
+
+    private static string Note(ReportField c) => string.Join("، ", new[] { c.Hidden ? "پنهان" : null, c.Header is null ? null : $"زیر «{c.Header}»", c.Kind is null ? null : $"به شکل {KindTitle(c.Kind)}" }.OfType<string>());
+}

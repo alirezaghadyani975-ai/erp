@@ -18,6 +18,13 @@ public sealed record QueryResult(List<QueryField> Columns, List<object?[]> Rows,
 public interface IQueryRunner
 {
     Task<QueryResult> RunAsync(string sql, IReadOnlyList<QueryField> inputs, IReadOnlyDictionary<string, FieldValue> values, int maxRows, CancellationToken ct);
+
+    /// <summary>اجرای گزارش: مهلت بیشتر و نام آزاد ستون‌ها.</summary>
+    /// <param name="procedure"><paramref name="text"/> نام روالی در schema rep است؛ هر تغییری که روال بدهد برگردانده می‌شود.</param>
+    Task<QueryResult> RunReportAsync(string text, bool procedure, IReadOnlyList<QueryField> inputs, IReadOnlyDictionary<string, FieldValue> values, int maxRows, CancellationToken ct);
+
+    /// <summary>روال‌های schema rep با ورودی‌هایشان.</summary>
+    Task<List<ProcedureInfo>> ProceduresAsync(CancellationToken ct);
 }
 
 /// <summary>پرس‌وجویی که طراح فرم و فرایند انتخاب می‌کند.</summary>
@@ -311,7 +318,7 @@ public class AiAssistService(IFormsDbContext db, IAccessControl access)
 {
     private const string Values = """
         ValueExpr (a value): {"Mode":"Field","Field":"F1"} | {"Mode":"Formula","Formula":"F2 * F3"} | {"Mode":"Text","Text":"متن {F1}"} | {"Mode":"Today"} | {"Mode":"Me"} (current employee) | {"Mode":"Empty"} | {"Mode":"Fixed","Value":{"Text":"فوری"}} (Value has one of Text, Number, Date "yyyy-MM-dd"; YesNo is Number 1/0)
-        Formula: numbers, field keys, + - * / ( ), comparisons < <= > >= = <> (result 1/0), MIN MAX ROUND(x,n) FLOOR CEILING ABS IF(cond,a,b). Dates are day numbers. SUM_F5 = sum of table column F5, COUNT_F4 = rows of table F4. Text fields cannot be in formulas.
+        Formula: numbers, field keys, + - * / ( ), comparisons < <= > >= = <> (result 1/0), MIN MAX ROUND(x,n) FLOOR CEILING ABS IF(cond,a,b), WORKDAYS(from,to) = working days between two dates inclusive (holidays excluded), ADDWORKDAYS(date,n) = date n working days later. Dates are day numbers. SUM_F5 = sum of table column F5, COUNT_F4 = rows of table F4. Text fields cannot be in formulas.
         Condition: {"Any":false,"Clauses":[{"Key":"F2","Op":"Greater","Value":{"Number":1000}}]} — Op: Equal NotEqual Less LessOrEqual Greater GreaterOrEqual Contains Empty NotEmpty; compare with another field by "Other":"F3" instead of Value; or {"Formula":"F2 > 2 * F3"}.
         """;
 
@@ -376,7 +383,7 @@ public class AiAssistService(IFormsDbContext db, IAccessControl access)
             You design an approval / business process for a Persian (RTL) ERP. Answer with ONE JSON object only, no explanation. All titles must be Persian.
             {"Start":"Manual"|"OnCreate","StartTitle":"ارسال برای تأیید","StartWhen":Condition,"First":"N1","Nodes":[Node...],"LastKey":N,"Form":{"Fields":[...],"LastKey":N},"Gate":true|false}
             Node: {"Key":"N1","Kind":...,"Title":"...","Next":"N2",...} ; Next missing = this path ends.
-              Task (people decide): "Assignee":Assignee, "Mode":"Any"|"All"|"Sequence"|"Majority", "Outcomes":[{"Key":"O1","Title":"تأیید","Style":"Approve"|"Reject"|"Return"|"Other","Next":"N2","NoteRequired":false}], "Help":"what to do", "Fields":{"F5":"Edit"|"Required"|"Hidden"}, "EditAll":true (for returning to requester), "DueHours":48, "OnDue":"Remind"|"Escalate"|"Decide", "DueOutcome":"O1", "SkipIfNobody":true, "SkipIfRepeated":true
+              Task (people decide): "Assignee":Assignee, "Mode":"Any"|"All"|"Sequence"|"Majority", "Outcomes":[{"Key":"O1","Title":"تأیید","Style":"Approve"|"Reject"|"Return"|"Other","Next":"N2","NoteRequired":false}], "Help":"what to do", "Fields":{"F5":"Edit"|"Required"|"Hidden"}, "EditAll":true (for returning to requester), "DueHours":48 (holidays are skipped; "CalendarDays":true counts them), "OnDue":"Remind"|"Escalate"|"Decide", "DueOutcome":"O1", "SkipIfNobody":true, "SkipIfRepeated":true
               Condition: "Branches":[{"Title":"بیش از سقف","When":Condition,"Next":"N3"}] checked in order, otherwise Next
               Action: "Steps":[ActionStep...] (no Confirm, OpenPage)  ; Fork: "Branches":[{"Title":"...","Next":"N4"},...] run together ; Join: waits for all ; Wait: "Wait":"Duration","WaitHours":24 | "UntilDate","WaitField":"F3" | "UntilTrue","Until":Condition
               SubProcess: "Steps":[one CreateRecord], Next when approved, "NextRejected" ; End: "Result":"Approve"|"Reject"|"Other"
@@ -408,6 +415,38 @@ public class AiAssistService(IFormsDbContext db, IAccessControl access)
             {{(string.IsNullOrWhiteSpace(sql) ? "" : $"Current query:\n{sql}\n")}}
             Request (Persian): {{PersianText.Normalize(request)}}
             """;
+    }
+
+    /// <summary>درخواست ساختن یا تغییر یک گزارش؛ SELECT فقط برای کسی که مجوزش را دارد.</summary>
+    public async Task<string> ReportPromptAsync(string request, ReportDefinition current, List<DatasetInfoDto> datasets, CancellationToken ct)
+    {
+        access.Demand(FormsPermissions.Report);
+        var sql = access.Has(FormsPermissions.Query);
+        var text = new StringBuilder("""
+            You design a report for a Persian (RTL) ERP. Answer with ONE JSON object only, no explanation. All titles must be Persian.
+            {"Source":"Dataset","Dataset":"sales","Groups":[{"Field":"date","Unit":"Month","Title":"ماه"}],"Flat":false,"Pivot":{"Field":"customer"},"Columns":[Column...],"Filters":[Filter...],"SortBy":"C1","SortDesc":true,"Top":20,"Chart":["C1"],"Landscape":true,"Note":"..."}
+            Groups: up to 6 row groupings; empty = detail list (one row per source row, columns without Agg). Exactly 2 groups = second level opens under the first, unless "Flat":true. Pivot (optional): its values become columns (at most 36 values).
+            Unit is only for Date fields: Day, Month, Season, Year, MonthOfYear, WeekDay. SortBy is a column key or G1 (first group). Chart: one or two numeric column keys.
+            Column: {"Key":"C1","Field":"amount","Title":"فروش","Agg":"Sum"} — Agg: Sum Count CountDistinct Average Min Max Share (percent of total); Count has no Field. With Groups or Pivot every column needs an Agg or a Formula.
+              Formula column: {"Key":"C3","Title":"درصد سود","Formula":"C2 / C1 * 100","Kind":"Percent"} uses other column keys after aggregation (+ - * / ( ) MIN MAX ROUND IF); Kind: Text Code Number Amount Percent. "Hidden":true = only used in formulas. "Header":"..." groups columns under one heading.
+            Filter: {"Key":"P1","Field":"date","Ask":true,"Default":"year"} asks the user when running (dates and numbers become a from/to range; Default for dates: today month last-month season year last-year; "Required":true; "Locked":true with Default "me" on an Employee field = only the current user's rows).
+              Fixed filter: {"Key":"P2","Field":"amount","Op":"Greater","Value":{"Number":1000}} — Op: Equal NotEqual Less LessOrEqual Greater GreaterOrEqual Contains Empty NotEmpty; Value has one of Text, Number (YesNo is 1/0), Date "yyyy-MM-dd"; list of texts: "Values":["الف","ب"].
+            "LastKey" = the biggest number used in C and P keys.
+
+            Datasets (key: title | field type «title»):
+
+            """);
+        foreach (var d in datasets) text.AppendLine($"  {d.Key}: {d.Title}. {d.Description} | {string.Join(", ", d.Fields.Select(f => $"{f.Name} {f.Type} «{f.Title}»"))}");
+        if (sql)
+            text.AppendLine($$"""
+
+                If no dataset fits, write T-SQL instead: {"Source":"Sql","Sql":"SELECT ...","Inputs":[{"Name":"from","Title":"از تاریخ","Type":"Date","Default":"year"}],"Outputs":[{"Name":"amount","Title":"مبلغ","Type":"Amount"}],"Columns":[...same as above, Field = output name...],"Groups":[...]}
+                SELECT only (temp tables and variables are allowed), at most 20000 rows. Inputs are used as @from; an empty input is NULL so write (@from IS NULL OR v.DocDate >= @from). Types: Text Number Amount Date YesNo Person Employee Item CostCenter OrgUnit; references are ids and their Output has "TitleColumn" = the column that holds the name.
+                Dates are Gregorian DATE; base.Calendar(Date, PersianYear, PersianMonth, PersianDay, PersianDate) converts to Persian. Posted vouchers have fin.Vouchers.Status IN (2,3). Stock documents with DocType < 10 are receipts, others are issues. Tables:
+                {{await db.DescribeTablesAsync(ct)}}
+                """);
+        if (current.Columns.Count > 0) text.AppendLine().AppendLine("Current report, change it instead of starting over:").AppendLine(FormJson.Export(current));
+        return text.AppendLine().Append($"Request (Persian): {request}").ToString();
     }
 }
 

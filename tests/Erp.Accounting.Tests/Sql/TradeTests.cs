@@ -1,3 +1,4 @@
+using Erp.SharedKernel.Calendar;
 using Erp.Accounting.Application.FiscalYears;
 using Erp.Accounting.Application.Vouchers;
 using Erp.Accounting.Domain.Vouchers;
@@ -260,6 +261,19 @@ public class TradeTests(SqlFixture db)
         var saleRow = Assert.Single((await db.Run<SalesReportService, Erp.SharedKernel.Reports.ReportTable>(x => x.RunAsync("items", salesFilter, default))).Rows);
         Assert.Equal((4m, 1m, 9000m, 2250m, 6750m), ((decimal)saleRow["qty"]!, (decimal)saleRow["retQty"]!, (decimal)saleRow["sales"]!,
             (decimal)saleRow["returns"]!, (decimal)saleRow["net"]!));
+        // گزارش‌ساز با همان بازه و کالا همان عدد را می‌دهد (برگشت با علامت منفی)
+        {
+            var source = Erp.Forms.Application.ReportDatasets.Find("sales")!;
+            var custom = new Erp.Forms.Domain.ReportDefinition { Dataset = "sales", Groups = { new() { Field = "item" } } };
+            var (qty, net, vat) = (custom.AddColumn(source.Fields.First(x => x.Name == "quantity"), Erp.Forms.Domain.ReportAgg.Sum), custom.AddColumn(source.Fields.First(x => x.Name == "amount"), Erp.Forms.Domain.ReportAgg.Sum),
+                custom.AddColumn(source.Fields.First(x => x.Name == "vat"), Erp.Forms.Domain.ReportAgg.Sum));
+            var (when, what) = (custom.AddFilter(source.Fields.First(x => x.Name == "date")), custom.AddFilter(source.Fields.First(x => x.Name == "item")));
+            var made = Assert.Single((await db.Run<Erp.Forms.Application.ReportDesignService, Erp.Forms.Application.ReportRunDto>(x => x.PreviewAsync("فروش", custom, new()
+            {
+                [when.Key] = new() { Value = new() { Date = PersianDate.Parse("1417/04/01") }, To = new() { Date = PersianDate.Parse("1417/04/03") } }, [what.Key] = new() { Value = new() { RefId = s.Goods } },
+            }, default))).Table!.Rows);
+            Assert.Equal((3m, 6750m, 675m), ((decimal)made[qty.Key]!, (decimal)made[net.Key]!, (decimal)made[vat.Key]!));
+        }
         var vatRow = Assert.Single((await db.Run<SalesReportService, Erp.SharedKernel.Reports.ReportTable>(x => x.RunAsync("vat", salesFilter, default))).Rows);
         Assert.Equal(675m, vatRow["vat"]);                                         // ۹۰۰ − ۲۲۵
 

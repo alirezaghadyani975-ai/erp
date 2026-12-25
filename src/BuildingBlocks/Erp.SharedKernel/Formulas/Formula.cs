@@ -1,18 +1,20 @@
 using System.Globalization;
+using Erp.SharedKernel.Calendar;
 using Erp.SharedKernel.Domain;
 
 namespace Erp.SharedKernel.Formulas;
 
 /// <summary>
 /// فرمول اقلام حقوق و فرم‌های شرکت: عدد، متغیر (کد با حروف بزرگ لاتین)، + - * /، پرانتز، مقایسه (&lt; &lt;= &gt; &gt;= = &lt;&gt; نتیجه ۱ یا ۰)
-/// و تابع‌های MIN، MAX، ROUND(x, n)، FLOOR، CEILING، ABS، IF(شرط, بله, نه). بدون اجرای کد؛ فقط درخت محاسبه.
+/// و تابع‌های MIN، MAX، ROUND(x, n)، FLOOR، CEILING، ABS، IF(شرط, بله, نه)، و برای فرم‌های شرکت WORKDAYS(از, تا) تعداد روز کاری و
+/// ADDWORKDAYS(تاریخ, n) چند روز کاری بعد (تاریخ = شماره روز). بدون اجرای کد؛ فقط درخت محاسبه.
 /// </summary>
 public sealed class Formula
 {
     private static readonly Dictionary<string, (int Min, int Max)> Functions = new()
     {
         ["MIN"] = (1, 20), ["MAX"] = (1, 20), ["ROUND"] = (1, 2), ["FLOOR"] = (1, 1),
-        ["CEILING"] = (1, 1), ["ABS"] = (1, 1), ["IF"] = (3, 3)
+        ["CEILING"] = (1, 1), ["ABS"] = (1, 1), ["IF"] = (3, 3), ["WORKDAYS"] = (2, 2), ["ADDWORKDAYS"] = (2, 2)
     };
 
     private readonly Node _root;
@@ -44,9 +46,10 @@ public sealed class Formula
     }
 
     /// <summary>محاسبه با مقدار متغیرها؛ متغیر ناشناخته یا تقسیم بر صفر = DomainException.</summary>
-    public decimal Evaluate(Func<string, decimal?> variable)
+    /// <param name="calendar">تقویم کاری برای WORKDAYS و ADDWORKDAYS؛ خالی = همه روزها کاری.</param>
+    public decimal Evaluate(Func<string, decimal?> variable, WorkCalendar? calendar = null)
     {
-        try { return _root.Eval(variable); }
+        try { return _root.Eval(new Scope(variable, calendar ?? WorkCalendar.Everyday)); }
         catch (OverflowException) { throw new DomainException($"نتیجه فرمول «{Text}» بیش از حد بزرگ است."); }
     }
 
@@ -234,34 +237,38 @@ public sealed class Formula
 
     // ---------------- tree ----------------
 
+    private sealed record Scope(Func<string, decimal?> Variable, WorkCalendar Calendar);
+
+    private static DateOnly Day(decimal n) => n is >= 0 and <= 3_652_058 ? DateOnly.FromDayNumber((int)n) : throw new DomainException("تاریخ در فرمول معتبر نیست.");
+
     private abstract class Node
     {
-        public abstract decimal Eval(Func<string, decimal?> v);
+        public abstract decimal Eval(Scope v);
         public virtual void Collect(HashSet<string> vars) { }
     }
 
     private sealed class Constant(decimal value) : Node
     {
-        public override decimal Eval(Func<string, decimal?> v) => value;
+        public override decimal Eval(Scope v) => value;
     }
 
     private sealed class Variable(string name) : Node
     {
-        public override decimal Eval(Func<string, decimal?> v) =>
-            v(name) ?? throw new DomainException($"متغیر «{name}» در فرمول تعریف نشده است.");
+        public override decimal Eval(Scope v) =>
+            v.Variable(name) ?? throw new DomainException($"متغیر «{name}» در فرمول تعریف نشده است.");
 
         public override void Collect(HashSet<string> vars) => vars.Add(name);
     }
 
     private sealed class Negate(Node operand) : Node
     {
-        public override decimal Eval(Func<string, decimal?> v) => -operand.Eval(v);
+        public override decimal Eval(Scope v) => -operand.Eval(v);
         public override void Collect(HashSet<string> vars) => operand.Collect(vars);
     }
 
     private sealed class Binary(string op, Node left, Node right) : Node
     {
-        public override decimal Eval(Func<string, decimal?> v)
+        public override decimal Eval(Scope v)
         {
             var a = left.Eval(v);
             var b = right.Eval(v);
@@ -289,7 +296,7 @@ public sealed class Formula
 
     private sealed class Call(string name, List<Node> args) : Node
     {
-        public override decimal Eval(Func<string, decimal?> v)
+        public override decimal Eval(Scope v)
         {
             switch (name)
             {
@@ -311,6 +318,8 @@ public sealed class Formula
                 "MAX" => values.Max(),
                 "FLOOR" => Math.Floor(values[0]),
                 "CEILING" => Math.Ceiling(values[0]),
+                "WORKDAYS" => v.Calendar.WorkDays(Day(values[0]), Day(values[1])),
+                "ADDWORKDAYS" => Math.Abs(values[1]) > 5000 ? throw new DomainException("تعداد روز در ADDWORKDAYS بیش از حد بزرگ است.") : v.Calendar.AddWorkDays(Day(values[0]), (int)values[1]).DayNumber,
                 _ => Math.Abs(values[0])
             };
         }

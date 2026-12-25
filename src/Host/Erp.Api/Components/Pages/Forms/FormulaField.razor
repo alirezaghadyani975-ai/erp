@@ -15,12 +15,14 @@
 @code {
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string?> ValueChanged { get; set; }
-    [Parameter, EditorRequired] public FormDefinition Definition { get; set; } = null!;
+    /// <summary>فیلدهای فرم؛ یا به‌جایش <see cref="Catalog"/>.</summary>
+    [Parameter] public FormDefinition? Definition { get; set; }
+    [Parameter] public List<FormulaVariableDto>? Catalog { get; set; }
     [Parameter] public string Label { get; set; } = "فرمول";
 
     private bool _open;
     private string? _formula;
-    private List<FormulaVariableDto> Variables => Definition.Variables(null).Select(v => new FormulaVariableDto(v.Code, v.Title, v.Group)).ToList();
+    private List<FormulaVariableDto> Variables => Catalog ?? Definition!.Variables(null).Select(v => new FormulaVariableDto(v.Code, v.Title, v.Group)).ToList();
 
     private Task Apply()
     {

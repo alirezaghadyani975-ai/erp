@@ -503,7 +503,7 @@ html[data-theme=dark] .org-vacant { color: var(--mud-palette-warning); }
 .wizard-steps .current .wizard-no { background: var(--accent); border-color: var(--accent); color: var(--mud-palette-primary-text); }
 
 .template-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
-.template-card { font: inherit; color: inherit; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; text-align: start; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); cursor: pointer; }
+.template-card { font: inherit; color: inherit; display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: 4px; padding: 14px; text-align: start; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); cursor: pointer; }
 .template-card span { color: var(--muted); font-size: .82rem; line-height: 1.7; }
 .template-card:hover { background: var(--mud-palette-action-default-hover); }
 .template-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--soft); }
@@ -640,3 +640,47 @@ html[data-theme=dark] .org-vacant { color: var(--mud-palette-warning); }
 .late { color: var(--mud-palette-error); font-weight: 600; }
 @media print { .process-bar { display: none; } }
 .sql-box textarea { font-family: Consolas, 'Courier New', monospace !important; font-size: .84rem; line-height: 1.6; direction: ltr; text-align: left; }
+
+/* ---------- تقویم کاری ---------- */
+.day-toggle { font: inherit; font-size: .85rem; padding: 3px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); color: inherit; cursor: pointer; }
+.day-toggle[aria-pressed=true] { border-color: var(--mud-palette-error); color: var(--mud-palette-error); font-weight: 600; }
+.year-cal { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; align-items: start; }
+.month-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.month-card header { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.month-card header span { color: var(--muted); font-size: .8rem; }
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.month-grid .wd { color: var(--muted); font-size: .75rem; line-height: 24px; }
+.month-grid .day { font: inherit; font-size: .88rem; line-height: 30px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+.month-grid .day:hover { background: var(--mud-palette-action-default-hover); }
+.month-grid .day.off { color: var(--mud-palette-error); font-weight: 600; }
+.month-grid .day.special { border-color: currentColor; }
+.month-grid .day.tentative { border-style: dashed; }
+.month-grid .day.today { background: var(--soft); text-decoration: underline; }
+.month-note { font: inherit; font-size: .78rem; color: var(--muted); display: block; width: 100%; padding: 3px 2px; text-align: start; border: 0; background: none; cursor: pointer; }
+.month-note:hover { color: inherit; text-decoration: underline; }
+.month-note .num { display: inline-block; min-width: 18px; font-weight: 600; }
+.month-note.tentative::after { content: " (کنترل شود)"; color: var(--mud-palette-warning-darken); }
+
+/* ---------- گزارش‌ساز ---------- */
+.source-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.source-kinds .day-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; }
+.day-toggle.accent[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.report-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 12px; align-items: start; }
+.report-arrange { min-width: 0; }
+.source-field { display: flex; align-items: center; }
+.source-field .designer-tool { flex: 1; min-width: 0; cursor: pointer; }
+.source-field .designer-tool span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-field > .mud-icon-button { color: var(--muted); flex: none; }
+.report-part { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.report-part:first-of-type { border-top: 0; }
+.report-part > .wizard-no { margin-bottom: 8px; }
+.report-part > .part-title, .report-part > .value-main { flex: 1 1 200px; min-width: 160px; }
+.report-part > .part-small, .report-part > .mud-select { flex: 0 1 170px; min-width: 130px; }
+.report-part > .mud-menu { display: flex; align-items: center; height: 26px; }
+.report-layout .designer-tools { max-height: 470px; }
+.report-part > .part-check { flex: none; margin-bottom: 2px; }
+.report-part > .part-note { flex-basis: 100%; font-size: .8rem; }
+.output-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 18px; }
+.output-grid .mud-select { flex: 0 0 140px; }
+.sql-sample { margin: 10px 0; padding: 10px 12px; border-radius: 6px; background: var(--soft); font-family: Consolas, 'Courier New', monospace; font-size: .8rem; white-space: pre-wrap; text-align: left; }
+@media (max-width: 900px) { .report-layout { grid-template-columns: minmax(0, 1fr); } .report-layout .designer-tools { position: static; max-height: 300px; display: block; } .output-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -1,0 +1,219 @@
+@* گام اول گزارش‌ساز: منبع آماده، متن SELECT (یا متن چسبانده‌شده یک روال) و روال schema rep. *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject AppSession Session
+
+@if (Session.Has(FormsPermissions.Query))
+{
+    <div class="source-kinds mb-3" role="group" aria-label="نوع منبع">
+        @foreach (var (kind, title, icon) in Kinds)
+        {
+            <button type="button" class="day-toggle accent" aria-pressed="@(Def.Source == kind ? "true" : "false")" @onclick="() => SetSourceAsync(kind)"><MudIcon Icon="@icon" Size="Size.Small" /> @title</button>
+        }
+    </div>
+}
+
+@if (Def.Source == ReportSource.Dataset)
+{
+    <MudTextField T="string" @bind-Value="_find" Immediate="true" Placeholder="جستجوی منبع یا فیلد" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:320px" Class="mb-2" aria-label="جستجوی منبع" />
+    @foreach (var group in Datasets.Where(Matches).GroupBy(d => d.Group))
+    {
+        <div class="step-section mt-2 mb-1">@group.Key</div>
+        <div class="template-cards">
+            @foreach (var d in group)
+            {
+                <button type="button" class="template-card @(Def.Dataset == d.Key ? "selected" : null)" @key="d.Key" aria-pressed="@(Def.Dataset == d.Key ? "true" : "false")" @onclick="() => PickAsync(d)"><b>@d.Title</b><span>@d.Description</span></button>
+            }
+        </div>
+    }
+    @if (Datasets.Count == 0) { <MudAlert Severity="Severity.Info">منبعی که مجوز دیدن داده‌اش را داشته باشید پیدا نشد؛ برای ساختن گزارش از هر بخش، مجوز گزارش همان بخش لازم است.</MudAlert> }
+}
+else
+{
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-4" Elevation="1">
+                @if (Def.Source == ReportSource.Sql)
+                {
+                    <MudTextField T="string" Value="Def.Sql" ValueChanged="SetSql" Label="متن SELECT، یا متن کامل یک روال (CREATE PROCEDURE ...)" Lines="16" Class="code sql-box" spellcheck="false" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        فقط خواندن ممکن است، با مهلت دو دقیقه و حداکثر @ReportEngine.MaxRows.ToString("#,0") ردیف. متغیر و جدول موقت هم مجاز است. ورودی‌ها با @("@") شروع می‌شوند و ورودی خالی NULL است، مثلاً:
+                        <span class="code" dir="ltr">WHERE (@("@from") IS NULL OR v.DocDate &gt;= @("@from"))</span>
+                    </MudText>
+                }
+                else
+                {
+                    <MudSelect T="string" Value="Def.Procedure" ValueChanged="PickProcedure" Label="روال" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="code">
+                        @foreach (var p in _procedures ?? []) { <MudSelectItem T="string" Value="p.Name">@p.Name</MudSelectItem> }
+                    </MudSelect>
+                    @if (_procedures is { Count: 0 }) { <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">هنوز روالی در schema rep نیست.</MudAlert> }
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">روال را در SQL Server Management Studio با همین schema بسازید، یا روال موجود را به آن ببرید. هر تغییری که روال در داده بدهد بعد از اجرا برگردانده می‌شود، پس فقط برای گزارش است.</MudText>
+                    <pre class="sql-sample" dir="ltr">@Sample</pre>
+                    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Outlined.Refresh" OnClick="LoadProceduresAsync">تازه کردن فهرست</MudButton>
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4" Elevation="1">
+                <MudText Typo="Typo.subtitle2">ورودی‌ها</MudText>
+                @if (Def.Inputs.Count == 0) { <MudText Typo="Typo.body2" Color="Color.Secondary">ورودی ندارد؛ از متن خودش پیدا می‌شود.</MudText> }
+                @foreach (var i in Def.Inputs)
+                {
+                    <div class="outcome-card mt-2" @key="i">
+                        <MudTextField T="string" Value="i.Title" ValueChanged="@(v => Set(() => i.Title = v ?? ""))" Label="@($"عنوان @{i.Name}")" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End">
+                            <MudSelect T="FieldType" Value="i.Type" ValueChanged="v => Set(() => (i.Type, i.Default, i.Locked) = (v, null, false))" Label="نوع" ToStringFunc="TypeTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                @foreach (var t in InputTypes) { <MudSelectItem T="FieldType" Value="t">@TypeTitle(t)</MudSelectItem> }
+                            </MudSelect>
+                            <DefaultSelect Type="i.Type" Value="@i.Default" ValueChanged="v => Set(() => (i.Default, i.Locked) = (v, v is not null && i.Locked))" User="true" />
+                        </MudStack>
+                        @if (i.Type == FieldType.Choice) { <MudTextField T="string" Value="@string.Join("، ", i.Options)" ValueChanged="v => Set(() => i.Options = Split(v))" Label="گزینه‌ها (با ، جدا کنید)" Variant="Variant.Outlined" Margin="Margin.Dense" /> }
+                        <MudStack Row="true" Spacing="3">
+                            <MudCheckBox T="bool" Value="i.Required" ValueChanged="v => Set(() => i.Required = v)" Label="الزامی" Dense="true" Color="Color.Primary" />
+                            <MudCheckBox T="bool" Value="i.Locked" ValueChanged="v => Set(() => i.Locked = v)" Label="کاربر عوضش نکند" Dense="true" Color="Color.Primary" Disabled="i.Default is null" />
+                        </MudStack>
+                    </div>
+                }
+            </MudPaper>
+        </MudItem>
+        @if (Def.Outputs.Count > 0)
+        {
+            <MudItem xs="12">
+                <MudPaper Class="pa-4" Elevation="1">
+                    <MudText Typo="Typo.subtitle2">ستون‌هایی که برمی‌گرداند</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-1">نوع درست («مبلغ»، «تاریخ») شکل نمایش و جمع را تعیین می‌کند. برای ستون شناسه (مثلاً شناسه شخص) بگویید نامش در کدام ستون است.</MudText>
+                    <div class="output-grid">
+                        @foreach (var o in Def.Outputs)
+                        {
+                            <div class="map-row" @key="o.Name">
+                                <MudTextField T="string" Value="o.Title" ValueChanged="v => SetTitle(o, v)" Label="@o.Name" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                <MudSelect T="FieldType" Value="o.Type" ValueChanged="v => Set(() => o.Type = v)" Label="نوع" ToStringFunc="TypeTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                    @foreach (var t in OutputTypes) { <MudSelectItem T="FieldType" Value="t">@TypeTitle(t)</MudSelectItem> }
+                                </MudSelect>
+                                @if (o.Type.IsReference())
+                                {
+                                    <MudSelect T="string" Value="o.TitleColumn" ValueChanged="v => Set(() => o.TitleColumn = v)" Label="ستون نامش" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                        @foreach (var c in Def.Outputs.Where(c => c != o)) { <MudSelectItem T="string" Value="c.Name">@c.Name</MudSelectItem> }
+                                    </MudSelect>
+                                }
+                            </div>
+                        }
+                    </div>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    private static readonly (ReportSource Kind, string Title, string Icon)[] Kinds =
+        [(ReportSource.Dataset, "داده‌های آماده", Icons.Material.Outlined.AutoFixHigh), (ReportSource.Sql, "SELECT", Icons.Material.Outlined.Code), (ReportSource.Procedure, "روال دیتابیس (SP)", Icons.Material.Outlined.Storage)];
+
+    private static readonly FieldType[] OutputTypes = [FieldType.Text, FieldType.Number, FieldType.Amount, FieldType.Date, FieldType.YesNo, FieldType.Person, FieldType.Employee, FieldType.Item, FieldType.CostCenter, FieldType.OrgUnit];
+    private static readonly FieldType[] InputTypes = [.. OutputTypes, FieldType.Choice];
+
+    private const string Sample = """
+        CREATE PROCEDURE rep.SalesOfYear @from DATE, @customer INT = NULL AS
+        SELECT ... ;
+
+        ALTER SCHEMA rep TRANSFER dbo.MyOldReport;
+        """;
+
+    [Parameter, EditorRequired] public ReportDefinition Def { get; set; } = null!;
+    [Parameter, EditorRequired] public List<DatasetInfoDto> Datasets { get; set; } = [];
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private string? _find;
+    private List<ProcedureInfo>? _procedures;
+
+    private static string TypeTitle(FieldType t) => FieldTypeInfo.Of(t).Title;
+
+    private static List<string> Split(string? text) => (text ?? "").Split('،', ',', '\n').Select(PersianText.NormalizeOrNull).OfType<string>().Distinct().ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Def.Source == ReportSource.Procedure && _procedures is null) await LoadProceduresAsync();
+    }
+
+    private async Task LoadProceduresAsync()
+    {
+        _procedures = [];
+        var r = await Backend.Run<ReportDesignService, List<ProcedureInfo>>(s => s.ProceduresAsync(default));
+        if (r.Success) _procedures = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+    }
+
+    private Task Set(Action set)
+    {
+        set();
+        return Changed.InvokeAsync();
+    }
+
+    private bool Matches(DatasetInfoDto d)
+    {
+        var t = PersianText.NormalizeOrNull(_find);
+        return t is null || d.Key == Def.Dataset || d.Title.Contains(t) || d.Description.Contains(t) || d.Fields.Any(f => f.Title.Contains(t));
+    }
+
+    private async Task<bool> ConfirmAsync() =>
+        (Def.Columns.Count == 0 && Def.Groups.Count == 0 && Def.Pivot is null)
+        || await Dialogs.ShowMessageBoxAsync("عوض کردن منبع", "ستون‌ها، دسته‌ها و شرط‌هایی که چیده‌اید پاک می‌شود. منبع عوض شود؟", yesText: "عوض کن", cancelText: "انصراف") == true;
+
+    private void Clear()
+    {
+        (Def.Columns, Def.Groups, Def.Filters, Def.Pivot, Def.SortBy, Def.SortDesc, Def.Top, Def.Chart) = ([], [], [], null, null, false, null, []);
+        (Def.Inputs, Def.Outputs) = ([], []);
+    }
+
+    private async Task SetSourceAsync(ReportSource source)
+    {
+        if (source == Def.Source || !await ConfirmAsync()) return;
+        Clear();
+        Def.Source = source;
+        await Changed.InvokeAsync();
+    }
+
+    private async Task PickAsync(DatasetInfoDto d)
+    {
+        if (d.Key == Def.Dataset || !await ConfirmAsync()) return;
+        Clear();
+        Def.Dataset = d.Key;
+        // تقریباً هر گزارشی بازه تاریخ می‌خواهد
+        if (d.Fields.FirstOrDefault(f => f.Name == d.DateField) is { } date) Def.AddFilter(date, f => f.Default = "year");
+        await Changed.InvokeAsync();
+    }
+
+    private Task PickProcedure(string? name) => Set(() =>
+    {
+        Clear();
+        Def.Procedure = name;
+        Def.Inputs = _procedures?.FirstOrDefault(p => p.Name == name)?.Inputs.Select(i => SqlInputs.Guess(i.Name, i.Type)).ToList() ?? [];
+    });
+
+    private Task SetSql(string? text) => Set(() =>
+    {
+        Def.Sql = text;
+        if (ProcedureText.Parse(text) is { } procedure)
+        {
+            (Def.Sql, Def.Inputs) = (procedure.Body, procedure.Inputs);
+            foreach (var i in Def.Inputs)
+            {
+                var guess = SqlInputs.Guess(i.Name, i.Type);
+                (i.Title, i.Type) = (guess.Title, guess.Type);
+            }
+            Snackbar.Add("متن روال شناخته شد: ورودی‌ها و بدنه‌اش جدا شد. در دیتابیس چیزی ساخته نمی‌شود.", Severity.Info);
+            return;
+        }
+        var names = SqlInputs.Find(text);
+        Def.Inputs.RemoveAll(i => !names.Contains(i.Name, StringComparer.OrdinalIgnoreCase));
+        foreach (var n in names.Where(n => Def.Inputs.All(i => !i.Name.Equals(n, StringComparison.OrdinalIgnoreCase))))
+            Def.Inputs.Add(SqlInputs.OfText(n));
+    });
+
+    private Task SetTitle(QueryField o, string? title) => Set(() =>
+    {
+        // ستونی که هنوز عنوان خودش را نگرفته، همراه می‌شود
+        foreach (var c in Def.Columns.Where(c => c.Field == o.Name && c.Title == o.Title)) c.Title = title ?? "";
+        o.Title = title ?? "";
+    });
+}

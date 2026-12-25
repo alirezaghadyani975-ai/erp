@@ -1,0 +1,267 @@
+@page "/base/calendar"
+@* تقویم کاری یک سال: روزهای تعطیل هفته، مناسبت‌ها و تعطیلی‌های خود شرکت. سالی که تعریف نشده باشد تعطیلی ندارد. *@
+@using Erp.BaseData.Application.Calendar
+@using Erp.BaseData.Domain.Taxes
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="تقویم کاری" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2" Wrap="Wrap.Wrap">
+    <MudText Typo="Typo.h5">تقویم کاری</MudText>
+    <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" OnClick="() => GoAsync(_year - 1)" aria-label="سال قبل" title="سال قبل" />
+    <MudText Typo="Typo.h6" Class="num">@_year</MudText>
+    <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small" OnClick="() => GoAsync(_year + 1)" aria-label="سال بعد" title="سال بعد" />
+    @if (_dto is not null)
+    {
+        <MudChip T="string" Size="Size.Small" Color="@(_defined ? Color.Success : Color.Default)">@(_defined ? _dto.Id is null ? "تازه" : "تعریف شده" : "تعریف نشده")</MudChip>
+    }
+    <MudSpacer />
+    @if (_dirty) { <span class="muted">ذخیره‌نشده</span> }
+    @if (_defined)
+    {
+        <MudMenu Icon="@Icons.Material.Outlined.MoreVert" Dense="true" AriaLabel="کارهای بیشتر">
+            <MudMenuItem Icon="@Icons.Material.Outlined.EventAvailable" OnClick="FillOfficial">افزودن تعطیلات رسمی</MudMenuItem>
+            @if (_days.Any(d => d.IsTentative)) { <MudMenuItem Icon="@Icons.Material.Outlined.TaskAlt" OnClick="ConfirmAll">همه تاریخ‌های قمری کنترل شد</MudMenuItem> }
+            <MudMenuItem Icon="@Icons.Material.Outlined.Delete" OnClick="DeleteAsync">حذف تقویم این سال</MudMenuItem>
+        </MudMenu>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="() => Open(null, true)">تعطیلی</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="_busy || !_dirty">ذخیره</MudButton>
+    }
+</MudStack>
+<PageHelp>
+    با تقویم هر سال، تعطیلات در مهلت کارتابل، انتظار فرایندها و «تعداد روز کاری» فرم‌ها (مثلاً مرخصی) حساب نمی‌شود.
+    سالی که تقویمش تعریف نشده، تعطیلی ندارد و همه روزهایش معمولی است.
+</PageHelp>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert> }
+
+@if (_dto is null) { <MudProgressLinear Indeterminate="true" /> }
+else if (!_defined)
+{
+    <MudPaper Class="pa-6 text-center" Elevation="1">
+        <MudText Class="mb-1">برای سال @_year تقویمی تعریف نشده است و مدت‌ها با روزهای معمولی حساب می‌شود.</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">تعطیلات رسمی خودش پر می‌شود و بعد هر روزی را که بخواهید عوض می‌کنید.</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.CalendarMonth" OnClick="Create">ساختن تقویم @_year</MudButton>
+    </MudPaper>
+}
+else
+{
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+            <MudText Typo="Typo.subtitle2">تعطیل هفتگی:</MudText>
+            @foreach (var d in Week)
+            {
+                <button type="button" class="day-toggle" aria-pressed="@(_weekend.Contains(d) ? "true" : "false")" @onclick="() => ToggleWeekend(d)">@NameOf(d)</button>
+            }
+            <MudSpacer />
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@(DaysOfYear - HolidayCount) روز کاری، @HolidayCount روز تعطیل</MudText>
+        </MudStack>
+    </MudPaper>
+    @if (_days.Any(d => d.IsTentative))
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">تاریخ مناسبت‌های قمریِ خط‌چین محاسبه‌شده است و ممکن است یک روز با تقویم رسمی فرق کند؛ کنترلشان کنید و اگر لازم بود روی روز بزنید و تاریخش را عوض کنید.</MudAlert>
+    }
+    <div class="year-cal">
+        @for (var m = 1; m <= 12; m++)
+        {
+            var month = m;
+            var first = PersianDate.FromPersian(_year, month, 1);
+            var length = PersianDate.DaysInMonth(_year, month);
+            <section class="month-card" aria-label="@MonthSeries.NameOf(month)" @key="month">
+                <header><b>@MonthSeries.NameOf(month)</b><span>@Enumerable.Range(0, length).Count(i => !IsHoliday(first.AddDays(i))) روز کاری</span></header>
+                <div class="month-grid">
+                    @foreach (var d in Week) { <span class="wd">@NameOf(d)[..1]</span> }
+                    @for (var i = 0; i < length; i++)
+                    {
+                        var date = first.AddDays(i);
+                        var special = Find(date);
+                        <button type="button" class="@Css(date, special)" style="@(i == 0 ? $"grid-column:{Array.IndexOf(Week, date.DayOfWeek) + 1}" : null)" title="@(special?.Title ?? (IsHoliday(date) ? NameOf(date.DayOfWeek) : null))"
+                                aria-label="@($"{i + 1} {MonthSeries.NameOf(month)}، {NameOf(date.DayOfWeek)}{(special is null ? "" : $"، {special.Title}")}{(IsHoliday(date) ? "، تعطیل" : "")}")" @onclick="() => Open(special ?? new WorkDaySpec(date, !IsHoliday(date), string.Empty), special is null)">@(i + 1)</button>
+                    }
+                </div>
+                @foreach (var d in _days.Where(d => d.Date >= first && d.Date < first.AddDays(length)).OrderBy(d => d.Date))
+                {
+                    <button type="button" class="month-note @(d.IsTentative ? "tentative" : null)" @key="d.Date" @onclick="() => Open(d, false)"><span class="num">@(d.Date.DayNumber - first.DayNumber + 1)</span> @d.Title@(d.IsHoliday ? "" : " (کاری)")</button>
+                }
+            </section>
+        }
+    </div>
+}
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_editing is null ? "روز خاص" : _editing.Title)</MudText></TitleContent>
+    <DialogContent>
+        @if (_dialogError is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_dialogError</MudAlert> }
+        <MudRadioGroup T="bool" @bind-Value="_holiday" Class="mb-2">
+            <MudRadio T="bool" Value="true">تعطیل</MudRadio>
+            <MudRadio T="bool" Value="false">روز کاری (با اینکه تعطیل هفتگی است)</MudRadio>
+        </MudRadioGroup>
+        <MudGrid Spacing="2">
+            <MudItem xs="6"><PersianDateField @bind-Value="_from" Label="@(_editing is null ? "از تاریخ" : "تاریخ")" /></MudItem>
+            @if (_editing is null) { <MudItem xs="6"><PersianDateField @bind-Value="_to" Label="تا تاریخ" HelperText="خالی = یک روز" /></MudItem> }
+            <MudItem xs="12"><MudTextField T="string" @bind-Value="_title" Immediate="true" Label="عنوان" Placeholder="مثلاً تعمیرات سالانه کارخانه" MaxLength="150" AutoFocus="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        @if (_editing is not null) { <MudButton Color="Color.Error" OnClick="Remove">برداشتن</MudButton> <MudSpacer /> }
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@string.IsNullOrWhiteSpace(_title)" OnClick="Apply">تأیید</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly DayOfWeek[] Week = [DayOfWeek.Saturday, DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
+
+    [SupplyParameterFromQuery(Name = "year")] public int? YearParam { get; set; }
+    [CascadingParameter] public TabContext? Context { get; set; }
+
+    private int _year;
+    private WorkYearDto? _dto;
+    private HashSet<DayOfWeek> _weekend = [];
+    private List<WorkDaySpec> _days = [];
+    private bool _defined, _dirty, _busy, _open, _holiday;
+    private string? _error, _dialogError, _from, _to, _title;
+    private WorkDaySpec? _editing;
+    private RecordVersion? _version;
+    private string? _loadedFor;
+
+    private int DaysOfYear => PersianDate.FromPersian(_year + 1, 1, 1).DayNumber - PersianDate.FromPersian(_year, 1, 1).DayNumber;
+    private int HolidayCount => Enumerable.Range(0, DaysOfYear).Count(i => IsHoliday(PersianDate.FromPersian(_year, 1, 1).AddDays(i)));
+
+    private static string NameOf(DayOfWeek d) => d switch
+    {
+        DayOfWeek.Saturday => "شنبه", DayOfWeek.Sunday => "یکشنبه", DayOfWeek.Monday => "دوشنبه", DayOfWeek.Tuesday => "سه‌شنبه", DayOfWeek.Wednesday => "چهارشنبه", DayOfWeek.Thursday => "پنجشنبه", _ => "جمعه",
+    };
+
+    private WorkDaySpec? Find(DateOnly d) => _days.FirstOrDefault(x => x.Date == d);
+    private bool IsHoliday(DateOnly d) => Find(d)?.IsHoliday ?? _weekend.Contains(d.DayOfWeek);
+
+    private string Css(DateOnly d, WorkDaySpec? special) => string.Join(' ', new[]
+    {
+        "day", IsHoliday(d) ? "off" : null, special is not null ? "special" : null, special?.IsTentative == true ? "tentative" : null, PersianDate.ToPersian(d) == Format.Today() ? "today" : null,
+    }.Where(c => c is not null));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == $"{YearParam}") return;
+        _loadedFor = $"{YearParam}";
+        _year = YearParam is >= 1390 and <= 1500 and var y ? y : int.Parse(Format.Today()[..4]);
+        await LoadAsync();
+    }
+
+    private async Task GoAsync(int year)
+    {
+        if (year is < 1390 or > 1500) return;
+        if (_dirty && await Dialogs.ShowMessageBoxAsync("تغییر ذخیره‌نشده", $"تغییرهای تقویم {_year} ذخیره نشده است. بدون ذخیره بروید؟", yesText: "بله، برو", cancelText: "می‌مانم") != true) return;
+        _year = year;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var year = _year;
+        var r = await Backend.Run<WorkCalendarService, WorkYearDto>(s => s.GetAsync(year, default));
+        if (!r.Success) { _error = r.Error; return; }
+        _dto = r.Value!;
+        _version = _dto.Id is int id ? await Backend.VersionAsync("WorkYear", id) : null;
+        (_weekend, _days, _defined, _dirty, _error) = (_dto.Weekend.ToHashSet(), _dto.Days, _dto.Id is not null, false, null);
+        Tabs.MarkClean(Context?.Key);
+    }
+
+    private void Touch()
+    {
+        _dirty = true;
+        Tabs.MarkDirty(Context?.Key);
+    }
+
+    private void Create()
+    {
+        _defined = true;
+        FillOfficial();
+    }
+
+    /// <summary>روزی که خود کاربر گذاشته یا عوض کرده دست نمی‌خورد.</summary>
+    private void FillOfficial()
+    {
+        var added = IranHolidays.Of(_year).Where(h => Find(h.Date) is null && !_days.Any(d => h.IsTentative && !d.IsTentative && d.Title == h.Title && Math.Abs(d.Date.DayNumber - h.Date.DayNumber) <= 2)).ToList();
+        _days.AddRange(added.Select(h => new WorkDaySpec(h.Date, true, h.Title, h.IsTentative)));
+        Touch();
+        Snackbar.Add(added.Count == 0 ? "همه تعطیلات رسمی از قبل بود." : $"{added.Count} روز تعطیل رسمی گذاشته شد؛ نگاه و بعد ذخیره کنید.", Severity.Info);
+    }
+
+    private void ConfirmAll()
+    {
+        _days = _days.Select(d => d with { IsTentative = false }).ToList();
+        Touch();
+    }
+
+    private void ToggleWeekend(DayOfWeek d)
+    {
+        if (!_weekend.Remove(d))
+        {
+            if (_weekend.Count == 6) { Snackbar.Add("حداقل یک روز هفته باید کاری باشد.", Severity.Warning); return; }
+            _weekend.Add(d);
+        }
+        Touch();
+    }
+
+    private void Open(WorkDaySpec? day, bool isNew)
+    {
+        _editing = isNew ? null : day;
+        (_holiday, _from, _to, _title, _dialogError) = (day?.IsHoliday ?? true, day is null ? null : PersianDate.ToPersian(day.Date), null, day?.Title, null);
+        _open = true;
+    }
+
+    private void Apply()
+    {
+        if (!PersianDate.TryParse(_from, out var from)) { _dialogError = "تاریخ را وارد کنید."; return; }
+        var to = PersianDate.TryParse(_to, out var t) ? t : from;
+        if (to < from) { _dialogError = "«تا تاریخ» پیش از «از تاریخ» است."; return; }
+        if (PersianDate.PersianYear(from) != _year || PersianDate.PersianYear(to) != _year) { _dialogError = $"تاریخ باید در سال {_year} باشد."; return; }
+        if (_editing is { } old) _days.Remove(old);
+        for (var d = from; d <= to; d = d.AddDays(1))
+        {
+            // در بازه چندروزه، مناسبتی که از قبل بود عنوانش را نگه می‌دارد
+            if (Find(d) is { } existing)
+            {
+                if (to > from && existing.IsHoliday == _holiday) continue;
+                _days.Remove(existing);
+            }
+            _days.Add(new WorkDaySpec(d, _holiday, _title!.Trim()));
+        }
+        _open = false;
+        Touch();
+    }
+
+    private void Remove()
+    {
+        _days.Remove(_editing!);
+        _open = false;
+        Touch();
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var request = new SaveWorkYearRequest(_year, [.. _weekend], _days);
+        var r = await Backend.Run<WorkCalendarService, int>(s => s.SaveAsync(request, default), _version);
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add($"تقویم {_year} ذخیره شد؛ مهلت‌ها و مدت‌هایی که از این به بعد حساب شوند با آن است.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_dto?.Id is not null)
+        {
+            if (!await Dialogs.DeleteAsync($"تقویم سال {_year}", "مدت‌های این سال از این به بعد با روزهای معمولی حساب می‌شود.")) return;
+            var year = _year;
+            var r = await Backend.Run<WorkCalendarService>(s => s.DeleteAsync(year, default), _version);
+            if (!r.Success) { _error = r.Error; return; }
+        }
+        await LoadAsync();
+    }
+}

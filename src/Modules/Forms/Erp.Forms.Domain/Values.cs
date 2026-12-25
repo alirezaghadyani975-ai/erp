@@ -93,10 +93,10 @@ public static class FormEngine
             if (order.Count == 0) continue;
             foreach (var row in values.Rows(table.Key))
                 foreach (var (field, formula) in order)
-                    row[field.Key].Number = Evaluate(formula, field, name => table.Columns.FirstOrDefault(c => c.Key == name) is { } c ? Variable(c, row[name]) : Header(def, values, name));
+                    row[field.Key].Number = Evaluate(def, formula, field, name => table.Columns.FirstOrDefault(c => c.Key == name) is { } c ? Variable(c, row[name]) : Header(def, values, name));
         }
         foreach (var (field, formula) in FormDefinition.ComputeOrder(def.Fields))
-            values[field.Key].Number = IsVisible(field, values) ? Evaluate(formula, field, name => Header(def, values, name)) : null;
+            values[field.Key].Number = IsVisible(field, values) ? Evaluate(def, formula, field, name => Header(def, values, name)) : null;
     }
 
     /// <summary>مقدار یک فرمول در فرم (یا یک ردیف جدولش)؛ null = خالی، نامعلوم یا نادرست.</summary>
@@ -108,16 +108,16 @@ public static class FormEngine
         try
         {
             var parsed = Formula.Parse(formula);
-            return parsed.Variables.Any(v => !Variable_(v).Known) ? null : parsed.Evaluate(v => Variable_(v).Value);
+            return parsed.Variables.Any(v => !Variable_(v).Known) ? null : parsed.Evaluate(v => Variable_(v).Value, scope.Definition.Calendar);
         }
         catch (DomainException) { return null; }
     }
 
     /// <summary>نتیجه null یعنی هنوز معلوم نیست: تاریخی خالی است یا تقسیم بر صفر.</summary>
-    private static decimal? Evaluate(Formula formula, FormField field, Func<string, (bool Known, decimal Value)> variable)
+    private static decimal? Evaluate(FormDefinition def, Formula formula, FormField field, Func<string, (bool Known, decimal Value)> variable)
     {
         if (formula.Variables.Any(v => !variable(v).Known)) return null;
-        try { return Math.Round(formula.Evaluate(v => variable(v).Value), field.Decimals, MidpointRounding.AwayFromZero); }
+        try { return Math.Round(formula.Evaluate(v => variable(v).Value, def.Calendar), field.Decimals, MidpointRounding.AwayFromZero); }
         catch (DomainException) { return null; }
     }
 
@@ -187,7 +187,7 @@ public static class FormEngine
             var formula = Formula.Parse(rule.Formula);
             // شرطی که داده‌اش هنوز خالی است (تاریخ اختیاری) خطا حساب نمی‌شود
             if (formula.Variables.Any(v => !Header(def, values, v).Item1)) continue;
-            try { if (formula.Evaluate(v => Header(def, values, v).Item2) == 0) errors.Add(rule.Message); }
+            try { if (formula.Evaluate(v => Header(def, values, v).Item2, def.Calendar) == 0) errors.Add(rule.Message); }
             catch (DomainException) { }
         }
         return errors;

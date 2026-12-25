@@ -181,6 +181,11 @@
   `ProcessEngine` (بدون دیتابیس) مرحله‌ها را می‌برد و `ProcessRuntime` می‌خواند و می‌نویسد؛ کار خودکار دکمه، فیلد و مرحله = `ActionStep` با `ActionRunner`. SQL طراح فقط با `IQueryRunner` (کاربر بسته `erp_query`).
   مجوز آنچه طرح می‌کند هنگام انتشار از طراح خواسته می‌شود (`ActionRunner.DemandAsync`). فرم خود برنامه در فرایند: `BuiltInSubject`؛ قفل و شروع خودکارش از `AuditInterceptor` ← `IChangeGuard`،
   کار بعدی‌اش با `IProcessGate`. کاری که باید درست پیش از پایان تراکنش مشترک انجام شود: `CompanyConnection.BeforeCommit`. مقدار آبشاری (CascadingValue) به داخل `MudDialog` نمی‌رسد.
+- **گزارش‌ساز** (اسکریپت ۵۱، `frm.Reports`، همان ماژول `Forms`، طرح `docs/report-builder-design.md`؛ `/report-builder`، اجرا `/r/{code}`): منبع آماده با ویزارد (`ReportDatasets`، فرم‌های شرکت هم)،
+  متن SELECT، یا روال schema `rep`؛ همه با کاربر `erp_query` (`IQueryRunner.RunReportAsync`، روال در تراکنش برگشتی) و یک سازنده جدول (`ReportComposer`). مجوز دیدن هر گزارش `rr.<code>.view`
+  (`FormPermission.OfReport`)؛ مجوز داده را سازنده لازم دارد نه بیننده، و محدوده داده اعمال نمی‌شود. گزارش جدولی با جمع آماده: `ReportTable.Totals`.
+- **تقویم کاری** (اسکریپت ۵۰، `/base/calendar`، طرح `docs/work-calendar-design.md`): `IWorkCalendar`/`WorkCalendar`؛ سالی که تعریف نشده تعطیلی ندارد. مهلت و انتظار فرایند و فرمول‌های `WORKDAYS`/`ADDWORKDAYS`
+  با آن حساب می‌شود؛ هر جا طرح فرم خوانده و محاسبه می‌شود `.With(await calendar.GetAsync(ct))`. مدت «روز کاری» تازه در هر ماژول هم از همین.
 - موجودیت ذخیره‌نشده با هیچ‌چیز برابر نیست، حتی خودش (`Entity.Equals`)؛ `List.Remove` رویش کار نمی‌کند، `RemoveAll(x => ReferenceEquals(...))`.
 - پارامتر آدرس (`SupplyParameterFromQuery`) از نوع short و byte پشتیبانی نمی‌شود و صفحه بی‌صدا باز نمی‌شود؛ int یا string بگذار.
 - **دوره قفل** برای سند انبار هم هست (اسکریپت ۴۰، `StockDocService.EnsurePeriodOpenAsync`؛ تریگر 50345). نوشتن بها آزاد است.
@@ -196,7 +201,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`50_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`52_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

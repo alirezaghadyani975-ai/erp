@@ -1,0 +1,28 @@
+@* مقدار اولیه یک شرط یا ورودی گزارش: بازه‌های روز، کارمند خود کاربر، یا شماره کاربر. *@
+
+@if (Options.Count > 0)
+{
+    <MudSelect T="string" Value="@(Value ?? None)" ValueChanged="v => ValueChanged.InvokeAsync(v == None ? null : v)" Label="مقدار اولیه" ToStringFunc="Show" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+        <MudSelectItem T="string" Value="None">خالی</MudSelectItem>
+        @foreach (var o in Options) { <MudSelectItem T="string" Value="o.Key">@o.Title</MudSelectItem> }
+    </MudSelect>
+}
+
+@code {
+    private const string None = "none";
+
+    [Parameter] public FieldType Type { get; set; }
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    /// <summary>شرط بازه‌ای است (از و تا)؛ وگرنه فقط یک تاریخ.</summary>
+    [Parameter] public bool Range { get; set; }
+    /// <summary>«شماره کاربر جاری» هم معنی دارد (ورودی SELECT و روال).</summary>
+    [Parameter] public bool User { get; set; }
+
+    private string Show(string? key) => Options.FirstOrDefault(o => o.Key == key).Title ?? "خالی";
+
+    private List<(string Key, string Title)> Options =>
+        Type == FieldType.Date ? ReportDefaults.Dates.Select(d => (d.Key, Range ? d.Range : d.Single)).ToList()
+        : Type is FieldType.Employee or FieldType.Person ? [(ReportDefaults.Me, "خود کاربر")]
+        : User && Type == FieldType.Number ? [(ReportDefaults.User, "شماره کاربر جاری")] : [];
+}

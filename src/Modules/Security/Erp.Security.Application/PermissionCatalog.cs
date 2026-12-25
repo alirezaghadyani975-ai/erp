@@ -45,7 +45,7 @@ public sealed class PermissionCatalog
     /// <summary>مجوز ماژول‌ها یا مجوز فرم‌های خود شرکت‌ها.</summary>
     public bool Contains(string key) => _byKey.ContainsKey(key) || FormPermission.IsKey(key);
 
-    public string Title(string key) => _byKey.TryGetValue(key, out var p) ? p.Title : FormPermission.IsKey(key) ? $"فرم شرکت ({key})" : key;
+    public string Title(string key) => _byKey.TryGetValue(key, out var p) ? p.Title : FormPermission.IsKey(key) ? $"{(key.StartsWith("rr.", StringComparison.Ordinal) ? "گزارش" : "فرم")} شرکت ({key})" : key;
 
     /// <summary>
     /// مجوز «مشاهده» لازمه هر کار دیگر روی همان فرم است (بدون آن فهرست و خود فرم باز نمی‌شود)؛

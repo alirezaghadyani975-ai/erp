@@ -44,7 +44,7 @@
                     <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="@(() => Insert("rparen", ")"))" title="پرانتز بسته">(</MudButton>
                 </div>
                 <div class="formula-keys mt-1">
-                    @foreach (var (fn, label, hint) in Functions)
+                    @foreach (var (fn, label, hint) in EmployeeSample ? Functions : [.. Functions, .. DayFunctions])
                     {
                         var f = fn;
                         <MudTooltip Text="@hint"><MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Secondary" OnClick="() => Function(f)">@label</MudButton></MudTooltip>
@@ -140,6 +140,13 @@
         ("FLOOR", "کف", "گرد به پایین"),
         ("CEILING", "سقف", "گرد به بالا"),
         ("ABS", "قدر مطلق", "قدر مطلق"),
+    ];
+
+    /// <summary>فقط در فرم‌های شرکت، که تاریخ در فرمول می‌آید.</summary>
+    private static readonly (string Fn, string Label, string Hint)[] DayFunctions =
+    [
+        ("WORKDAYS", "روز کاری", "تعداد روز کاری بین دو تاریخ، با خود آن دو: روز کاری(از تاریخ ، تا تاریخ)"),
+        ("ADDWORKDAYS", "تاریخ + روز کاری", "چند روز کاری بعد: تاریخ + روز کاری(تاریخ ، تعداد روز)"),
     ];
 
     private List<(string Kind, string Text)> _tokens = [];

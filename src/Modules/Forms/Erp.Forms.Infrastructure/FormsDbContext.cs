@@ -22,6 +22,7 @@ public class FormsDbContext : DbContext, IFormsDbContext
 
     public IQueryable<FormQuery> Queries => Set<FormQuery>();
     public IQueryable<FormConnection> Connections => Set<FormConnection>();
+    public IQueryable<CustomReport> Reports => Set<CustomReport>();
     public IQueryable<BusinessProcess> Processes => Set<BusinessProcess>();
     public IQueryable<ProcessVersion> ProcessVersions => Set<ProcessVersion>();
     public IQueryable<ProcessInstance> Instances => Set<ProcessInstance>();
@@ -65,7 +66,7 @@ public class FormsDbContext : DbContext, IFormsDbContext
         SELECT CONCAT(s.name, '.', o.name, ': ', STRING_AGG(CAST(c.name AS NVARCHAR(MAX)), ', ') WITHIN GROUP (ORDER BY c.column_id)) AS Value
         FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id JOIN sys.columns c ON c.object_id = o.object_id
         WHERE o.type IN ('U', 'V') AND s.name IN ('base', 'fin', 'sls', 'pur', 'exp', 'trs', 'inv', 'prd', 'cost', 'hr', 'pay', 'ast', 'frm')
-          AND o.name NOT IN ('UserStates', 'Attachments', 'AttachmentContents', 'CompanyLogo', 'Connections', 'Queries', 'FormVersions') AND c.name NOT IN ('RowVer', 'DraftJson')
+          AND o.name NOT IN ('UserStates', 'Attachments', 'AttachmentContents', 'CompanyLogo', 'Connections', 'Queries', 'Reports', 'FormVersions') AND c.name NOT IN ('RowVer', 'DraftJson')
         GROUP BY s.name, o.name
         """).ToListAsync(ct));
 
@@ -129,6 +130,15 @@ public class FormsDbContext : DbContext, IFormsDbContext
             b.Property(c => c.HeaderName).HasMaxLength(60).IsUnicode(false);
             b.Property(c => c.SecretData).HasAnnotation(AuditInterceptor.NoAudit, true);
             b.Ignore(c => c.DomainEvents);
+        });
+        m.Entity<CustomReport>(b =>
+        {
+            b.ToTable("Reports", "frm");
+            b.Property(r => r.Code).HasMaxLength(20).IsUnicode(false);
+            b.Property(r => r.DefinitionJson).HasAnnotation(AuditInterceptor.NoAudit, true);
+            b.Property(r => r.CreatedAt).HasColumnType("datetime2(0)");
+            b.Ignore(r => r.DomainEvents);
+            b.Ignore(r => r.Definition);
         });
         m.Entity<BusinessProcess>(b =>
         {

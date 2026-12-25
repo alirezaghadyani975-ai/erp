@@ -1,0 +1,68 @@
+@page "/report-builder"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+@inject CustomFormMenu FormMenu
+
+<TabTitle Text="گزارش‌ساز" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">گزارش‌ساز</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Tabs.Go("/report-builder/new"))">گزارش جدید</MudButton>
+</MudStack>
+<PageHelp>گزارش‌هایی که خود شرکت لازم دارد: با ویزارد روی داده‌های برنامه و فرم‌های شرکت، با SELECT، یا از روال (SP). گزارشِ منتشرشده در منوی «گزارش‌های شرکت» می‌آید.</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable T="ReportListItemDto" Items="_rows" RowsPerPage="ListPager.PageSize" SortLabel="مرتب‌سازی" Dense="true" Hover="true" Elevation="0" Loading="_loading" OnRowClick="a => Open(a.Item!)" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="ReportListItemDto" SortBy="@(x => x.Title)">گزارش</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ReportListItemDto" SortBy="@(x => x.MenuGroup ?? "")">گروه منو</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ReportListItemDto" SortBy="@(x => x.SourceTitle)">منبع</MudTableSortLabel></MudTh>
+            <MudTh>وضعیت</MudTh><MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Title @if (context.Description is not null) { <div class="select-hint">@context.Description</div> }</MudTd>
+            <MudTd>@context.MenuGroup</MudTd>
+            <MudTd>@context.SourceTitle</MudTd>
+            <MudTd>@(context.IsActive ? "منتشرشده" : "پیش‌نویس")</MudTd>
+            <MudTd>
+                <span @onclick:stopPropagation="true">
+                    <MudMenu Icon="@Icons.Material.Outlined.MoreVert" Dense="true" Size="Size.Small" AriaLabel="@($"کارهای {context.Title}")">
+                        <MudMenuItem Icon="@Icons.Material.Outlined.OpenInNew" OnClick="@(() => Tabs.Go($"/r/{context.Code}"))">دیدن گزارش</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.ContentCopy" Disabled="!context.CanEdit" OnClick="@(() => Tabs.Go($"/report-builder/new?copy={context.Id}"))">کپی به گزارش جدید</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Delete" Disabled="!context.CanEdit" OnClick="() => DeleteAsync(context)">حذف</MudMenuItem>
+                    </MudMenu>
+                </span>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">هنوز گزارشی ساخته نشده است. «گزارش جدید» را بزنید؛ چند گزارش آماده هم هست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private List<ReportListItemDto> _rows = [];
+    private bool _loading = true;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var r = await Backend.Run<ReportDesignService, List<ReportListItemDto>>(s => s.ListAsync(default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private void Open(ReportListItemDto r) => Tabs.Go(r.CanEdit ? $"/report-builder/{r.Id}/design" : $"/r/{r.Code}");
+
+    private async Task DeleteAsync(ReportListItemDto x)
+    {
+        if (!await Dialogs.DeleteAsync($"گزارش «{x.Title}»", "داده‌ای پاک نمی‌شود؛ فقط خود گزارش از منو می‌رود.")) return;
+        var r = await Backend.Run<ReportDesignService>(s => s.DeleteAsync(x.Id, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        await FormMenu.ReloadAsync();
+        await LoadAsync();
+    }
+}

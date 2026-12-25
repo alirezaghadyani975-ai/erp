@@ -232,6 +232,7 @@ public class ProcessRuntime(IFormsDbContext db, SubjectReader subjects, Assignee
 
     private ProcessRun Run(ProcessInstance instance, ProcessDefinition definition, SubjectData subject, string? data, Actor actor)
     {
+        definition.Form.Calendar = subject.Definition.Calendar;
         var values = subject.Values.Copy();
         if (data is not null) foreach (var (key, v) in FormJson.Read<FormValues>(data).Fields) values[key].Take(v);
         foreach (var f in definition.Form.Fields.Where(f => data is null && f.Default is not null))

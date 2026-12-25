@@ -105,6 +105,26 @@ public class ProcessEngineTests
     }
 
     [Fact]
+    public async Task Deadline_and_wait_skip_holidays_unless_told_otherwise()
+    {
+        // «الان» دوشنبه ۱۱ خرداد ۱۴۰۵ است؛ سه‌شنبه تعطیل
+        var calendar = new Erp.SharedKernel.Calendar.WorkCalendar([new(1405, new HashSet<DayOfWeek> { DayOfWeek.Friday }, new Dictionary<DateOnly, bool> { [new(2026, 6, 2)] = true })]);
+        var p = new ProcessDefinition();
+        var first = Approval(p, "با تقویم", Users(5));
+        var second = Approval(p, "روز معمولی", Users(6));
+        var wait = p.Add(NodeKind.Wait, "انتظار", n => (n.Wait, n.WaitHours) = (WaitMode.Duration, 48));
+        (first.DueHours, second.DueHours, second.CalendarDays) = (24, 24, true);
+        ProcessDefinition.Outcome(first, "تأیید", OutcomeStyle.Approve, second.Key);
+        ProcessDefinition.Outcome(second, "تأیید", OutcomeStyle.Approve, wait.Key);
+        var (run, host) = await Start(p, new FormDefinition().With(calendar));
+        Assert.Equal(new DateTime(2026, 6, 3, 8, 0, 0), Open(run).Single().DueAt);
+        await Decide(run, host, 5, "تأیید");
+        Assert.Equal(host.NowUtc.AddHours(24), Open(run).Single().DueAt);
+        await Decide(run, host, 6, "تأیید");
+        Assert.Equal(host.NowUtc.AddHours(72), run.Instance.Active.Single().DueAt);
+    }
+
+    [Fact]
     public async Task Parallel_paths_wait_for_each_other_and_reject_ends_all()
     {
         var p = new ProcessDefinition();

@@ -56,6 +56,7 @@
                 <MudExpansionPanel Text="@(Node.DueHours is int due ? $"مهلت: {ProcessText.Duration(due)}" : "مهلت ندارد")">
                     <MudStack Spacing="2">
                         <DurationInput Hours="Node.DueHours" HoursChanged="v => Set(() => Node.DueHours = v)" Label="مهلت انجام" />
+                        @if (Node.DueHours is not null) { @DaysSwitch }
                         @if (Node.DueHours is not null)
                         {
                             <MudSelect T="OnDueAction" Value="Node.OnDue" ValueChanged="v => Set(() => Node.OnDue = v)" Label="اگر گذشت" ToStringFunc="DueTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
@@ -128,7 +129,7 @@
             <MudSelect T="WaitMode" Value="Node.Wait" ValueChanged="v => Set(() => Node.Wait = v)" Label="تا کِی" ToStringFunc="WaitTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                 @foreach (var w in Enum.GetValues<WaitMode>()) { <MudSelectItem T="WaitMode" Value="w">@WaitTitle(w)</MudSelectItem> }
             </MudSelect>
-            @if (Node.Wait == WaitMode.Duration) { <DurationInput Hours="Node.WaitHours" HoursChanged="v => Set(() => Node.WaitHours = v)" Label="مدت" /> }
+            @if (Node.Wait == WaitMode.Duration) { <DurationInput Hours="Node.WaitHours" HoursChanged="v => Set(() => Node.WaitHours = v)" Label="مدت" /> @DaysSwitch }
             else if (Node.Wait == WaitMode.UntilDate)
             {
                 <MudSelect T="string" Value="Node.WaitField" ValueChanged="v => Set(() => Node.WaitField = v)" Label="تاریخ در کدام فیلد" ToStringFunc="k => k is null ? null : FormText.NameOf(k, Form)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
@@ -158,6 +159,9 @@
 </MudStack>
 
 @code {
+    private RenderFragment DaysSwitch => @<div><MudSwitch T="bool" Value="!Node.CalendarDays" ValueChanged="v => Set(() => Node.CalendarDays = !v)" Label="تعطیلات حساب نشود" Color="Color.Primary" />
+        <MudText Typo="Typo.caption" Color="Color.Secondary">تعطیلات از «تقویم کاری» می‌آید؛ سالی که تقویم ندارد، همه روزهایش حساب می‌شود.</MudText></div>;
+
     [Parameter, EditorRequired] public ProcessNode Node { get; set; } = null!;
     [Parameter, EditorRequired] public ProcessDefinition Process { get; set; } = null!;
     [Parameter, EditorRequired] public FormDefinition Form { get; set; } = null!;

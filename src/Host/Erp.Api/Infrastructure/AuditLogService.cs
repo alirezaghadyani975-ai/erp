@@ -305,7 +305,7 @@ public static class AuditLabels
         ["PostingTemplate"] = "الگوی صدور سند", ["PostingTemplateLine"] = "ردیف الگوی سند",
         ["Person"] = "شخص", ["PersonRole"] = "نقش شخص", ["PersonAddress"] = "نشانی شخص", ["PersonContact"] = "رابط شخص",
         ["PersonBankAccount"] = "حساب بانکی شخص", ["PersonAttachment"] = "پیوست شخص", ["Attachment"] = "پیوست", ["PersonRoleType"] = "نقش اشخاص",
-        ["LookupItem"] = "قلم جدول پایه", ["Bank"] = "بانک", ["VatRate"] = "نرخ مالیات و عوارض", ["CompanyProfile"] = "مشخصات شرکت",
+        ["LookupItem"] = "قلم جدول پایه", ["Bank"] = "بانک", ["VatRate"] = "نرخ مالیات و عوارض", ["CompanyProfile"] = "مشخصات شرکت", ["WorkYear"] = "تقویم کاری", ["WorkYearDay"] = "روز تقویم",
         ["CostFactor"] = "عامل هزینه", ["CostCenter"] = "مرکز هزینه", ["CostCenterType"] = "نوع مرکز هزینه",
         ["CostCenterAllocation"] = "تسهیم مرکز هزینه",
         ["ExpenseInvoice"] = "شناسایی هزینه", ["ExpenseInvoiceLine"] = "ردیف شناسایی هزینه",
@@ -326,7 +326,7 @@ public static class AuditLabels
         ["ProductionReport"] = "گزارش تولید", ["ProductionMaterial"] = "مواد گزارش تولید", ["ProductionOperation"] = "عملیات گزارش تولید", ["ProductionOperator"] = "اپراتور گزارش تولید",
         ["ProductionScrap"] = "ضایعات گزارش تولید", ["ProductionStockDoc"] = "سند انبار گزارش تولید",
         ["Workshop"] = "کارگاه بیمه", ["Job"] = "شغل", ["Employee"] = "پرونده پرسنلی", ["OrgUnit"] = "واحد سازمانی", ["OrgUnitState"] = "وضعیت واحد", ["Position"] = "پست سازمانی", ["PositionState"] = "وضعیت پست",
-        ["Assignment"] = "انتصاب", ["CustomForm"] = "طرح فرم", ["CustomFormVersion"] = "نسخه فرم", ["FormRecord"] = "فرم شرکت", ["FormRecordValue"] = "مقدار فرم", ["Substitute"] = "جانشین", ["Decree"] = "حکم", ["DecreeItem"] = "قلم حکم", ["PayItem"] = "قلم حقوق", ["PaySettings"] = "تنظیمات حقوق",
+        ["Assignment"] = "انتصاب", ["CustomForm"] = "طرح فرم", ["CustomFormVersion"] = "نسخه فرم", ["FormRecord"] = "فرم شرکت", ["FormRecordValue"] = "مقدار فرم", ["FormQuery"] = "پرس‌وجو", ["FormConnection"] = "وب‌سرویس", ["BusinessProcess"] = "طرح فرایند", ["CustomReport"] = "گزارش شرکت", ["Substitute"] = "جانشین", ["Decree"] = "حکم", ["DecreeItem"] = "قلم حکم", ["PayItem"] = "قلم حقوق", ["PaySettings"] = "تنظیمات حقوق",
         ["YearParam"] = "پارامتر سال حقوق", ["EmploymentGroup"] = "گروه استخدامی", ["GroupParam"] = "پارامتر گروه استخدامی", ["CalcTemplate"] = "الگوی محاسبه", ["TemplateItem"] = "قلم الگوی محاسبه",
         ["EmployeeTemplate"] = "الگوی کارمند", ["PayRun"] = "حقوق ماه", ["RunLine"] = "قلم فیش حقوق", ["RunLoanDeduction"] = "کسر قسط", ["Attendance"] = "کارکرد", ["AttendanceCenter"] = "کارکرد مرکز هزینه",
         ["AttendanceInput"] = "مقدار ورودی کارکرد", ["Loan"] = "وام و مساعده", ["SalaryPayment"] = "پرداخت حقوق", ["SalaryPaymentLine"] = "ردیف پرداخت حقوق",
@@ -433,7 +433,7 @@ public static class AuditLabels
         "Voucher", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ChequeOperation", "Guarantee", "ExpenseInvoice",
         "Person", "Account", "DetailType", "DetailAccount", "FiscalYear", "PostingTemplate", "CostCenter", "CostFactor",
         "CostCenterType", "CashBox", "BankAccount", "ImprestFund", "TransactionType", "InstrumentBook", "BankGuarantee",
-        "Bank", "LookupItem", "PersonRoleType", "VatRate", "CompanyProfile",
+        "Bank", "LookupItem", "PersonRoleType", "VatRate", "CompanyProfile", "WorkYear", "BusinessProcess", "FormQuery", "CustomReport",
         "SalesInvoice", "SalesReturn", "Quote", "PriceList", "CustomerTerms", "PurchaseInvoice", "PurchaseReturn", "Item", "ItemGroup", "Warehouse", "StockDoc", "StockCount", "Asset", "AssetGroup", "Employee", "OrgUnit", "Position", "Assignment", "Substitute", "CustomForm", "FormRecord",
     ];
 

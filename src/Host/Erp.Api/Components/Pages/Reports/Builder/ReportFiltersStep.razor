@@ -1,0 +1,84 @@
+@* شرط‌های گزارش ویزارد: یا هنگام اجرا پرسیده می‌شود، یا ثابت است. *@
+@inject Backend Backend
+
+<MudPaper Class="pa-4" Elevation="1" Style="max-width:1000px">
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-1">«پرسیده شود» یعنی کاربر هنگام دیدن گزارش پرش می‌کند (خالی = همه). «ثابت» یعنی گزارش همیشه همین را دارد. همه شرط‌ها با هم برقرارند.</MudText>
+    @foreach (var f in Def.Filters)
+    {
+        var field = Fields.FirstOrDefault(x => x.Name == f.Field);
+        <div class="report-part" @key="f.Key">
+            <MudTextField T="string" Value="@(f.Title ?? field?.Title)" ValueChanged="v => Set(() => f.Title = string.IsNullOrWhiteSpace(v) || v == field?.Title ? null : v)" Label="@(field?.Title ?? "فیلد حذف‌شده")" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" Class="part-title" />
+            @if (field is not null)
+            {
+                <MudSelect T="bool" Value="f.Ask" ValueChanged="v => Set(() => SetAsk(f, field, v))" Label="حالت" ToStringFunc="@(a => a ? "پرسیده شود" : "ثابت")" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="part-small">
+                    <MudSelectItem T="bool" Value="true">پرسیده شود</MudSelectItem><MudSelectItem T="bool" Value="false">ثابت</MudSelectItem>
+                </MudSelect>
+                @if (f.Ask)
+                {
+                    @if (field.Type is FieldType.Date or FieldType.Employee or FieldType.Person)
+                    {
+                        <div class="part-small"><DefaultSelect Type="field.Type" Range="true" Value="@f.Default" ValueChanged="v => Set(() => (f.Default, f.Locked) = (v, v is not null && f.Locked))" /></div>
+                    }
+                    <MudCheckBox T="bool" Value="f.Required" ValueChanged="v => Set(() => f.Required = v)" Label="الزامی" Dense="true" Color="Color.Primary" Class="part-check" />
+                    @if (f.Default is not null) { <MudCheckBox T="bool" Value="f.Locked" ValueChanged="v => Set(() => f.Locked = v)" Label="کاربر عوضش نکند" Dense="true" Color="Color.Primary" Class="part-check" /> }
+                }
+                else
+                {
+                    <MudSelect T="ConditionOp" Value="f.Op" ValueChanged="v => Set(() => f.Op = v)" Label="مقایسه" ToStringFunc="@(o => Condition.TitleOf(o, field.Type))" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="part-small">
+                        @foreach (var op in Condition.OpsOf(field.Pick ? FieldType.Choice : field.Type)) { <MudSelectItem T="ConditionOp" Value="op">@Condition.TitleOf(op, field.Type)</MudSelectItem> }
+                    </MudSelect>
+                    @if (f.Op is not (ConditionOp.Empty or ConditionOp.NotEmpty))
+                    {
+                        <div class="part-title">
+                            @if (field.Pick)
+                            {
+                                <MudSelect T="string" MultiSelection="true" SelectedValues="f.Values" SelectedValuesChanged="v => Set(() => f.Values = v?.ToList() ?? [])" Label="یکی از" Delimiter="، " Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" MaxHeight="360">
+                                    @foreach (var o in _options.GetValueOrDefault(field.Name)?.Union(f.Values) ?? f.Values) { <MudSelectItem T="string" Value="o">@o</MudSelectItem> }
+                                </MudSelect>
+                            }
+                            else if (field.Type == FieldType.Date && f.Value.Text == "today") { <MudTextField T="string" Value="@("امروز")" ReadOnly="true" Label="مقدار" Clearable="true" OnClearButtonClick="() => Set(() => f.Value = new FieldValue())" Variant="Variant.Outlined" Margin="Margin.Dense" /> }
+                            else { <FieldInput Field="new FormField { Key = f.Key, Title = ValueLabel, Type = field.Type, Decimals = 6 }" Value="f.Value" Changed="Changed" /> }
+                        </div>
+                        @if (field.Type == FieldType.Date && f.Value.Text != "today") { <MudButton Size="Size.Small" OnClick="@(() => Set(() => f.Value = new FieldValue { Text = "today" }))">امروز</MudButton> }
+                    }
+                }
+            }
+            <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="() => Set(() => Def.Filters.Remove(f))" aria-label="حذف شرط" />
+        </div>
+    }
+    <MudMenu Label="افزودن شرط" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" Variant="Variant.Outlined" Dense="true" MaxHeight="360" Class="mt-3">
+        @foreach (var f in Fields) { <MudMenuItem Icon="@FieldTypeInfo.Of(f.Type).Icon" OnClick="() => Set(() => Def.AddFilter(f))">@f.Title</MudMenuItem> }
+    </MudMenu>
+</MudPaper>
+
+@code {
+    private const string ValueLabel = "مقدار";
+
+    [Parameter, EditorRequired] public ReportDefinition Def { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlyList<ReportSourceField> Fields { get; set; } = [];
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private readonly Dictionary<string, List<string>> _options = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        foreach (var name in Def.Filters.Where(f => !f.Ask).Select(f => f.Field).Distinct().Where(n => !_options.ContainsKey(n) && Fields.Any(x => x.Name == n && x.Pick)).ToList())
+        {
+            _options[name] = [];
+            var dataset = Def.Dataset;
+            _options[name] = (await Backend.Run<ReportRunService, List<string>>(s => s.OptionsAsync(null, dataset, name, default))).Value ?? [];
+        }
+    }
+
+    private Task Set(Action set)
+    {
+        set();
+        return Changed.InvokeAsync();
+    }
+
+    private static void SetAsk(ReportFilter f, ReportSourceField field, bool ask)
+    {
+        (f.Ask, f.Default, f.Locked, f.Required, f.Values, f.Value) = (ask, null, false, false, [], new FieldValue { Number = field.Type == FieldType.YesNo ? 1 : null });
+        f.Op = Condition.OpsOf(field.Pick ? FieldType.Choice : field.Type)[0];
+    }
+}

@@ -100,7 +100,7 @@
                             }
                         }
                     </tbody>
-                    @if (columns.Any(c => c.Sum && c.Kind is ReportColumnKind.Amount or ReportColumnKind.Number))
+                    @if (r.Totals is { } totals ? totals.Values.Any(v => v is not null) : columns.Any(c => c.Sum && c.Kind is ReportColumnKind.Amount or ReportColumnKind.Number))
                     {
                         <tfoot>
                             <tr>
@@ -109,6 +109,7 @@
                                     var c = columns[i];
                                     <td class="@Css(c)">
                                         @if (i == 0) { <span>جمع (@r.Rows.Count)</span> }
+                                        else if (r.Totals is not null) { @Text(c, r.Totals.GetValueOrDefault(c.Key)) }
                                         else if (c.Sum && c.Kind is ReportColumnKind.Amount or ReportColumnKind.Number) { @Text(c, r.Total(c.Key)) }
                                     </td>
                                 }

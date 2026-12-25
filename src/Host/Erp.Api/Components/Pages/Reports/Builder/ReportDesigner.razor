@@ -1,0 +1,314 @@
+@page "/report-builder/{Id:int}/design"
+@* ویزارد گزارش‌ساز: منبع، ستون‌ها، شرط‌ها، نمایش و انتشار؛ نتیجه زیر همه گام‌ها زنده دیده می‌شود. *@
+@implements IDisposable
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+@inject CustomFormMenu FormMenu
+@inject AppSession Session
+
+<TabTitle Text="@($"گزارش {_title ?? ""}")" />
+
+@if (_dto is not { } dto)
+{
+    @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+    else { <MudProgressLinear Indeterminate="true" /> }
+    return;
+}
+
+<div class="no-print">
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Spacing="2" Wrap="Wrap.Wrap">
+    <MudText Typo="Typo.h5">گزارش «@_title»</MudText>
+    <MudChip T="string" Size="Size.Small" Color="@(dto.IsActive ? Color.Success : Color.Default)">@(dto.IsActive ? "منتشرشده" : "پیش‌نویس")</MudChip>
+    <MudSpacer />
+    @if (_dirty) { <span class="muted">ذخیره‌نشده</span> }
+    <AiDialog Title="ساختن گزارش با هوش مصنوعی" Example="مثلاً: فروش هر ماه به تفکیک گروه کالا با درصد سود، فقط مشتری‌های حقوقی" Prompt="AiPromptAsync" Apply="AiApply" />
+    @if (_def.Source == ReportSource.Dataset && _def.Dataset is not null && Session.Has(FormsPermissions.Query)) { <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Code" OnClick="ToSelectAsync">تبدیل به SELECT</MudButton> }
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Save" OnClick="() => SaveAsync(dto.IsActive)" Disabled="_busy || !_dirty">ذخیره</MudButton>
+</MudStack>
+<FormDraft Owner="this" Title="@($"گزارش {_title}")" Restored="Restored" Fields="@([nameof(_version), nameof(_title), nameof(_group), nameof(_description), nameof(_def)])" />
+
+<nav class="wizard-steps mb-3" aria-label="مرحله‌های طراحی">
+    @foreach (var (step, i) in Steps.Select((s, i) => (s, i)))
+    {
+        <button type="button" class="@(step == _step ? "current" : null)" aria-current="@(step == _step ? "step" : null)" @onclick="() => _step = step"><span class="wizard-no">@(i + 1)</span><span>@TitleOf(step)</span></button>
+    }
+</nav>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert> }
+
+@if (_step == Step.Source) { <ReportSourceStep Def="_def" Datasets="_datasets" Changed="Touch" /> }
+else if (_step == Step.Columns)
+{
+    if (Fields.Count == 0) { <MudAlert Severity="Severity.Info">@(_def.Source == ReportSource.Dataset ? "اول منبع را در گام «منبع» انتخاب کنید." : "اول «نمایش نتیجه» را بزنید تا ستون‌های خروجی پیدا شود.")</MudAlert> }
+    else { <ReportColumnsStep Def="_def" Fields="Fields" Changed="Touch" /> }
+}
+else if (_step == Step.Filters) { <ReportFiltersStep Def="_def" Fields="Fields" Changed="Touch" /> }
+else
+{
+    <MudGrid Spacing="3" Style="max-width:1100px">
+        <MudItem xs="12" md="6">
+            <MudPaper Class="pa-4" Elevation="1">
+                <MudText Typo="Typo.subtitle2" Class="mb-1">شکل گزارش</MudText>
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End">
+                    <MudSelect T="string" Value="@(_def.SortBy ?? NoSort)" ValueChanged="v => Set(() => (_def.SortBy, _def.SortDesc) = (v == NoSort ? null : v, v![0] == 'C'))" Label="مرتب‌سازی با" ToStringFunc="SortTitle" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        <MudSelectItem T="string" Value="NoSort">@SortTitle(NoSort)</MudSelectItem>
+                        @foreach (var k in SortKeys) { <MudSelectItem T="string" Value="k">@SortTitle(k)</MudSelectItem> }
+                    </MudSelect>
+                    <MudSelect T="bool" Value="_def.SortDesc" ValueChanged="v => Set(() => _def.SortDesc = v)" Label="ترتیب" Disabled="_def.SortBy is null" ToStringFunc="@(d => d ? "زیاد به کم" : "کم به زیاد")" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:150px">
+                        <MudSelectItem T="bool" Value="true">زیاد به کم</MudSelectItem><MudSelectItem T="bool" Value="false">کم به زیاد</MudSelectItem>
+                    </MudSelect>
+                    <MudNumericField T="int?" Value="_def.Top" ValueChanged="v => Set(() => _def.Top = v)" Label="فقط چند ردیف اول" Min="1" Max="100000" Clearable="true" HideSpinButtons="true" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:150px" />
+                </MudStack>
+                @if (_def.Groups.Count > 0)
+                {
+                    <MudSelect T="string" MultiSelection="true" SelectedValues="_def.Chart" SelectedValuesChanged="v => Set(() => _def.Chart = v?.TakeLast(2).ToList() ?? [])" Label="نمودار بالای جدول (یک یا دو ستون هم‌جنس)" MultiSelectionTextFunc="@(v => string.Join("، ", v.Select(k => ColumnTitle(k))))" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="mt-2">
+                        @foreach (var c in _def.Columns.Where(c => !c.Hidden)) { <MudSelectItem T="string" Value="c.Key">@c.Title</MudSelectItem> }
+                    </MudSelect>
+                }
+                <MudTextField T="string" Value="_def.Note" ValueChanged="v => Set(() => _def.Note = v)" Label="یادداشت زیر عنوان (در چاپ هم می‌آید)" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
+                <MudSwitch T="bool" Value="_def.Landscape" ValueChanged="v => Set(() => _def.Landscape = v)" Label="چاپ افقی" Color="Color.Primary" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudPaper Class="pa-4" Elevation="1">
+                <MudText Typo="Typo.subtitle2" Class="mb-1">نام و جای گزارش</MudText>
+                <MudTextField T="string" @bind-Value="_title" @bind-Value:after="Mark" Label="عنوان" Required="true" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField T="string" @bind-Value="_group" @bind-Value:after="Mark" Label="گروه منو (خالی = خود «گزارش‌های شرکت»)" MaxLength="60" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
+                <MudTextField T="string" @bind-Value="_description" @bind-Value:after="Mark" Label="توضیح برای کاربر" MaxLength="500" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="my-3">
+                    بعد از انتشار، هر نقشی که در «نقش‌ها و مجوزها» مجوز «مشاهده» همین گزارش را بگیرد آن را می‌بیند. بیننده همه داده‌ای را که گزارش نشان می‌دهد می‌بیند، حتی اگر مجوز فرم‌های آن بخش را نداشته باشد یا به چند انبار و صندوق محدود باشد.
+                </MudText>
+                @if (Errors.Count > 0) { <ul class="guide-list">@foreach (var e in Errors) { <li>@e</li> }</ul> }
+                <MudStack Row="true" Spacing="2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Publish" OnClick="() => SaveAsync(true)" Disabled="_busy || Errors.Count > 0 || (dto.IsActive && !_dirty)">@(dto.IsActive ? "انتشار تغییرها" : "انتشار")</MudButton>
+                    @if (dto.IsActive)
+                    {
+                        <MudButton Variant="Variant.Text" OnClick="@(() => Tabs.Go($"/r/{dto.Code}"))">باز کردن گزارش</MudButton>
+                        <MudButton Variant="Variant.Text" OnClick="() => SaveAsync(false)" Disabled="_busy">برداشتن از منو</MudButton>
+                    }
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+<MudPaper Class="pa-3 mt-4 mb-3" Elevation="1">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+        <MudText Typo="Typo.subtitle1"><b>نتیجه</b></MudText>
+        @if (_run is { } done && !_running) { <span class="muted">@(done.Table is null ? $"{done.RowCount:#,0} ردیف خوانده شد؛ حالا ستون‌ها را بچینید." : done.Table.Rows.Count == 0 ? "با این شرط‌ها چیزی پیدا نشد." : null)</span> }
+        <MudSpacer />
+        @if (_def.Source == ReportSource.Dataset) { <MudSwitch T="bool" @bind-Value="_live" Label="زنده" Color="Color.Primary" Size="Size.Small" /> }
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="() => RunAsync(true)" Disabled="_running">نمایش نتیجه</MudButton>
+    </MudStack>
+    @if (_prompts.Count > 0) { <div class="mt-2" data-no-draft><ReportPrompts Prompts="_prompts" Answers="_answers" LoadOptions="OptionsAsync" Changed="() => Schedule()" /></div> }
+</MudPaper>
+</div>
+@if (_running) { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="no-print" /> }
+@if (_runError is not null) { <MudAlert Severity="Severity.Warning" Class="mb-3 no-print" Style="white-space:pre-line">@_runError</MudAlert> }
+@if (_run?.More == true) { <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">فقط @ReportEngine.MaxRows.ToString("#,0") ردیف اول خوانده شد؛ شرط یا بازه بگذارید.</MudAlert> }
+<ReportTableView Report="_run?.Table" />
+
+@code {
+    private enum Step { Source, Columns, Filters, Publish }
+
+    private const string NoSort = "none";
+
+    [Parameter] public int Id { get; set; }
+    [CascadingParameter] public TabContext? Context { get; set; }
+
+    private ReportDesignDto? _dto;
+    private ReportDefinition _def = new();
+    private List<DatasetInfoDto> _datasets = [];
+    private List<ReportPrompt> _prompts = [];
+    private Dictionary<string, ReportAnswer> _answers = [];
+    private ReportRunDto? _run;
+    private string? _title, _group, _description, _error, _runError;
+    private RecordVersion? _version;
+    private Step _step;
+    private int _loadedFor, _runNo;
+    private bool _dirty, _busy, _running, _live = true;
+    private CancellationTokenSource? _pending;
+
+    /// <summary>ورودی‌های SELECT و روال در همان گام منبع است.</summary>
+    private Step[] Steps => _def.Source == ReportSource.Dataset ? [Step.Source, Step.Columns, Step.Filters, Step.Publish] : [Step.Source, Step.Columns, Step.Publish];
+    private static string TitleOf(Step s) => s switch { Step.Source => "منبع", Step.Columns => "ستون‌ها و دسته‌ها", Step.Filters => "شرط‌ها", _ => "شکل و انتشار" };
+
+    private List<ReportSourceField>? DatasetFields => _datasets.FirstOrDefault(d => d.Key == _def.Dataset)?.Fields;
+    private IReadOnlyList<ReportSourceField> Fields => _def.FieldsOf(DatasetFields);
+    private List<string> Errors => _def.Errors(DatasetFields);
+
+    private IEnumerable<string> SortKeys => (_def.IsTree ? ["G1"] : _def.Groups.Select((_, i) => $"G{i + 1}")).Concat(_def.Columns.Select(c => c.Key));
+    private string ColumnTitle(string? key) => _def.Columns.FirstOrDefault(c => c.Key == key)?.Title ?? "؟";
+    private string SortTitle(string? key) => key is null or NoSort ? _def.IsSummary ? "ترتیب دسته‌ها" : "ترتیب داده" : key[0] == 'G' && _def.Groups.ElementAtOrDefault(int.Parse(key[1..]) - 1) is { } g ? g.Title ?? Fields.FirstOrDefault(f => f.Name == g.Field)?.Title ?? key : ColumnTitle(key);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == Id) return;
+        _loadedFor = Id;
+        var datasets = await Backend.Run<ReportDesignService, List<DatasetInfoDto>>(s => s.DatasetsAsync(default));
+        _datasets = datasets.Value ?? [];
+        await LoadAsync();
+        _step = _def.Columns.Count == 0 ? Step.Source : Step.Columns;
+        await ReloadPromptsAsync();
+        if (_dto is not null && Errors.Count == 0 && _def.Source == ReportSource.Dataset) await RunAsync(false);
+    }
+
+    private async Task LoadAsync()
+    {
+        _version = await Backend.VersionAsync("CustomReport", Id);
+        var id = Id;
+        var r = await Backend.Run<ReportDesignService, ReportDesignDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        _dto = r.Value!;
+        (_title, _group, _description, _def, _dirty) = (_dto.Title, _dto.MenuGroup, _dto.Description, _dto.Definition, false);
+        Tabs.MarkClean(Context?.Key);
+    }
+
+    private void Mark()
+    {
+        _dirty = true;
+        Tabs.MarkDirty(Context?.Key);
+    }
+
+    private Task Set(Action set)
+    {
+        set();
+        return Touch();
+    }
+
+    private async Task Touch()
+    {
+        Mark();
+        await ReloadPromptsAsync();
+        Schedule();
+    }
+
+    private async Task Restored()
+    {
+        _dirty = true;
+        await ReloadPromptsAsync();
+        Schedule();
+    }
+
+    /// <summary>پرسش‌ها با طرح عوض می‌شوند؛ جواب پرسشی که مانده و مقدار اولیه‌اش عوض نشده، می‌ماند.</summary>
+    private async Task ReloadPromptsAsync()
+    {
+        var next = _def.Prompts(Fields);
+        if (next.Count == _prompts.Count && next.Zip(_prompts).All(x => (x.First.Key, x.First.Title, x.First.Type, x.First.Kind, x.First.Default, x.First.Locked, x.First.Required) == (x.Second.Key, x.Second.Title, x.Second.Type, x.Second.Kind, x.Second.Default, x.Second.Locked, x.Second.Required)
+                && x.First.Options.SequenceEqual(x.Second.Options))) return;
+        var def = _def.Clone();
+        var r = await Backend.Run<ReportDesignService, ReportViewDto>(s => s.PromptsAsync(def, default));
+        if (!r.Success) return;
+        var answers = r.Value!.Defaults;
+        foreach (var p in next)
+            if (_prompts.FirstOrDefault(x => x.Key == p.Key) is { } old && (old.Type, old.Default) == (p.Type, p.Default) && _answers.TryGetValue(p.Key, out var a)) answers[p.Key] = a;
+        (_prompts, _answers) = (next, answers);
+    }
+
+    private async Task<List<string>> OptionsAsync(string field)
+    {
+        var dataset = _def.Dataset;
+        return (await Backend.Run<ReportRunService, List<string>>(s => s.OptionsAsync(null, dataset, field, default))).Value ?? [];
+    }
+
+    // ---------- نتیجه ----------
+
+    /// <summary>نتیجه زنده فقط برای منبع آماده؛ SELECT و روال را خود کاربر اجرا می‌کند.</summary>
+    private void Schedule()
+    {
+        if (!_live || _def.Source != ReportSource.Dataset || Errors.Count > 0) return;
+        _pending?.Cancel();
+        var pending = _pending = new CancellationTokenSource();
+        _ = InvokeAsync(async () =>
+        {
+            try { await Task.Delay(600, pending.Token); }
+            catch (TaskCanceledException) { return; }
+            await RunAsync(false);
+            StateHasChanged();
+        });
+    }
+
+    private async Task RunAsync(bool byUser)
+    {
+        var no = ++_runNo;
+        (_running, _runError) = (true, null);
+        StateHasChanged();
+        var (title, def, answers) = (_title ?? "", _def.Clone(), _answers);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var r = await Backend.Run<ReportDesignService, ReportRunDto>(s => s.PreviewAsync(title, def, answers, default));
+        if (no != _runNo) return; // نتیجه طرح قبلی؛ اجرای تازه‌تری در راه است
+        _running = false;
+        if (watch.Elapsed > TimeSpan.FromSeconds(4) && _live && !byUser)
+        {
+            _live = false;
+            Snackbar.Add("این گزارش چند ثانیه طول می‌کشد؛ نتیجه زنده خاموش شد و با دکمه «نمایش نتیجه» اجرا می‌شود.", Severity.Info);
+        }
+        if (!r.Success) { (_runError, _run) = (r.Error, null); return; }
+        _run = r.Value!;
+        if (_def.Source == ReportSource.Dataset) return;
+        // ستون‌های خروجی تازه؛ بار اول همه‌شان ستون گزارش می‌شوند
+        var changed = FormJson.Write(_def.Outputs) != FormJson.Write(_run.Outputs);
+        _def.Outputs = _run.Outputs;
+        if (changed) Mark();
+        if (_def.Columns.Count > 0) return;
+        foreach (var f in Fields.Where(f => _def.Outputs.All(o => o.TitleColumn != f.Name))) _def.AddColumn(f);
+        Mark();
+        await RunAsync(byUser);
+    }
+
+    public void Dispose() => _pending?.Cancel();
+
+    // ---------- ذخیره ----------
+
+    private async Task SaveAsync(bool active)
+    {
+        (_busy, _error) = (true, null);
+        var (id, request, wasActive) = (Id, new SaveReportRequest(_title ?? "", _group, _description, _def.Clone(), active), _dto!.IsActive);
+        var r = await Backend.Run<ReportDesignService, int>(s => s.SaveAsync(id, request, default), _version);
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        await LoadAsync();
+        Snackbar.Add(active && !wasActive ? "گزارش منتشر شد و در منوی «گزارش‌های شرکت» است." : wasActive && !active ? "گزارش از منو برداشته شد." : "گزارش ذخیره شد.", Severity.Success);
+        await FormMenu.ReloadAsync();
+    }
+
+    private async Task ToSelectAsync()
+    {
+        if (await Dialogs.ShowMessageBoxAsync("تبدیل به SELECT", "گزارش با متن SELECT ادامه پیدا می‌کند تا خودتان عوضش کنید؛ ستون‌ها و دسته‌ها می‌مانند و شرط‌ها ورودی می‌شوند. برگشت به ویزارد ممکن نیست، ولی تا ذخیره نکنید گزارش قبلی سر جایش است.", yesText: "تبدیل کن", cancelText: "انصراف") != true) return;
+        var def = _def.Clone();
+        var r = await Backend.Run<ReportDesignService, ReportDefinition>(s => s.ToSelectAsync(def, default));
+        if (!r.Success) { _error = r.Error; return; }
+        (_def, _step, _prompts, _answers) = (r.Value!, Step.Source, [], []);
+        await Touch();
+        await RunAsync(true);
+    }
+
+    // ---------- هوش مصنوعی ----------
+
+    private async Task<string?> AiPromptAsync(string request)
+    {
+        var (def, datasets) = (_def.Clone(), _datasets);
+        var r = await Backend.Run<AiAssistService, string>(s => s.ReportPromptAsync(request, def, datasets, default));
+        if (!r.Success) Snackbar.Add(r.Error!, Severity.Error);
+        return r.Value;
+    }
+
+    private string? AiApply(string answer)
+    {
+        try
+        {
+            var next = FormJson.Import<ReportDefinition>(answer);
+            next.Repair();
+            if (next.Source != ReportSource.Dataset && !Session.Has(FormsPermissions.Query)) return "جواب با SQL است و شما مجوز نوشتن پرس‌وجو ندارید؛ از هوش مصنوعی بخواهید با یکی از منبع‌های آماده بسازد.";
+            var fields = _datasets.FirstOrDefault(d => d.Key == next.Dataset)?.Fields;
+            if (next.Source == ReportSource.Dataset && next.Errors(fields) is { Count: > 0 } errors) return string.Join("\n", errors);
+            if (next.SourceErrors(fields) is [var problem, ..]) return problem;
+            (_def, _run, _step, _prompts, _answers) = (next, null, next.Source == ReportSource.Dataset ? Step.Columns : Step.Source, [], []);
+            _ = InvokeAsync(Touch);
+            StateHasChanged();
+            return null;
+        }
+        catch (Erp.SharedKernel.Domain.DomainException ex) { return ex.Message; }
+    }
+}

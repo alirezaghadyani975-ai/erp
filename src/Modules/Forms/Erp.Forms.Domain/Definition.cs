@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Erp.SharedKernel.Calendar;
 using Erp.SharedKernel.Domain;
 using Erp.SharedKernel.Formulas;
 using Erp.SharedKernel.Text;
@@ -104,6 +105,9 @@ public sealed class FormDefinition
     /// <summary>بزرگ‌ترین شماره کلیدی که تا حالا داده شده؛ کلید فیلد حذف‌شده دوباره به فیلد دیگری داده نمی‌شود.</summary>
     public int LastKey { get; set; }
 
+    /// <summary>تقویم کاری برای WORKDAYS و ADDWORKDAYS؛ سرویسی که طرح را می‌خواند می‌نشاندش و جزو طرح ذخیره‌شده نیست.</summary>
+    [JsonIgnore] public WorkCalendar Calendar { get; set; } = WorkCalendar.Everyday;
+
     [JsonIgnore] public IEnumerable<FormField> AllFields => Fields.Concat(Fields.SelectMany(f => f.Columns));
 
     /// <summary>همه کارهای خودکار طرح.</summary>
@@ -129,7 +133,21 @@ public sealed class FormDefinition
 
     public static FormDefinition Parse(string json) => FormJson.Read<FormDefinition>(json);
 
-    public FormDefinition Clone() => Parse(ToJson());
+    /// <summary>همین طرح با تقویم کاری شرکت (فهرست فیلدها مشترک است).</summary>
+    public FormDefinition With(WorkCalendar calendar)
+    {
+        if (ReferenceEquals(calendar, Calendar)) return this;
+        var copy = (FormDefinition)MemberwiseClone();
+        copy.Calendar = calendar;
+        return copy;
+    }
+
+    public FormDefinition Clone()
+    {
+        var copy = Parse(ToJson());
+        copy.Calendar = Calendar;
+        return copy;
+    }
 
     // ---------- فرمول ----------
 

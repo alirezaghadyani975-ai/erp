@@ -18,8 +18,9 @@ public sealed record ReportChart(string Title, string Label, params string[] Ser
 
 /// <summary>گزارش جدولی عمومی (نمایش، چاپ و اکسل با یک قالب `ReportTableView`).</summary>
 /// <param name="ChildTitle">عنوان سطح دوم (مثلاً «به تفکیک محصول») برای راهنمای نمایش.</param>
+/// <param name="Totals">ردیف جمع آماده (میانگین و درصد با جمع زدن ردیف‌ها درست نمی‌شود)؛ خالی = جمع ستون‌های Sum.</param>
 public sealed record ReportTable(string Title, List<string> Subtitle, List<ReportColumn> Columns, List<ReportRow> Rows, bool Landscape = false,
-    string? ChildTitle = null, ReportChart? Chart = null)
+    string? ChildTitle = null, ReportChart? Chart = null, IReadOnlyDictionary<string, object?>? Totals = null)
 {
     public decimal Total(string key) => Rows.Sum(r => r[key] is decimal d ? d : 0);
 
