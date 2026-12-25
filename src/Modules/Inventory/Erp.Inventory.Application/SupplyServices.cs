@@ -9,10 +9,11 @@ namespace Erp.Inventory.Application;
 /// <summary>وضعیت تأمین یک کالا در یک انبار (یا همه).</summary>
 /// <param name="Reserved">مانده سفارش‌های فروش باز با رزرو.</param>
 /// <param name="OnOrder">در راه: مانده سفارش‌های خرید باز.</param>
-public sealed record AvailabilityDto(int ItemId, decimal OnHand, decimal Reserved, decimal OnOrder)
+/// <param name="Held">سری منقضی، قرنطینه یا مسدود.</param>
+public sealed record AvailabilityDto(int ItemId, decimal OnHand, decimal Reserved, decimal OnOrder, decimal Held = 0)
 {
     /// <summary>قابل فروش؛ منفی = کسری برای سفارش‌های موجود.</summary>
-    public decimal Available => OnHand - Reserved;
+    public decimal Available => OnHand - Reserved - Held;
 }
 
 /// <summary>ردیف مانده‌دار سفارش برای پر کردن حواله فروش یا رسید خرید.</summary>
@@ -20,7 +21,7 @@ public sealed record OpenOrderLineDto(long LineId, long OrderId, int OrderNo, st
     int ItemId, string ItemCode, string ItemTitle, string UnitTitle, decimal Quantity, decimal Done, decimal Remaining, string? Description);
 
 /// <summary>موجودی قابل فروش و واحدهای فرعی.</summary>
-public class SupplyService(IInventoryDbContext db, IAccessControl access) : IItemPacks
+public class SupplyService(IInventoryDbContext db, IAccessControl access, TimeProvider clock) : IItemPacks
 {
     public async Task DemandAsync(IReadOnlyList<(int ItemId, decimal Quantity, PackInput? Pack)> lines, CancellationToken ct)
     {
@@ -54,6 +55,8 @@ public class SupplyService(IInventoryDbContext db, IAccessControl access) : IIte
             .Where(l => allowed == null || allowed.Contains(l.WarehouseId!.Value)).GroupBy(l => l.ItemId).Select(g => new { g.Key, Qty = g.Sum(l => l.Remaining) }).ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
         var coming = await db.PurchaseOrderLines.Where(l => l.Remaining > 0 && ids.Contains(l.ItemId) && (warehouseId == null || l.WarehouseId == warehouseId))
             .Where(l => allowed == null || allowed.Contains(l.WarehouseId!.Value)).GroupBy(l => l.ItemId).Select(g => new { g.Key, Qty = g.Sum(l => l.Remaining) }).ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
-        return ids.ToDictionary(id => id, id => new AvailabilityDto(id, stock.GetValueOrDefault(id), reserved.GetValueOrDefault(id), coming.GetValueOrDefault(id)));
+        var held = (await StockLots.HeldAsync(db, ids, DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct))
+            .Where(h => (warehouseId is null || h.Key.WarehouseId == warehouseId) && (allowed is null || allowed.Contains(h.Key.WarehouseId))).GroupBy(h => h.Key.ItemId).ToDictionary(g => g.Key, g => g.Sum(h => h.Value));
+        return ids.ToDictionary(id => id, id => new AvailabilityDto(id, stock.GetValueOrDefault(id), reserved.GetValueOrDefault(id), coming.GetValueOrDefault(id), held.GetValueOrDefault(id)));
     }
 }

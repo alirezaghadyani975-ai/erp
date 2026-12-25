@@ -40,6 +40,13 @@ public interface IInventoryDbContext
 
     IQueryable<StockCount> StockCounts { get; }
 
+    IQueryable<Lot> Lots { get; }
+    /// <summary>فقط‌خواندنی: گردش سری‌ها (inv.vLotMoves)؛ مقدار حواله منفی است.</summary>
+    IQueryable<LotMoveRef> LotMoves { get; }
+    /// <summary>همه ردیف‌های انبار و انبارگردانی کالا به سری «پیش از رهگیری» می‌روند.</summary>
+    Task AttachLegacyLotAsync(int itemId, int lotId, CancellationToken ct);
+    Task DetachLegacyLotAsync(int lotId, CancellationToken ct);
+
     /// <summary>فقط‌خواندنی: مانده ردیف‌های سفارش فروش و سفارش خرید.</summary>
     IQueryable<SalesOrderLineRef> SalesOrderLines { get; }
     IQueryable<PurchaseOrderLineRef> PurchaseOrderLines { get; }
@@ -78,6 +85,25 @@ public interface IInventoryDbContext
     void Add<T>(T entity) where T : class;
     void Remove<T>(T entity) where T : class;
     Task<int> SaveChangesAsync(CancellationToken ct);
+}
+
+public sealed class LotMoveRef
+{
+    public long LineId { get; init; }
+    public int LotId { get; init; }
+    public int ItemId { get; init; }
+    public string LotNo { get; init; } = "";
+    public DateOnly? ExpiryDate { get; init; }
+    public LotStatus Status { get; init; }
+    public long DocId { get; init; }
+    public StockDocType DocType { get; init; }
+    public int DocNo { get; init; }
+    public DateOnly DocDate { get; init; }
+    public int WarehouseId { get; init; }
+    public int? PartyId { get; init; }
+    public string? SourceModule { get; init; }
+    public long? SourceId { get; init; }
+    public decimal Quantity { get; init; }
 }
 
 /// <summary>رسید خرید ماه بسته با اختلاف بهای فاکتور.</summary>
@@ -229,6 +255,11 @@ public static class InventoryPermissions
     public const string TransferEdit = "inv.transfer.edit";
     public const string TransferDelete = "inv.transfer.delete";
 
+    public const string LotView = "inv.lot.view";
+    public const string LotEdit = "inv.lot.edit";
+    /// <summary>فروش و مصرف تولید از سری منقضی (با تأیید).</summary>
+    public const string UseExpired = "inv.lot.expired";
+
     public const string CountView = "inv.count.view";
     public const string CountCreate = "inv.count.create";
     public const string CountEdit = "inv.count.edit";
@@ -243,6 +274,7 @@ public static class InventoryPermissions
         .Crud("inv.issue", "حواله انبار")
         .Add("inv.kardex", "کاردکس و موجودی", ("view", "مشاهده"))
         .Add("inv.reserve", "موجودی رزروشده", ("override", "خروج کالای رزروشده برای سفارش دیگر"))
+        .Add("inv.lot", "سری ساخت و انقضا", ("view", "مشاهده و ردیابی"), ("edit", "اصلاح تاریخ و وضعیت (قرنطینه، مسدود)"), ("expired", "فروش و مصرف سری منقضی"))
         .Add("inv.costing", "محاسبه بهای تمام‌شده", ("run", "اجرا و مشاهده"))
         .Add("inv.report", "گزارش‌های انبار", ("view", "مشاهده"))
         .Crud("inv.transfer", "انتقال بین انبارها")
@@ -258,8 +290,9 @@ public sealed record WarehouseDto(int Id, string Code, string Title, int? Keeper
 
 public sealed record SaveWarehouseRequest(string Code, string Title, int? KeeperId = null, string? Notes = null, bool IsActive = true);
 
+/// <param name="Lots">کالای سری‌دار: سری‌های ردیف. خالی در حواله = خودکار از نزدیک‌ترین انقضا.</param>
 public sealed record StockLineRequest(int ItemId, decimal Quantity, long? SourceLineId = null, int? CostFactorId = null,
-    int? CostCenterId = null, decimal? EnteredPrice = null, string? Description = null, PackInput? Pack = null, long? OrderLineId = null);
+    int? CostCenterId = null, decimal? EnteredPrice = null, string? Description = null, PackInput? Pack = null, long? OrderLineId = null, List<LotInput>? Lots = null);
 
 public sealed record SaveStockDocRequest(StockDocType Type, string Date, int WarehouseId, int? PartyId, string? Description,
     List<StockLineRequest> Lines);
@@ -280,6 +313,7 @@ public sealed record StockLineDto(long Id, short RowNo, int ItemId, string ItemC
     public long? OrderLineId { get; init; }
     public long? OrderId { get; init; }
     public int? OrderNo { get; init; }
+    public List<LineLotDto> Lots { get; init; } = [];
 }
 
 public sealed record StockDocDto(long Id, StockDocType Type, int DocNo, string Date, int WarehouseId, string Warehouse,
@@ -301,7 +335,11 @@ public sealed record StockDocDto(long Id, StockDocType Type, int DocNo, string D
 
 /// <summary>ردیف مبدأ قابل برگشت (حواله فروش برای رسید برگشت از فروش، رسید خرید برای حواله برگشت از خرید).</summary>
 public sealed record ReturnSourceDto(long LineId, long DocId, int DocNo, string Date, int WarehouseId, string Warehouse, short RowNo,
-    int ItemId, string ItemCode, string ItemTitle, string UnitTitle, decimal Quantity, decimal Returned, decimal Remaining, InvoiceLink Invoice);
+    int ItemId, string ItemCode, string ItemTitle, string UnitTitle, decimal Quantity, decimal Returned, decimal Remaining, InvoiceLink Invoice)
+{
+    /// <summary>سری‌های ردیف مبدأ با مانده قابل برگشت هر کدام.</summary>
+    public List<LineLotDto> Lots { get; init; } = [];
+}
 
 /// <param name="UnitCost">بها پس از محاسبه ماهانه؛ null = محاسبه‌نشده.</param>
 /// <param name="BalanceAmount">مانده ریالی؛ null اگر ردیفی تا اینجا محاسبه‌نشده باشد.</param>
@@ -319,7 +357,9 @@ public sealed record StockBalanceDto(int ItemId, string ItemCode, string ItemTit
     /// <summary>رزرو سفارش‌های فروش و در راه از سفارش‌های خرید؛ همیشه وضعیت امروز.</summary>
     public decimal Reserved { get; init; }
     public decimal OnOrder { get; init; }
-    public decimal Available => Quantity - Reserved;
+    /// <summary>سری منقضی، قرنطینه یا مسدود؛ قابل فروش نیست.</summary>
+    public decimal Held { get; init; }
+    public decimal Available => Quantity - Reserved - Held;
 }
 
 /// <param name="SalesAccount">«کد - عنوان» معین فروش.</param>
@@ -335,7 +375,14 @@ public sealed record ItemDto(int Id, string Code, string Title, ItemKind Kind, i
     byte? CategoryId = null, string? CategoryTitle = null, decimal? MinStock = null, int? AssetTypeId = null, string? AssetTypeTitle = null)
 {
     public List<ItemPackDto> Packs { get; init; } = [];
+    public LotTracking LotTracking { get; init; }
+    public int? ShelfLifeDays { get; init; }
+    public int? ExpiryAlertDays { get; init; }
+    public bool LotQuarantine { get; init; }
 }
+
+/// <summary>تنظیم رهگیری سری ساخت کالا.</summary>
+public sealed record ItemLotRequest(LotTracking Tracking, int? ShelfLifeDays = null, int? ExpiryAlertDays = null, bool Quarantine = false);
 
 /// <summary>واحد فرعی: هر «کارتن» چند واحد اصلی است.</summary>
 public sealed record ItemPackDto(short UnitId, string Title, decimal Factor);
@@ -343,9 +390,10 @@ public sealed record ItemPackDto(short UnitId, string Title, decimal Factor);
 public sealed record ItemPackRequest(short UnitId, decimal Factor);
 
 /// <param name="Code">خالی = کد بعدی خودکار.</param>
+/// <param name="Lots">null = رهگیری سری دست نخورد.</param>
 public sealed record SaveItemRequest(string? Code, string Title, int GroupId, short UnitId, string? TaxItemId = null,
     bool VatExempt = false, string? Barcode = null, decimal? SalesPrice = null, bool IsActive = true, string? Notes = null,
-    byte? CategoryId = null, decimal? MinStock = null, int? AssetTypeId = null, List<ItemPackRequest>? Packs = null);
+    byte? CategoryId = null, decimal? MinStock = null, int? AssetTypeId = null, List<ItemPackRequest>? Packs = null, ItemLotRequest? Lots = null);
 
 public sealed record ItemUnitDto(short Id, string Title);
 
@@ -361,6 +409,8 @@ public static class DependencyInjection
         services.AddScoped<IAssetStock, AssetStock>();
         services.AddScoped<WarehouseService>();
         services.AddScoped<StockDocService>();
+        services.AddScoped<StockLots>();
+        services.AddScoped<LotService>();
         services.AddScoped<SupplyService>();
         services.AddScoped<MeasureUnitService>();
         services.AddScoped<IItemPacks>(sp => sp.GetRequiredService<SupplyService>());

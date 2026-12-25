@@ -81,7 +81,7 @@ public class SalesInvoiceService(ISalesDbContext db, IVoucherPosting posting, IU
                 var item = items.GetValueOrDefault(l.ItemId);
                 return new SalesLineDto(l.Id, l.RowNo, l.ItemId, item?.Code ?? "?", item?.Title ?? "?", item?.UnitTitle ?? "",
                     l.Quantity, l.UnitPrice, l.Discount, l.Amount, l.VatAmount, l.Description, returned.GetValueOrDefault(l.Id),
-                    l.IssueLineId, l.IssueLineId is long s ? issues.GetValueOrDefault(s) : null, l.OrderLineId, OrderOf(l)?.DocNo, OrderOf(l)?.OrderId);
+                    l.IssueLineId, l.IssueLineId is long s ? issues.GetValueOrDefault(s) : null, l.OrderLineId, OrderOf(l)?.DocNo, OrderOf(l)?.OrderId) { Lots = l.IssueLineId is long i ? issueLines.FirstOrDefault(x => x.Id == i)?.LotText : null };
             }).ToList(),
             SalesVoucherDto.Of(vouchers.GetValueOrDefault(id)), returnCount, invoice.DueDate is { } due ? PersianDate.ToPersian(due) : null, invoice.QuoteId, quoteNo,
             status?.Due ?? invoice.Total, status?.Settled ?? 0);

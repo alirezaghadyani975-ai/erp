@@ -16,7 +16,7 @@ public class BomService(IProductionDbContext db, IAccessControl access, TimeProv
 
     public async Task<List<ProductionItemDto>> ItemsAsync(CancellationToken ct) =>
         await db.Items.Where(i => i.IsActive && (i.CanInput || i.CanOutput || i.IsScrap)).OrderBy(i => i.Code)
-            .Select(i => new ProductionItemDto(i.Id, i.Code, i.Title, i.Unit, i.Category, i.CanInput, i.CanOutput, i.IsScrap)).ToListAsync(ct);
+            .Select(i => new ProductionItemDto(i.Id, i.Code, i.Title, i.Unit, i.Category, i.CanInput, i.CanOutput, i.IsScrap, i.LotTracking)).ToListAsync(ct);
 
     public async Task<List<LookupDto>> WarehousesAsync(CancellationToken ct) =>
         (await db.Warehouses.Where(w => w.IsActive).OrderBy(w => w.Code).Select(w => new LookupDto(w.Id, w.Title)).ToListAsync(ct))

@@ -1,0 +1,106 @@
+@* سری‌های ساخت یک ردیف: در ورود شماره و تاریخ نوشته می‌شود، در خروج از سری‌های موجود انتخاب می‌شود (خالی = نزدیک‌ترین انقضا). *@
+
+<div class="lot-rows">
+    @if (ReadOnly)
+    {
+        @foreach (var l in Lots)
+        {
+            <span class="lot-chip">سری <b>@l.LotNo</b>@(l.ExpiryDate is null ? "" : $" · انقضا {l.ExpiryDate}")@(l.Quantity is { } q ? $" · {q:#,0.######}" : "")</span>
+        }
+    }
+    else if (Inbound)
+    {
+        @foreach (var l in Lots)
+        {
+            <div class="lot-row" @key="l">
+                <MudTextField @bind-Value="l.LotNo" @bind-Value:after="Notify" Label="شماره سری ساخت" MaxLength="50" Class="code" Placeholder="@NoHint" Error="@(ShowErrors && NoHint is null && string.IsNullOrWhiteSpace(l.LotNo))" ErrorText="شماره سری را وارد کنید" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <PersianDateField Value="@l.ProductionDate" ValueChanged="v => { l.ProductionDate = v; return Notify(); }" Label="تاریخ تولید" />
+                @if (Item?.LotTracking == LotTracking.LotExpiry)
+                {
+                    <PersianDateField Value="@l.ExpiryDate" ValueChanged="v => { l.ExpiryDate = v; return Notify(); }" Label="@(Item.ShelfLifeDays is null ? "تاریخ انقضا" : "انقضا (خالی = خودکار)")" />
+                }
+                @if (Lots.Count > 1) { <MudNumericField T="decimal?" @bind-Value="l.Quantity" @bind-Value:after="Notify" Label="مقدار" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /> }
+                @if (Lots.Count > 1) { <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="() => RemoveAsync(l)" aria-label="حذف سری" /> }
+            </div>
+        }
+        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="SplitAsync">@(Lots.Count == 0 ? "سری ساخت" : "سری دیگر")</MudButton>
+    }
+    else
+    {
+        @foreach (var l in Lots)
+        {
+            <div class="lot-row" @key="l">
+                <MudSelect T="int?" Value="l.LotId" ValueChanged="v => PickAsync(l, v)" Label="سری ساخت" Placeholder="@l.LotNo" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" ToStringFunc="@(id => Options.FirstOrDefault(o => o.LotId == id)?.LotNo ?? l.LotNo)" Style="min-width:260px">
+                    @foreach (var o in Options.Where(o => o.LotId == l.LotId || Lots.All(x => x.LotId != o.LotId)))
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)o.LotId)">@o.LotNo <span class="select-hint">@(o.ExpiryDate is null ? "" : $"انقضا {o.ExpiryDate}، ")موجود @o.Available.ToString("#,0.######")@(o.Status == LotStatus.Quarantine ? "، قرنطینه" : o.Status == LotStatus.Blocked ? "، مسدود" : o.Expired ? "، منقضی" : "")</span></MudSelectItem>
+                    }
+                </MudSelect>
+                @if (Lots.Count > 1) { <MudNumericField T="decimal?" @bind-Value="l.Quantity" @bind-Value:after="Notify" Label="مقدار" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /> }
+                <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="() => RemoveAsync(l)" aria-label="حذف سری" />
+            </div>
+        }
+        @if (Lots.Count == 0) { <span class="select-hint">سری: خودکار از نزدیک‌ترین انقضا@(Preview is { Length: > 0 } p ? $" ({p})" : "")</span> }
+        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="SplitAsync" Disabled="@(Options.Count <= Lots.Count)">@(Lots.Count == 0 ? "انتخاب سری" : "سری دیگر")</MudButton>
+    }
+    @if (!ReadOnly && Lots.Count > 1 && Lots.Sum(l => l.Quantity ?? 0) is var sum && sum != Quantity)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Warning">جمع سری‌ها @sum.ToString("#,0.######") از @Quantity.ToString("#,0.######")</MudText>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ItemDto? Item { get; set; }
+    /// <summary>مقدار ردیف.</summary>
+    [Parameter] public decimal Quantity { get; set; }
+    [Parameter, EditorRequired] public List<LotModel> Lots { get; set; } = [];
+    [Parameter] public bool Inbound { get; set; }
+    /// <summary>خروج: سری‌های قابل برداشت (یا قابل برگشت) به ترتیب پیشنهاد.</summary>
+    [Parameter] public IReadOnlyList<LotOptionDto> Options { get; set; } = [];
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public bool ShowErrors { get; set; }
+    /// <summary>ورود: شماره‌ای که اگر خالی بماند خودکار داده می‌شود (محصول تولیدشده).</summary>
+    [Parameter] public string? NoHint { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Task Notify() => Changed.InvokeAsync();
+
+    private string Preview
+    {
+        get
+        {
+            var left = Quantity;
+            var parts = new List<string>();
+            foreach (var o in Options.Where(o => o.Status == LotStatus.Free && !o.Expired))
+            {
+                if (left <= 0) break;
+                var take = Math.Min(left, o.Available);
+                parts.Add($"{o.LotNo}: {take:#,0.######}");
+                left -= take;
+            }
+            return left > 0 && parts.Count > 0 ? "" : string.Join("، ", parts);
+        }
+    }
+
+    /// <summary>با اضافه شدن سری دوم، مقدار سری اول نوشته و باقی به سری تازه داده می‌شود.</summary>
+    private Task SplitAsync()
+    {
+        if (Lots.Count == 1) Lots[0].Quantity ??= !Inbound && Options.FirstOrDefault(o => o.LotId == Lots[0].LotId) is { } first ? Math.Min(first.Available, Quantity) : Quantity;
+        Lots.Add(new LotModel { Quantity = Lots.Count == 0 ? null : Math.Max(Quantity - Lots.Sum(l => l.Quantity ?? 0), 0) });
+        return Notify();
+    }
+
+    private Task PickAsync(LotModel lot, int? id)
+    {
+        lot.LotId = id;
+        lot.LotNo = Options.FirstOrDefault(o => o.LotId == id)?.LotNo;
+        return Notify();
+    }
+
+    private Task RemoveAsync(LotModel lot)
+    {
+        Lots.Remove(lot);
+        if (Lots.Count == 1) Lots[0].Quantity = null;
+        return Notify();
+    }
+}

@@ -115,7 +115,23 @@
                 @foreach (var line in _page.Of(_shown))
                 {
                     <tr @key="line">
-                        <td class="code">@line.No</td><td class="code">@line.Code</td><td>@line.Title</td><td>@line.Unit</td>
+                        <td class="code">@line.No</td><td class="code">@line.Code</td>
+                        <td>
+                            @line.Title
+                            @if (line.Lot is { } lot)
+                            {
+                                @if (lot.LotId is null && _editing)
+                                {
+                                    <div class="lot-row">
+                                        <MudTextField @bind-Value="lot.LotNo" Placeholder="شماره سری تازه" MaxLength="50" Class="code" Style="min-width:130px" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="شماره سری" />
+                                        @if (line.Expiry) { <PersianDateField @bind-Value="lot.ExpiryDate" Label="انقضا" /> }
+                                    </div>
+                                }
+                                else { <div class="lot-chip">سری <b>@lot.LotNo</b>@(lot.ExpiryDate is null ? "" : $" · انقضا {lot.ExpiryDate}")</div> }
+                                @if (_editing) { <MudLink Typo="Typo.caption" OnClick="() => AddNewLot(line)">سری دیگری که در برنامه نیست</MudLink> }
+                            }
+                        </td>
+                        <td>@line.Unit</td>
                         @if (!_blind) { <td class="num">@Q(line.Book)</td> }
                         <td><MudNumericField T="decimal?" @bind-Value="line.Count1" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Disabled="!_editing" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="@($"شمارش اول {line.Title}")" /></td>
                         <td><MudNumericField T="decimal?" @bind-Value="line.Count2" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Disabled="!_editing || line.Count1 is null" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="@($"شمارش دوم {line.Title}")" /></td>
@@ -167,7 +183,14 @@
         public string? Note { get; set; }
         public decimal Book { get; set; }
         public decimal? Amount { get; set; }
+        /// <summary>کالای سری‌دار: هر سری یک ردیف.</summary>
+        public LotModel? Lot { get; set; }
+        /// <summary>سری تازه تاریخ انقضا می‌خواهد.</summary>
+        public bool Expiry { get; set; }
 
+        /// <summary>کلید ردیف: کالا و سری (با شماره، چون سری تازه هنوز شناسه ندارد).</summary>
+        public string Key => KeyOf(ItemId, Lot?.LotNo);
+        public static string KeyOf(int item, string? lotNo) => $"{item}:{lotNo?.Trim().ToUpperInvariant()}";
         public decimal? Final => StockCountLine.FinalOf(Count1, Count2, Count3);
         public bool NeedsRecount => StockCountLine.NeedsRecountOf(Count1, Count2, Count3);
         public decimal? Difference => Final - Book;
@@ -232,7 +255,7 @@
     private static Line Model(StockCountLineDto l) => new()
     {
         ItemId = l.ItemId, Code = l.ItemCode, Title = l.ItemTitle, Unit = l.UnitTitle, Count1 = l.Count1, Count2 = l.Count2, Count3 = l.Count3,
-        SurplusPrice = l.SurplusPrice, Note = l.Note, Book = l.Book, Amount = l.Amount
+        SurplusPrice = l.SurplusPrice, Note = l.Note, Book = l.Book, Amount = l.Amount, Lot = l.Lot is null ? null : LotModel.From([l.Lot])[0]
     };
 
     /// <summary>پیش‌نویس موجودی کهنه دارد؛ دوباره خوانده می‌شود.</summary>
@@ -255,21 +278,21 @@
                 "diff" => l.Difference is not null and not 0,
                 _ => true
             })
-            .Where(l => term is null || l.Title.Contains(term) || l.Code.StartsWith(term)).ToList();
+            .Where(l => term is null || l.Title.Contains(term) || l.Code.StartsWith(term) || l.Lot?.LotNo?.Contains(term, StringComparison.OrdinalIgnoreCase) == true).ToList();
     }
 
-    private async Task<Dictionary<int, StockCountLineDto>?> BooksAsync(int? group, bool withStockOnly)
+    private async Task<Dictionary<string, StockCountLineDto>?> BooksAsync(int? group, bool withStockOnly)
     {
         if (_warehouseId is not int warehouse || _date is not { } date) return null;
         var r = await Backend.Run<StockCountService, List<StockCountLineDto>>(s => s.CandidatesAsync(warehouse, date, group, withStockOnly, default));
         if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return null; }
-        return r.Value!.ToDictionary(l => l.ItemId);
+        return r.Value!.ToDictionary(l => Line.KeyOf(l.ItemId, l.Lot?.LotNo));
     }
 
     private async Task RefreshBookAsync()
     {
         if (_lines.Count == 0 || await BooksAsync(null, false) is not { } book) return;
-        foreach (var l in _lines) l.Book = book.GetValueOrDefault(l.ItemId)?.Book ?? 0;
+        foreach (var l in _lines) l.Book = book.GetValueOrDefault(l.Key)?.Book ?? 0;
     }
 
     private async Task WarehouseChanged(int? id) { _warehouseId = id; await RefreshBookAsync(); Filter(); }
@@ -282,8 +305,8 @@
         var found = await BooksAsync(_groupId, _withStockOnly);
         _busy = false;
         if (found is null) return;
-        var have = _lines.Select(l => l.ItemId).ToHashSet();
-        var added = found.Values.Where(l => !have.Contains(l.ItemId)).Select(Model).ToList();
+        var have = _lines.Select(l => l.Key).ToHashSet();
+        var added = found.Where(l => !have.Contains(l.Key)).Select(l => Model(l.Value)).ToList();
         _lines.AddRange(added);
         Filter();
         Snackbar.Add(added.Count > 0 ? $"{added.Count:#,0} کالا اضافه شد." : found.Count == 0 ? "کالایی با این شرایط در این انبار نیست." : "همه این کالاها در فهرست هستند.", Severity.Info);
@@ -292,9 +315,28 @@
     private async Task AddItem(ItemDto? item)
     {
         if (item is null) return;
+        var books = await BooksAsync(null, false);
+        if (LotModel.Has(item))
+        {
+            var have = _lines.Select(l => l.Key).ToHashSet();
+            var lots = books?.Values.Where(b => b.ItemId == item.Id && b.Lot is not null).Select(Model).Where(l => !have.Contains(l.Key)).ToList() ?? [];
+            _lines.AddRange(lots.Count > 0 ? lots : [NewLot(item.Id, item.Code, item.Title, item.UnitTitle)]);
+            Filter();
+            return;
+        }
         if (_lines.Any(l => l.ItemId == item.Id)) { Snackbar.Add($"«{item.Title}» در فهرست هست.", Severity.Warning); return; }
-        var book = (await BooksAsync(null, false))?.GetValueOrDefault(item.Id)?.Book ?? 0;
-        _lines.Add(new Line { ItemId = item.Id, Code = item.Code, Title = item.Title, Unit = item.UnitTitle, Book = book });
+        _lines.Add(new Line { ItemId = item.Id, Code = item.Code, Title = item.Title, Unit = item.UnitTitle, Book = books?.GetValueOrDefault(Line.KeyOf(item.Id, null))?.Book ?? 0 });
+        Filter();
+    }
+
+    private Line NewLot(int item, string code, string title, string unit, string? lotNo = null, string? expiry = null) => new()
+    {
+        ItemId = item, Code = code, Title = title, Unit = unit, Lot = new() { LotNo = lotNo, ExpiryDate = expiry }, Expiry = _items.FirstOrDefault(i => i.Id == item)?.LotTracking == LotTracking.LotExpiry
+    };
+
+    private void AddNewLot(Line line)
+    {
+        _lines.Insert(_lines.IndexOf(line) + 1, NewLot(line.ItemId, line.Code, line.Title, line.Unit));
         Filter();
     }
 
@@ -307,14 +349,17 @@
 
     private void Remove(Line line) { _lines.Remove(line); Filter(); }
 
-    private static readonly PasteColumn[] PasteColumns = [new("کالا", "کد کالا", "نام کالا", "بارکد", "کد"), new("شمارش اول", "مقدار", "شمارش", "تعداد"), new("شمارش دوم"), new("شمارش سوم"), new("توضیح", "شرح")];
+    private static readonly PasteColumn[] PasteColumns = [new("کالا", "کد کالا", "نام کالا", "بارکد", "کد"), new("شمارش اول", "مقدار", "شمارش", "تعداد"), new("شمارش دوم"), new("شمارش سوم"), new("توضیح", "شرح"), new("سری ساخت", "سری", "شماره سری", "بچ"), new("تاریخ انقضا", "انقضا")];
 
     private Task<Line> ParseLineAsync(ExcelRow row)
     {
         var item = PasteLookup.Item(_items.Where(i => i.Kind == ItemKind.Goods), row.Text("کالا"));
         decimal? Count(string header) => row.Number(header) is { } v ? v >= 0 ? v : throw new FormatException($"{header} نمی‌تواند منفی باشد.") : null;
+        var lotNo = row.Text("سری ساخت");
+        if (LotModel.Has(item) && lotNo is null) throw new FormatException($"«{item.Title}» سری ساخت دارد؛ ستون «سری ساخت» را پر کنید.");
         return Task.FromResult(new Line
         {
+            Lot = LotModel.Has(item) ? new() { LotNo = lotNo, ExpiryDate = row.Text("تاریخ انقضا") } : null, Expiry = item.LotTracking == LotTracking.LotExpiry,
             ItemId = item.Id, Code = item.Code, Title = item.Title, Unit = item.UnitTitle, Count1 = Count("شمارش اول"), Count2 = Count("شمارش دوم"), Count3 = Count("شمارش سوم"), Note = row.Text("توضیح")
         });
     }
@@ -322,10 +367,10 @@
     /// <summary>شمارش چسبانده‌شده روی ردیف همان کالا می‌نشیند؛ ستون خالی مقدار قبلی را پاک نمی‌کند.</summary>
     private async Task AddPasted(List<Line> pasted)
     {
-        var byItem = _lines.ToDictionary(l => l.ItemId);
+        var byItem = _lines.DistinctBy(l => l.Key).ToDictionary(l => l.Key);
         foreach (var p in pasted)
         {
-            if (!byItem.TryGetValue(p.ItemId, out var line)) { _lines.Add(p); byItem[p.ItemId] = p; continue; }
+            if (!byItem.TryGetValue(p.Key, out var line)) { _lines.Add(p); byItem[p.Key] = p; continue; }
             (line.Count1, line.Count2, line.Count3, line.Note) = (p.Count1 ?? line.Count1, p.Count2 ?? line.Count2, p.Count3 ?? line.Count3, p.Note ?? line.Note);
         }
         await RefreshBookAsync();
@@ -346,7 +391,7 @@
         if (_warehouseId is not int warehouse) { _error = "انبار را انتخاب کنید."; return; }
         if (_date is null) { _error = "تاریخ شمارش الزامی است."; return; }
         var request = new SaveStockCountRequest(_date, warehouse, _description,
-            _lines.Select(l => new StockCountLineRequest(l.ItemId, l.Count1, l.Count2, l.Count3, l.SurplusPrice, l.Note)).ToList());
+            _lines.Select(l => new StockCountLineRequest(l.ItemId, l.Count1, l.Count2, l.Count3, l.SurplusPrice, l.Note, l.Lot is { } lot ? new LotInput(lot.LotNo, null, null, lot.ExpiryDate, lot.LotId) : null)).ToList());
         _busy = true;
         var r = await Backend.Run<StockCountService, long>(s => s.SaveAsync(Id, request, default), _version);
         _busy = false;
@@ -394,7 +439,7 @@
     {
         List<ExcelColumn<Line>> columns =
         [
-            new("کد کالا", l => l.Code, ExcelKind.Code), new("کالا", l => l.Title), new("واحد", l => l.Unit),
+            new("کد کالا", l => l.Code, ExcelKind.Code), new("کالا", l => l.Title), new("واحد", l => l.Unit), new("سری ساخت", l => l.Lot?.LotNo, ExcelKind.Code), new("انقضا", l => l.Lot?.ExpiryDate, ExcelKind.Code),
             new("شمارش اول", l => l.Count1, ExcelKind.Number), new("شمارش دوم", l => l.Count2, ExcelKind.Number), new("شمارش سوم", l => l.Count3, ExcelKind.Number),
         ];
         if (!_blind) columns.AddRange([new("موجودی سیستم", l => l.Book, ExcelKind.Number), new("اختلاف", l => l.Difference, ExcelKind.Number)]);

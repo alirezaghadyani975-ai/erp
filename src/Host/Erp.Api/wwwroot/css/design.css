@@ -697,3 +697,10 @@ html[data-theme=dark] .org-vacant { color: var(--mud-palette-warning); }
 .inquiry-grid .offer { min-width: 170px; }
 .inquiry-grid td.best { background: color-mix(in srgb, var(--mud-palette-success) 12%, transparent); }
 .inquiry-grid td.won { box-shadow: inset 0 0 0 2px var(--mud-palette-success); }
+
+/* سری‌های ساخت زیر ردیف کالا */
+.lot-rows { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-bottom: 6px; }
+.lot-row { display: flex; align-items: flex-end; gap: 6px; }
+.lot-row > * { max-width: 220px; }
+.lot-row > .mud-icon-button-size-small, .lot-row > button { flex: none; }
+.lot-chip { color: var(--muted); font-size: .84rem; }

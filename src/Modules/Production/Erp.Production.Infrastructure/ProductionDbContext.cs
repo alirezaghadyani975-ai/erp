@@ -139,7 +139,7 @@ public class ProductionDbContext : DbContext, IProductionDbContext
             e.ToSqlQuery("""
                 SELECT i.Id, i.Code, i.Title, u.Title AS Unit, i.CategoryId, c.Title AS Category, i.IsActive,
                        ISNULL(c.CanProductionInput, CAST(0 AS BIT)) AS CanInput, ISNULL(c.CanProductionOutput, CAST(0 AS BIT)) AS CanOutput,
-                       ISNULL(c.IsScrap, CAST(0 AS BIT)) AS IsScrap
+                       ISNULL(c.IsScrap, CAST(0 AS BIT)) AS IsScrap, i.LotTracking
                 FROM inv.Items i JOIN base.Units u ON u.Id = i.UnitId LEFT JOIN inv.ItemCategories c ON c.Id = i.CategoryId
                 WHERE i.Kind = 1
                 """);

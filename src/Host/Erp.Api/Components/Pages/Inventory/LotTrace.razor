@@ -1,0 +1,109 @@
+@page "/inventory/lots/{Id:int}"
+@inject Backend Backend
+@inject TabService Tabs
+
+<TabTitle Text="@(_x is null ? "ردیابی سری" : $"سری {_x.Lot.LotNo}")" />
+
+@if (_error is not null) { <MudAlert Severity="Severity.Warning">@_error <MudLink Href="/inventory/lots">سری‌های ساخت</MudLink></MudAlert> return; }
+@if (_x is not { } x) { <MudProgressLinear Indeterminate="true" /> return; }
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-2" Spacing="2">
+    <MudText Typo="Typo.h5">سری @x.Lot.LotNo</MudText>
+    <LotState Status="x.Lot.Status" Expired="x.Lot.DaysLeft < 0" />
+    <MudSpacer />
+    <ExcelButton Build="BuildExcel" Disabled="x.Customers.Count == 0" />
+    <IfAllowed Permission="@InventoryPermissions.LotEdit"><MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Edit" OnClick="() => _edit!.OpenAsync(Id)">اصلاح تاریخ و وضعیت</MudButton></IfAllowed>
+</MudStack>
+
+<MudPaper Class="pa-4 mb-3" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="4"><MudField Label="کالا" Variant="Variant.Text" Margin="Margin.Dense"><span class="code ml-1">@x.Lot.ItemCode</span> @x.Lot.ItemTitle</MudField></MudItem>
+        <MudItem xs="6" md="2"><MudField Label="تاریخ تولید" Variant="Variant.Text" Margin="Margin.Dense"><span class="code">@(x.Lot.ProductionDate ?? "—")</span></MudField></MudItem>
+        <MudItem xs="6" md="2"><MudField Label="تاریخ انقضا" Variant="Variant.Text" Margin="Margin.Dense"><span class="code">@(x.Lot.ExpiryDate ?? "—")</span></MudField></MudItem>
+        <MudItem xs="12" md="4"><MudField Label="موجودی" Variant="Variant.Text" Margin="Margin.Dense"><b>@x.Lot.Quantity.ToString("#,0.######")</b> @x.Lot.UnitTitle <span class="select-hint">@x.Lot.StockText</span></MudField></MudItem>
+        @if (x.Lot.Note is not null) { <MudItem xs="12"><MudField Label="توضیح" Variant="Variant.Text" Margin="Margin.Dense">@x.Lot.Note</MudField></MudItem> }
+    </MudGrid>
+</MudPaper>
+
+<MudGrid Spacing="3" Class="mb-1">
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-3" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-1"><b>از کجا آمده</b></MudText>
+            @if (x.Suppliers.Count + x.MadeFrom.Count == 0) { <MudText Color="Color.Secondary">@(x.Lot.IsLegacy ? "موجودی پیش از روشن شدن رهگیری؛ مبدأ جدا ندارد." : "تأمین‌کننده یا تولیدی برای این سری ثبت نشده است.")</MudText> }
+            @foreach (var s in x.Suppliers) { <div>خرید از <b>@s.Party</b>: @s.Quantity.ToString("#,0.######") <span class="select-hint">@Range(s)</span></div> }
+            @foreach (var l in x.MadeFrom) { <div>ساخته‌شده از <MudLink OnClick="() => Open(l.LotId)">@l.ItemTitle، سری @l.LotNo</MudLink>: @l.Quantity.ToString("#,0.######") <MudLink Typo="Typo.caption" OnClick="@(() => Tabs.Go($"/production/reports/{l.ReportId}"))">گزارش تولید</MudLink></div> }
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-3" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-1"><b>در چه محصولی مصرف شده</b></MudText>
+            @if (x.UsedIn.Count == 0) { <MudText Color="Color.Secondary">در تولید مصرف نشده است.</MudText> }
+            @foreach (var l in x.UsedIn) { <div><MudLink OnClick="() => Open(l.LotId)">@l.ItemTitle، سری @l.LotNo</MudLink>: @l.Quantity.ToString("#,0.######") تولیدشده <MudLink Typo="Typo.caption" OnClick="@(() => Tabs.Go($"/production/reports/{l.ReportId}"))">گزارش تولید</MudLink></div> }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+<MudPaper Class="pa-3 my-3" Elevation="1">
+    <MudText Typo="Typo.subtitle1"><b>به چه کسانی رسیده</b> <span class="select-hint">این سری و همه محصول‌هایی که با آن ساخته شده‌اند؛ فروش منهای برگشت (برای فراخوان).</span></MudText>
+    <MudTable SortLabel="مرتب‌سازی" T="LotPartyDto" Items="x.Customers" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="LotPartyDto" SortBy="@(c => c.Party)">مشتری</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="LotPartyDto" SortBy="@(c => c.ItemTitle)">کالا</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="LotPartyDto" SortBy="@(c => c.LotNo)">سری</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="LotPartyDto" SortBy="@(c => c.Quantity)">مقدار</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="LotPartyDto" SortBy="@(c => c.FirstDate)">تاریخ</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Party</MudTd><MudTd>@context.ItemTitle</MudTd><MudTd><span class="code">@context.LotNo</span></MudTd>
+            <MudTd Class="num">@context.Quantity.ToString("#,0.######")</MudTd><MudTd><span class="code">@Range(context)</span></MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-3" Color="Color.Secondary">هنوز به مشتری فروخته نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="x.Customers.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudText Typo="Typo.subtitle1"><b>گردش انبار</b></MudText>
+    <MudTable T="LotMoveDto" Items="x.Moves" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" OnRowClick="@(a => Tabs.Go($"/inventory/{(a.Item!.Type.IsReceipt() ? "receipts" : "issues")}/{a.Item.DocId}"))" RowStyle="cursor:pointer">
+        <HeaderContent><MudTh>تاریخ</MudTh><MudTh>سند</MudTh><MudTh>انبار</MudTh><MudTh>طرف حساب</MudTh><MudTh Class="num">ورود</MudTh><MudTh Class="num">خروج</MudTh><MudTh Class="num">مانده</MudTh></HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@context.Date</span></MudTd><MudTd>@context.Type.Title() <span class="code">@Format.No(context.DocNo)</span></MudTd><MudTd>@context.Warehouse</MudTd><MudTd>@context.Party</MudTd>
+            <MudTd Class="num">@Z(context.In)</MudTd><MudTd Class="num">@Z(context.Out)</MudTd><MudTd Class="num">@context.Balance.ToString("#,0.######")</MudTd>
+        </RowTemplate>
+        <PagerContent><ListPager Count="x.Moves.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+<LotEditDialog @ref="_edit" Saved="LoadAsync" />
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private LotTraceDto? _x;
+    private LotEditDialog? _edit;
+    private string? _error;
+    private int? _loadedFor;
+
+    private static string Z(decimal v) => v == 0 ? "" : v.ToString("#,0.######");
+    private static string Range(LotPartyDto p) => p.FirstDate == p.LastDate ? p.FirstDate : $"{p.FirstDate} تا {p.LastDate}";
+    private void Open(int lot) => Tabs.Go($"/inventory/lots/{lot}");
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (_loadedFor == Id) return Task.CompletedTask; // فقط تب عوض شده است
+        _loadedFor = Id;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var id = Id;
+        var r = await Backend.Run<LotService, LotTraceDto>(s => s.TraceAsync(id, default));
+        (_x, _error) = (r.Value, r.Error);
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build($"گیرندگان سری {_x!.Lot.LotNo}", [$"{_x.Lot.ItemTitle}، سری {_x.Lot.LotNo}"],
+    [
+        new ExcelColumn<LotPartyDto>("مشتری", r => r.Party), new("کالا", r => r.ItemTitle), new("سری", r => r.LotNo, ExcelKind.Code), new("مقدار", r => r.Quantity, ExcelKind.Number),
+        new("اولین تحویل", r => r.FirstDate, ExcelKind.Code), new("آخرین تحویل", r => r.LastDate, ExcelKind.Code),
+    ], _x.Customers);
+}

@@ -7,11 +7,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Inventory.Application;
 
-public sealed record StockTransferLineRequest(int ItemId, decimal Quantity, string? Description = null);
+public sealed record StockTransferLineRequest(int ItemId, decimal Quantity, string? Description = null, List<LotInput>? Lots = null);
 
 public sealed record SaveStockTransferRequest(string Date, int FromWarehouseId, int ToWarehouseId, string? Description, List<StockTransferLineRequest> Lines);
 
-public sealed record StockTransferLineDto(int ItemId, string ItemCode, string ItemTitle, string Unit, decimal Quantity, string? Description);
+public sealed record StockTransferLineDto(int ItemId, string ItemCode, string ItemTitle, string Unit, decimal Quantity, string? Description, List<LineLotDto> Lots);
 
 /// <param name="Id">شناسه حواله انتقال (شناسه انتقال).</param>
 public sealed record StockTransferDto(long Id, int DocNo, string Date, int FromWarehouseId, int ToWarehouseId, string? Description,
@@ -56,10 +56,11 @@ public class StockTransferService(IInventoryDbContext db, StockDocService stock,
         var items = await (from i in db.Items where itemIds.Contains(i.Id)
                            join u in db.Units on i.UnitId equals u.Id
                            select new { i.Id, i.Code, i.Title, Unit = u.Title }).ToDictionaryAsync(x => x.Id, ct);
+        var lots = await StockLots.OfLinesAsync(db, issue.Lines.Select(l => l.Id).ToList(), ct);
         return new StockTransferDto(issue.Id, issue.DocNo, PersianDate.ToPersian(issue.DocDate), issue.WarehouseId, receipt.WarehouseId, issue.Description,
             receipt.Id, receipt.DocNo,
             issue.Lines.OrderBy(l => l.RowNo).Select(l => new StockTransferLineDto(l.ItemId, items[l.ItemId].Code, items[l.ItemId].Title, items[l.ItemId].Unit,
-                l.Quantity, l.Description)).ToList());
+                l.Quantity, l.Description, lots.GetValueOrDefault(l.Id) ?? [])).ToList());
     }
 
     public async Task<long> CreateAsync(SaveStockTransferRequest r, CancellationToken ct)
@@ -71,7 +72,7 @@ public class StockTransferService(IInventoryDbContext db, StockDocService stock,
         var issue = await db.StockDocs.FirstAsync(d => d.Id == issueId, ct);
         issue.SetSource(Module, issueId);
         await db.SaveChangesAsync(ct);
-        await stock.CreateCoreAsync(Request(StockDocType.TransferReceipt, r), (Module, issueId), ct);
+        await stock.CreateCoreAsync(await ReceiptAsync(issueId, r, ct), (Module, issueId), ct);
         await tx.CommitAsync(ct);
         return issueId;
     }
@@ -87,7 +88,7 @@ public class StockTransferService(IInventoryDbContext db, StockDocService stock,
         access.DemandOwner(issue.CreatedBy);
         // اول حواله (کنترل موجودی مبدأ با مقدار تازه)، بعد رسید هم‌تاریخ
         await stock.UpdateCoreAsync(issue.Id, Request(StockDocType.TransferIssue, r), true, ct);
-        await stock.UpdateCoreAsync(receipt.Id, Request(StockDocType.TransferReceipt, r), true, ct);
+        await stock.UpdateCoreAsync(receipt.Id, await ReceiptAsync(issue.Id, r, ct), true, ct);
         await tx.CommitAsync(ct);
     }
 
@@ -115,7 +116,18 @@ public class StockTransferService(IInventoryDbContext db, StockDocService stock,
 
     private static SaveStockDocRequest Request(StockDocType type, SaveStockTransferRequest r) =>
         new(type, r.Date, type == StockDocType.TransferIssue ? r.FromWarehouseId : r.ToWarehouseId, null, r.Description,
-            r.Lines.Select(l => new StockLineRequest(l.ItemId, l.Quantity, Description: l.Description)).ToList());
+            r.Lines.Select(l => new StockLineRequest(l.ItemId, l.Quantity, Description: l.Description, Lots: l.Lots)).ToList());
+
+    /// <summary>رسید مقصد همان سری‌هایی را می‌گیرد که حواله از مبدأ برداشته است.</summary>
+    private async Task<SaveStockDocRequest> ReceiptAsync(long issueId, SaveStockTransferRequest r, CancellationToken ct)
+    {
+        var taken = await db.StockDocs.AsNoTracking().Where(d => d.Id == issueId).SelectMany(d => d.Lines).OrderBy(l => l.RowNo)
+            .Select(l => l.Lots.Select(k => new { k.LotId, k.Quantity }).ToList()).ToListAsync(ct);
+        return Request(StockDocType.TransferReceipt, r with
+        {
+            Lines = r.Lines.Select((l, i) => l with { Lots = taken[i].Count == 0 ? null : taken[i].Select(k => new LotInput(LotId: k.LotId, Quantity: k.Quantity)).ToList() }).ToList()
+        });
+    }
 
     private async Task<(Domain.StockDoc Issue, Domain.StockDoc Receipt)> LoadPairAsync(long id, CancellationToken ct)
     {

@@ -87,6 +87,32 @@ public class Item : AggregateRoot<int>
     public string? Notes { get; private set; }
     public DateTime CreatedAt { get; private set; }
 
+    /// <summary>رهگیری سری ساخت؛ روشن کردنش برای کالای دارای گردش، موجودی قبلی را در یک سری «پیش از رهگیری» می‌گذارد (ItemService).</summary>
+    public LotTracking LotTracking { get; private set; }
+    /// <summary>عمر مفید (روز): انقضای پیشنهادی = تاریخ تولید + همین.</summary>
+    public int? ShelfLifeDays { get; private set; }
+    /// <summary>چند روز مانده به انقضا یادآوری شود؛ خالی = <see cref="DefaultAlertDays"/>.</summary>
+    public int? ExpiryAlertDays { get; private set; }
+    /// <summary>سری تازه رسید خرید و تولید در قرنطینه می‌ماند تا آزاد شود.</summary>
+    public bool LotQuarantine { get; private set; }
+
+    public const int DefaultAlertDays = 30;
+
+    public void SetLots(LotTracking tracking, int? shelfLifeDays, int? expiryAlertDays, bool quarantine)
+    {
+        if (!Enum.IsDefined(tracking)) throw new DomainException("نوع رهگیری سری معتبر نیست.");
+        if (tracking != LotTracking.None)
+        {
+            if (Kind != ItemKind.Goods) throw new DomainException("خدمت سری ساخت ندارد.");
+            if (CategoryId is ItemCategory.Scrap or ItemCategory.FixedAsset) throw new DomainException("ضایعات و دارایی ثابت سری ساخت ندارند.");
+        }
+        if (shelfLifeDays is < 1 or > 36500) throw new DomainException("عمر مفید باید بین ۱ تا ۳۶۵۰۰ روز باشد.");
+        if (expiryAlertDays is < 1 or > 3650) throw new DomainException("مهلت یادآوری انقضا باید بین ۱ تا ۳۶۵۰ روز باشد.");
+        LotTracking = tracking;
+        (ShelfLifeDays, ExpiryAlertDays) = tracking == LotTracking.LotExpiry ? (shelfLifeDays, expiryAlertDays) : (null, null);
+        LotQuarantine = tracking != LotTracking.None && quarantine;
+    }
+
     /// <summary>واحدهای فرعی (کارتن، بسته، ...) با ضریب به واحد اصلی.</summary>
     public IReadOnlyList<ItemPack> Packs => _packs.AsReadOnly();
 

@@ -45,8 +45,16 @@
             "بله" or "معاف" => true,
             var other => throw new FormatException($"معاف از ارزش افزوده «{other}» نامعتبر است؛ «بله» یا «خیر».")
         };
+        var tracking = x.Text("رهگیری سری") switch
+        {
+            null or "ندارد" or "خیر" => LotTracking.None,
+            "سری" or "سری ساخت" or "بله" => LotTracking.Lot,
+            "سری ساخت و تاریخ انقضا" or "سری و انقضا" or "انقضا" => LotTracking.LotExpiry,
+            var other => throw new FormatException($"رهگیری سری «{other}» نامعتبر است؛ «ندارد»، «سری ساخت» یا «سری ساخت و تاریخ انقضا».")
+        };
         return new SaveItemRequest(x.Text("کد"), name, group.Id, Find(_units, u => u.Title, "واحد").Id, x.Text("شناسه مودیان"), exempt, x.Text("بارکد"),
             x.Number("قیمت فروش"), true, x.Text("توضیحات"), category?.Id, category is null ? null : x.Number("نقطه سفارش"),
-            category?.Id == Erp.Inventory.Domain.ItemCategory.FixedAsset ? Find(_assetTypes, t => t.Title, "نوع دارایی").Id : null);
+            category?.Id == Erp.Inventory.Domain.ItemCategory.FixedAsset ? Find(_assetTypes, t => t.Title, "نوع دارایی").Id : null,
+            Lots: tracking == LotTracking.None ? null : new ItemLotRequest(tracking, (int?)x.Number("عمر مفید (روز)")));
     }
 }

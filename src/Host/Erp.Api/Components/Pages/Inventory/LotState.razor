@@ -1,0 +1,9 @@
+@* وضعیت سری ساخت *@
+@if (Status != LotStatus.Free) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(Status == LotStatus.Blocked ? Color.Error : Color.Warning)">@Titles.Of(Status)</MudChip> }
+@if (Expired) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error">منقضی</MudChip> }
+else if (Status == LotStatus.Free) { <span>آزاد</span> }
+
+@code {
+    [Parameter] public LotStatus Status { get; set; }
+    [Parameter] public bool Expired { get; set; }
+}

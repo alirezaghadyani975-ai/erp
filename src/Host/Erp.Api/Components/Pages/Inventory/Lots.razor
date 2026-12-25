@@ -1,0 +1,106 @@
+@page "/inventory/lots"
+@inject Erp.Api.Infrastructure.AppSession Session
+@inject Backend Backend
+@inject TabService Tabs
+@inject ISnackbar Snackbar
+
+<TabTitle Text="سری‌های ساخت" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">سری‌های ساخت</MudText>
+    <MudSpacer />
+    <ColumnPicks />
+    <MudIconButton Icon="@Icons.Material.Outlined.Refresh" OnClick="LoadAsync" aria-label="به‌روزرسانی" />
+    <ExcelButton Build="BuildExcel" Disabled="_rows.Count == 0" />
+</MudStack>
+<PageHelp>
+    سری با رسید خرید، گزارش تولید یا موجودی اول دوره خودکار ساخته می‌شود. اینجا انقضا و وضعیتش را ببینید و اصلاح کنید؛ روی هر سری بزنید تا ببینید از کجا آمده و به چه کسی رسیده است.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudTextField T="string" @bind-Value="_term" Immediate="true" DebounceInterval="300" OnDebounceIntervalElapsed="_ => LoadAsync()" Placeholder="شماره سری یا کالا" Clearable="true"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:240px" />
+        <div style="width:200px">
+            <MudSelect T="int?" Value="_warehouse" ValueChanged="v => { _warehouse = v; return LoadAsync(); }" Label="انبار" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                @foreach (var w in _warehouses) { <MudSelectItem T="int?" Value="@((int?)w.Id)">@w.Title</MudSelectItem> }
+            </MudSelect>
+        </div>
+        <MudToggleGroup T="LotFilter" Value="_filter" ValueChanged="v => { _filter = v; return LoadAsync(); }" Color="Color.Primary" Size="Size.Small" CheckMark="false">
+            <MudToggleItem Value="LotFilter.InStock">دارای موجودی</MudToggleItem>
+            <MudToggleItem Value="LotFilter.Expiring">نزدیک انقضا و منقضی</MudToggleItem>
+            <MudToggleItem Value="LotFilter.Expired">منقضی</MudToggleItem>
+            <MudToggleItem Value="LotFilter.Held">قرنطینه و مسدود</MudToggleItem>
+            <MudToggleItem Value="LotFilter.All">همه</MudToggleItem>
+        </MudToggleGroup>
+    </MudStack>
+
+    <MudTable SortLabel="مرتب‌سازی" T="LotDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading" OnRowClick="@(a => Tabs.Go($"/inventory/lots/{a.Item!.Id}"))" RowStyle="cursor:pointer">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="LotDto" SortBy="@(x => x.ItemCode)">کالا</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="LotDto" SortBy="@(x => x.LotNo)">سری ساخت</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="LotDto" SortBy="@(x => x.ProductionDate)">تولید</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="LotDto" SortBy="@(x => x.ExpiryDate)">انقضا</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="LotDto" SortBy="@(x => x.DaysLeft ?? int.MaxValue)">روز مانده</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="LotDto" SortBy="@(x => x.Status)">وضعیت</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="LotDto" SortBy="@(x => x.Quantity)">موجودی</MudTableSortLabel></MudTh>
+            <MudTh>در انبارها</MudTh>
+            <MudTh><MudTableSortLabel T="LotDto" SortBy="@(x => x.Note)">توضیح</MudTableSortLabel></MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code ml-1">@context.ItemCode</span> @context.ItemTitle</MudTd>
+            <MudTd><span class="code">@context.LotNo</span></MudTd>
+            <MudTd><span class="code">@context.ProductionDate</span></MudTd>
+            <MudTd><span class="code">@context.ExpiryDate</span></MudTd>
+            <MudTd Class="@($"num {(context.DaysLeft < 0 ? "diff-bad" : null)}")"><span dir="ltr">@context.DaysLeft</span></MudTd>
+            <MudTd><LotState Status="context.Status" Expired="context.DaysLeft < 0" /></MudTd>
+            <MudTd Class="num">@context.Quantity.ToString("#,0.######") <span class="select-hint">@context.UnitTitle</span></MudTd>
+            <MudTd>@context.StockText</MudTd>
+            <MudTd>@context.Note</MudTd>
+            <MudTd>
+                <IfAllowed Permission="@InventoryPermissions.LotEdit">
+                    <span @onclick:stopPropagation="true"><MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="() => _edit!.OpenAsync(context.Id)" aria-label="@($"اصلاح سری {context.LotNo}")" /></span>
+                </IfAllowed>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">سری‌ای با این شرایط نیست. رهگیری سری هر کالا در «کالا و خدمات» روشن می‌شود.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+<LotEditDialog @ref="_edit" Saved="LoadAsync" />
+
+@code {
+    /// <summary>از یادآوری: expiring یا expired.</summary>
+    [SupplyParameterFromQuery(Name = "show")] public string? Show { get; set; }
+
+    private List<LotDto> _rows = [];
+    private List<WarehouseDto> _warehouses = [];
+    private LotEditDialog? _edit;
+    private LotFilter _filter = LotFilter.InStock;
+    private string? _term;
+    private int? _warehouse;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _filter = Show switch { "expiring" => LotFilter.Expiring, "expired" => LotFilter.Expired, "held" => LotFilter.Held, _ => LotFilter.InStock };
+        _warehouses = (await Backend.Run<WarehouseService, List<WarehouseDto>>(s => s.GetAllAsync(false, default))).Value ?? [];
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<LotService, List<LotDto>>(s => s.ListAsync(_term, _filter, null, _warehouse, default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private ExcelFile BuildExcel() => ExcelExport.Build("سری‌های ساخت", [],
+    [
+        new ExcelColumn<LotDto>("کد کالا", r => r.ItemCode, ExcelKind.Code), new("کالا", r => r.ItemTitle), new("سری ساخت", r => r.LotNo, ExcelKind.Code), new("تاریخ تولید", r => r.ProductionDate, ExcelKind.Code),
+        new("تاریخ انقضا", r => r.ExpiryDate, ExcelKind.Code), new("روز مانده", r => r.DaysLeft, ExcelKind.Number), new("وضعیت", r => Titles.Of(r.Status)), new("موجودی", r => r.Quantity, ExcelKind.Number),
+        new("واحد", r => r.UnitTitle), new("در انبارها", r => r.StockText), new("توضیح", r => r.Note),
+    ], _rows);
+}

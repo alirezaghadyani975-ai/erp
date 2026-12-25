@@ -133,6 +133,16 @@ public static class ReportDatasets
             FROM (SELECT d.WarehouseId, l.ItemId, SUM(CASE WHEN d.DocType < 10 THEN l.Quantity ELSE -l.Quantity END) AS Quantity, MAX(d.DocDate) AS LastMove
                   FROM inv.StockDocLines l JOIN inv.StockDocs d ON d.Id = l.DocId GROUP BY d.WarehouseId, l.ItemId) x JOIN inv.Warehouses w ON w.Id = x.WarehouseId {ItemJoins}
             """, null),
+        new("lots", "سری‌های ساخت و انقضا", "انبار", "موجودی امروز هر سری در هر انبار با تاریخ انقضا و وضعیت.", ["inv.lot.view"],
+            [F("warehouse", "انبار", Text, pick: true), .. ItemFields, F("lot_no", "سری ساخت", Text), F("production_date", "تاریخ تولید", Date), F("expiry_date", "تاریخ انقضا", Date), F("days_left", "روز مانده", Number),
+                F("status", "وضعیت", Text, pick: true), F("quantity", "موجودی", Number), F("note", "توضیح", Text)],
+            $"""
+            SELECT w.Title AS warehouse, {ItemColumns}, x.LotNo AS lot_no, x.ProductionDate AS production_date, x.ExpiryDate AS expiry_date, DATEDIFF(DAY, CAST(GETDATE() AS DATE), x.ExpiryDate) AS days_left,
+                   CASE WHEN x.[Status] = 3 THEN N'مسدود' WHEN x.[Status] = 2 THEN N'قرنطینه' WHEN x.ExpiryDate < CAST(GETDATE() AS DATE) THEN N'منقضی' ELSE N'آزاد' END AS [status], x.Quantity AS quantity, x.Note AS note
+            FROM (SELECT o.ItemId, o.LotNo, o.ProductionDate, o.ExpiryDate, o.[Status], o.Note, m.WarehouseId, SUM(m.Quantity) AS Quantity
+                  FROM inv.vLotMoves m JOIN inv.Lots o ON o.Id = m.LotId GROUP BY o.Id, o.ItemId, o.LotNo, o.ProductionDate, o.ExpiryDate, o.[Status], o.Note, m.WarehouseId HAVING SUM(m.Quantity) <> 0) x
+                 JOIN inv.Warehouses w ON w.Id = x.WarehouseId {ItemJoins}
+            """, null),
         new("ledger", "گردش حساب‌ها", "مالی", "هر ردیف سند موقت و دائم، با کل، معین، تفصیلی، شخص و مرکز هزینه. سند اختتامیه نمی‌آید تا مانده آخر سال صفر نشود.", ["acc.report.ledger"],
             [F("year", "سال مالی", Text, pick: true), F("date", "تاریخ", Date), F("temp_no", "شماره موقت", Number), F("voucher_no", "شماره سند", Number), F("status", "وضعیت", Text, pick: true), F("type", "نوع سند", Text, pick: true),
                 F("group_title", "گروه", Text, pick: true), F("kol", "کل", Text), F("moein", "معین", Text), F("moein_code", "کد معین", Text), F("detail1", "تفصیلی ۱", Text), F("detail2", "تفصیلی ۲", Text), F("detail3", "تفصیلی ۳", Text),

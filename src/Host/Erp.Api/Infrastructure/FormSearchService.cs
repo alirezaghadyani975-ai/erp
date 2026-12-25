@@ -120,6 +120,13 @@ public sealed class FormSearchService(IServiceProvider services, IAccessControl 
             foreach (var f in await purchases.PurchaseInvoices.AsNoTracking().Where(f => f.DocNo == n || f.InvoiceNo == term).OrderByDescending(f => f.DocDate).Take(PerForm)
                          .Select(f => new { f.Id, f.DocNo, f.DocDate, f.InvoiceNo, Party = purchases.Parties.Where(p => p.Id == f.SupplierId).Select(p => p.DisplayName).FirstOrDefault() }).ToListAsync(ct))
                 Add($"فاکتور خرید {No(f.DocNo)}{(f.InvoiceNo is null ? "" : $" (فروشنده {f.InvoiceNo})")}", f.DocDate, f.Party, "/purchases", "PurchaseInvoice", f.Id);
+        if (access.Has(InventoryPermissions.LotView))
+        {
+            var inventory = S<IInventoryDbContext>();
+            foreach (var l in await inventory.Lots.AsNoTracking().Where(l => l.LotNo == term && !l.IsLegacy).OrderByDescending(l => l.Id).Take(PerForm)
+                         .Select(l => new { l.Id, l.LotNo, l.CreatedAt, Item = inventory.Items.Where(i => i.Id == l.ItemId).Select(i => i.Title).FirstOrDefault() }).ToListAsync(ct))
+                Add($"سری {l.LotNo}", DateOnly.FromDateTime(l.CreatedAt.ToLocalTime()), l.Item, "/inventory/lots", "Lot", l.Id);
+        }
         var assets = S<Erp.Assets.Application.IAssetsDbContext>();
         if (access.Has(Erp.Assets.Application.AssetPermissions.View))
             foreach (var a in await assets.Assets.AsNoTracking().Where(a => a.Code == term || a.SerialNo == term).Take(PerForm)

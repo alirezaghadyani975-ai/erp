@@ -101,7 +101,7 @@ public class ItemGroupService(IInventoryDbContext db, IAccessControl access)
 }
 
 /// <summary>کالا و خدمات.</summary>
-public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProvider clock, IUnitOfWork uow)
+public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProvider clock, IUnitOfWork uow, ICurrentUser user, Confirmations confirmations)
 {
     /// <summary>حداکثر کالا در فهرست بدون جستجو؛ صفحه باید بگوید که فهرست کامل نیست.</summary>
     public const int MaxListed = 5000;
@@ -151,6 +151,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         await EnsureAssetTypeAsync(item, null, ct);
         if (!request.IsActive) item.Deactivate();
         await SetPacksAsync(item, request.Packs, ct);
+        if (request.Lots is { } lots) item.SetLots(lots.Tracking, lots.ShelfLifeDays, lots.ExpiryAlertDays, lots.Quarantine);
         await EnsureUniqueAsync(item, ct);
         db.Add(item);
         await db.SaveChangesAsync(ct);
@@ -188,6 +189,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
                     throw new DomainException("نوع کالا (مواد، نیم‌ساخته، محصول، ...) الزامی است.");
                 var item = new Item(string.IsNullOrWhiteSpace(r.Code) ? (++next).ToString("000000") : r.Code, r.Title, group, r.UnitId, r.TaxItemId, r.VatExempt,
                     r.Barcode, r.SalesPrice, r.Notes, now, r.CategoryId, r.MinStock, r.AssetTypeId);
+                if (r.Lots is { } lots) item.SetLots(lots.Tracking, lots.ShelfLifeDays, lots.ExpiryAlertDays, lots.Quarantine);
                 if (!codes.Add(item.Code)) throw new DomainException($"کد کالای «{item.Code}» تکراری است (در برنامه یا همین فایل).");
                 if (item.Barcode is { } b && !barcodes.Add(b)) throw new DomainException($"بارکد «{b}» تکراری است (در برنامه یا همین فایل).");
                 if (!titles.Add(item.Title)) throw new DomainException($"کالایی با عنوان «{item.Title}» هست (در برنامه یا همین فایل).");
@@ -206,6 +208,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
     public async Task UpdateAsync(int id, SaveItemRequest request, CancellationToken ct)
     {
         access.Demand(InventoryPermissions.ItemEdit);
+        await using var tx = await uow.BeginAsync(ct);
         var item = await db.Items.Include(i => i.Packs).FirstOrDefaultAsync(i => i.Id == id, ct) ?? throw new NotFoundException("کالا پیدا نشد.");
         var group = await GroupAsync(request.GroupId, item.GroupId, ct);
         if (group.Kind != item.Kind && await db.IsItemUsedAsync(id, ct))
@@ -229,7 +232,37 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
         await SetPacksAsync(item, request.Packs, ct);
         if (request.IsActive) item.Activate(); else item.Deactivate();
         await EnsureUniqueAsync(item, ct);
+        await SetLotsAsync(item, request.Lots, ct);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// روشن کردن رهگیری برای کالایی که گردش دارد، همه گردش قبلی را در یک سری «پیش از رهگیری» می‌گذارد تا مانده هر سری از اول درست باشد؛
+    /// خاموش کردن فقط تا وقتی ممکن است که سری دیگری ثبت نشده باشد.
+    /// </summary>
+    private async Task SetLotsAsync(Item item, ItemLotRequest? request, CancellationToken ct)
+    {
+        var before = item.LotTracking;
+        // نوع کالا ممکن است عوض شده باشد؛ قاعده‌ها حتی بدون تغییر رهگیری دوباره سنجیده شوند
+        item.SetLots(request?.Tracking ?? before, request is null ? item.ShelfLifeDays : request.ShelfLifeDays, request is null ? item.ExpiryAlertDays : request.ExpiryAlertDays, request?.Quarantine ?? item.LotQuarantine);
+        if (before == item.LotTracking) return;
+        if (before == LotTracking.None)
+        {
+            var used = await db.StockDocs.AnyAsync(d => d.Lines.Any(l => l.ItemId == item.Id), ct) || await db.StockCounts.AnyAsync(c => c.Lines.Any(l => l.ItemId == item.Id), ct);
+            if (!used) return;
+            confirmations.Demand("lots-on", $"«{item.Title}» گردش انبار دارد. موجودی فعلی‌اش در یک سری به نام «{Lot.LegacyNo}» می‌رود و از این پس هر رسیدش شماره سری می‌خواهد. رهگیری روشن شود؟");
+            var legacy = Lot.Legacy(item.Id, user.UserId, clock.GetUtcNow().UtcDateTime);
+            db.Add(legacy);
+            await db.SaveChangesAsync(ct);
+            await db.AttachLegacyLotAsync(item.Id, legacy.Id, ct);
+        }
+        else if (item.LotTracking == LotTracking.None)
+        {
+            var lots = await db.Lots.Where(l => l.ItemId == item.Id).ToListAsync(ct);
+            if (lots.Any(l => !l.IsLegacy)) throw new DomainException($"«{item.Title}» سری ساخت ثبت‌شده دارد؛ رهگیری‌اش خاموش نمی‌شود.");
+            foreach (var legacy in lots) { await db.DetachLegacyLotAsync(legacy.Id, ct); db.Remove(legacy); }
+        }
     }
 
     /// <summary>حذف کالایی که در هیچ فاکتوری نیامده؛ در غیر این صورت فقط غیرفعال می‌شود.</summary>
@@ -299,6 +332,7 @@ public class ItemService(IInventoryDbContext db, IAccessControl access, TimeProv
             i.UnitId, units.GetValueOrDefault(i.UnitId, "?"), i.TaxItemId, i.VatExempt, i.Barcode, i.SalesPrice, i.IsActive, i.Notes, i.CategoryId,
             i.CategoryId is byte c ? categories.GetValueOrDefault(c) : null, i.MinStock, i.AssetTypeId, i.AssetTypeId is int t ? types.GetValueOrDefault(t) : null)
         {
+            LotTracking = i.LotTracking, ShelfLifeDays = i.ShelfLifeDays, ExpiryAlertDays = i.ExpiryAlertDays, LotQuarantine = i.LotQuarantine,
             Packs = packs[i.Id].OrderBy(p => p.Factor).Select(p => new ItemPackDto(p.UnitId, units.GetValueOrDefault(p.UnitId, "?"), p.Factor)).ToList()
         }).ToList();
     }

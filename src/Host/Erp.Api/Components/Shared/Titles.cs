@@ -30,6 +30,8 @@ public static class Titles
         [Erp.Purchases.Domain.AllocationBasis.Weight] = "وزن",
         [Erp.Purchases.Application.ImportStage.Open] = "فاکتور نشده", [Erp.Purchases.Application.ImportStage.Invoiced] = "در راه",
         [Erp.Purchases.Application.ImportStage.Received] = "وارد انبار شده",
+        [Erp.Inventory.Contracts.LotTracking.None] = "ندارد", [Erp.Inventory.Contracts.LotTracking.Lot] = "سری ساخت", [Erp.Inventory.Contracts.LotTracking.LotExpiry] = "سری ساخت و تاریخ انقضا",
+        [Erp.Inventory.Contracts.LotStatus.Free] = "آزاد", [Erp.Inventory.Contracts.LotStatus.Quarantine] = "قرنطینه", [Erp.Inventory.Contracts.LotStatus.Blocked] = "مسدود",
         [Erp.Inventory.Contracts.ItemKind.Goods] = "کالا", [Erp.Inventory.Contracts.ItemKind.Service] = "خدمت",
         [Erp.Sales.Domain.SettlementMethod.Cash] = "نقد", [Erp.Sales.Domain.SettlementMethod.Credit] = "نسیه",
         [Erp.Sales.Domain.SettlementMethod.Mixed] = "نقد و نسیه",

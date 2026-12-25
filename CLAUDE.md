@@ -196,6 +196,9 @@
   دریافت/پرداخت با `PartyInCurrency` بدهی ارزی طرف را می‌بندد و تسویه فاکتور ندارد. پرونده خرید خارجی `pur.ImportFiles` (`ImportFileService`، `/purchases/imports`): فاکتور ارزی، هزینه‌ها با مبنای تقسیم (`LandedCost`) و
   «ورود به انبار» که یک فاکتور خرید با `ImportFileId` می‌سازد (فقط از پرونده عوض می‌شود). تسعیر `RevaluationService` با ردیف ارزی صفر، ماژول `currency`، معین‌ها با `Account.FxRevaluation`.
   در صفحه‌ها: `CurrencyData` + `CurrencySelect`، `TradeLines Decimals/NoVat`، `TotalsBar Currency`، تبدیل فقط با `CurrencyMath.Rials`. قفل فرایند: `IProcessGate` با `ImportFile`.
+- **سری ساخت و انقضا** (اسکریپت ۵۴، طرح `docs/lots-design.md`، `/inventory/lots`): `Item.LotTracking`؛ سری‌های هر ردیف سند انبار در `inv.StockLineLots` (ردیف و فاکتور یکی می‌ماند، بها به سری ربط ندارد). همه قاعده‌ها در `StockLots`:
+  ورود با `LotInput` (شماره و تاریخ، سری تازه خودکار)، خروج بی‌انتخاب = نزدیک‌ترین انقضا، مانده هیچ سری منفی نمی‌شود (تریگر 50542). سند انباری که ماژول دیگری برای کالای سری‌دار می‌سازد باید در ورود `Lots` بدهد.
+  گردش از ویوی `inv.vLotMoves` (`LotMoveRef`؛ `AsNoTracking` آن کل پرس‌وجو را بی‌ردیابی می‌کند). در صفحه‌ها `LotRows` + `LotModel`، گزینه‌ها با `LotService.OptionsAsync`؛ ردیابی و فراخوان `TraceAsync`. وضعیت قرنطینه/مسدود و مجوز `inv.lot.expired`.
 - موجودیت ذخیره‌نشده با هیچ‌چیز برابر نیست، حتی خودش (`Entity.Equals`)؛ `List.Remove` رویش کار نمی‌کند، `RemoveAll(x => ReferenceEquals(...))`.
 - پارامتر آدرس (`SupplyParameterFromQuery`) از نوع short و byte پشتیبانی نمی‌شود و صفحه بی‌صدا باز نمی‌شود؛ int یا string بگذار.
 - **دوره قفل** برای سند انبار هم هست (اسکریپت ۴۰، `StockDocService.EnsurePeriodOpenAsync`؛ تریگر 50345). نوشتن بها آزاد است.
@@ -211,7 +214,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`54_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`55_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

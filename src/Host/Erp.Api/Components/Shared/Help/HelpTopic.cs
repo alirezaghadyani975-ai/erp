@@ -21,7 +21,7 @@ public static partial class HelpTopics
     static HelpTopics() => All = [.. General, .. Trade, .. Stock, .. ProductionAndCost, .. People, .. Finance, .. TreasuryTopics, .. CompanyForms, .. Processes, .. CompanyReports, .. Admin];
 
     /// <summary>صفحه‌هایی که فقط با یک رکورد باز می‌شوند (آدرس مستقیم ندارند).</summary>
-    public static readonly string[] RecordPages = ["/payroll/runs/new", "/payroll/runs/new/payslips", "/detail-types/new", "/treasury/cheque-ops/new", "/print", "/forms/new/design", "/f", "/tasks/new", "/processes/new/design", "/processes/runs/new", "/report-builder/new/design", "/r"];
+    public static readonly string[] RecordPages = ["/payroll/runs/new", "/payroll/runs/new/payslips", "/detail-types/new", "/treasury/cheque-ops/new", "/print", "/forms/new/design", "/f", "/tasks/new", "/inventory/lots/new", "/processes/new/design", "/processes/runs/new", "/report-builder/new/design", "/r"];
 
     /// <summary>راهنمای صفحه با طولانی‌ترین مسیر منطبق؛ null اگر صفحه راهنما ندارد.</summary>
     public static HelpTopic? Find(string? path)

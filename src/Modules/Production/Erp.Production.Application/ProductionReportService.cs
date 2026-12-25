@@ -75,12 +75,16 @@ public class ProductionReportService(IProductionDbContext db, IAccessControl acc
         var docs = await db.StockDocs.Where(d => docIds.Contains(d.Id)).ToListAsync(ct);
         var whIds = docs.Select(d => d.WarehouseId).Distinct().ToList();
         var warehouses = await db.Warehouses.Where(w => whIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id, w => w.Title, ct);
+        var lots = await stock.LotsAsync(docIds, ct);
         return new ProductionReportDto(r.Id, r.DocNo, PersianDate.ToPersian(r.ReportDate), r.BomId, r.ProductId, r.Quantity, r.OutputWarehouseId, r.Description,
             r.Materials.OrderBy(m => m.RowNo).Select(m => new ProductionMaterialInput(m.ItemId, m.WarehouseId, m.StandardQty, m.ActualQty, m.BomMaterialId, m.OptionNo)).ToList(),
             r.Scraps.OrderBy(s => s.RowNo).Select(s => new ProductionScrapInput(s.ItemId, s.StandardQty, s.ActualQty, s.ScrapType)).ToList(),
             r.Operations.Select(o => new ProductionOperationInput(o.CostCenterId, o.StdManSeconds, o.StdMachineSeconds, o.ActualManSeconds, o.ActualMachineSeconds)).ToList(),
             r.Operators.Select(o => new ProductionOperatorInput(o.EmployeeId, o.CostCenterId, o.Hours)).ToList(),
-            docs.OrderBy(d => d.DocType).Select(d => new StockDocLinkDto(d.Id, d.DocType, d.DocNo, warehouses.GetValueOrDefault(d.WarehouseId, "?"))).ToList());
+            docs.OrderBy(d => d.DocType).Select(d => new StockDocLinkDto(d.Id, d.DocType, d.DocNo, warehouses.GetValueOrDefault(d.WarehouseId, "?"))).ToList())
+        {
+            Lots = lots.Select(l => (l.Key, l.Value, Doc: docs.First(d => d.Id == l.Key.DocId))).Select(l => new ProductionLotsDto(l.Key.ItemId, l.Doc.WarehouseId, l.Doc.DocType.IsReceipt(), l.Value)).ToList()
+        };
     }
 
     public async Task<long> CreateAsync(SaveProductionReportRequest r, CancellationToken ct)
@@ -93,7 +97,7 @@ public class ProductionReportService(IProductionDbContext db, IAccessControl acc
         await ApplyAsync(report, r, ct);
         db.Add(report);
         await db.SaveChangesAsync(ct);
-        await SyncStockAsync(report, ct);
+        await SyncStockAsync(report, r.Lots ?? [], ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return report.Id;
@@ -107,7 +111,7 @@ public class ProductionReportService(IProductionDbContext db, IAccessControl acc
         access.DemandOwner(report.CreatedBy);
         await ApplyAsync(report, r, ct);
         await db.SaveChangesAsync(ct);
-        await SyncStockAsync(report, ct);
+        await SyncStockAsync(report, r.Lots ?? [], ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }
@@ -162,20 +166,26 @@ public class ProductionReportService(IProductionDbContext db, IAccessControl acc
     }
 
     /// <summary>سندهای انبار گزارش: حواله مصرف تولید برای هر انبار مواد و یک رسید تولید؛ سندهای قبلی بازنویسی یا حذف می‌شوند.</summary>
-    private async Task SyncStockAsync(ProductionReport report, CancellationToken ct)
+    private async Task SyncStockAsync(ProductionReport report, List<ProductionLotsInput> lots, CancellationToken ct)
     {
         var oldIds = report.StockDocs.Select(d => d.StockDocId).ToList();
         var old = await db.StockDocs.Where(d => oldIds.Contains(d.Id)).ToListAsync(ct);
         var itemIds = report.Materials.Select(m => m.ItemId).Concat(report.Scraps.Select(s => s.ItemId)).Append(report.ProductId).Distinct().ToList();
-        var titles = await db.Items.Where(i => itemIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => i.Title, ct);
-        var description = $"گزارش تولید {report.DocNo:000000} — {titles[report.ProductId]}";
+        var titles = await db.Items.Where(i => itemIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
+        var description = $"گزارش تولید {report.DocNo:000000} — {titles[report.ProductId].Title}";
+        List<LotInput>? Lots(int item, int warehouse, bool output) => lots.FirstOrDefault(l => l.ItemId == item && l.WarehouseId == warehouse && l.Output == output)?.Lots is { Count: > 0 } given ? given : null;
+        // سری محصول: شماره گزارش، مگر اینکه کاربر شماره خودش را بدهد؛ تاریخ تولید همیشه تاریخ گزارش است اگر چیز دیگری ننوشته باشد
+        var date = PersianDate.ToPersian(report.ReportDate);
+        var product = titles[report.ProductId].LotTracking == LotTracking.None ? null
+            : (Lots(report.ProductId, report.OutputWarehouseId, true) ?? [new LotInput()])
+                .Select(l => l with { LotNo = string.IsNullOrWhiteSpace(l.LotNo) && l.LotId is null ? $"T{report.DocNo:000000}" : l.LotNo, ProductionDate = l.ProductionDate ?? date }).ToList();
 
         var wanted = new List<(StockDocType Type, int Warehouse, List<ProductionStockLine> Lines)>();
-        var receipt = new List<ProductionStockLine> { new(report.ProductId, report.Quantity, "محصول") };
+        var receipt = new List<ProductionStockLine> { new(report.ProductId, report.Quantity, "محصول", product) };
         receipt.AddRange(report.Scraps.Where(s => s.ActualQty > 0).Select(s => new ProductionStockLine(s.ItemId, s.ActualQty, "ضایعات")));
         wanted.Add((StockDocType.ProductionReceipt, report.OutputWarehouseId, receipt));
         wanted.AddRange(report.Materials.Where(m => m.ActualQty > 0).GroupBy(m => m.WarehouseId)
-            .Select(g => (StockDocType.ProductionIssue, g.Key, g.GroupBy(m => m.ItemId).Select(x => new ProductionStockLine(x.Key, x.Sum(m => m.ActualQty))).ToList())));
+            .Select(g => (StockDocType.ProductionIssue, g.Key, g.GroupBy(m => m.ItemId).Select(x => new ProductionStockLine(x.Key, x.Sum(m => m.ActualQty), Lots: Lots(x.Key, g.Key, false))).ToList())));
 
         var ids = new List<long>();
         // رسید پیش از حواله تا نیم‌ساخته‌ای که همین‌جا تولید و مصرف شود موجودی منفی نسازد

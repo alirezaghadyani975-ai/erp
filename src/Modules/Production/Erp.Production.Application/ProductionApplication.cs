@@ -42,6 +42,7 @@ public sealed class ProductionItemRef
     public bool CanOutput { get; init; }
     public bool IsScrap { get; init; }
     public bool IsActive { get; init; }
+    public LotTracking LotTracking { get; init; }
 }
 
 public sealed class WarehouseRef
@@ -89,7 +90,7 @@ public static class ProductionPermissions
 
 // ---------------- DTOs ----------------
 
-public sealed record ProductionItemDto(int Id, string Code, string Title, string Unit, string? Category, bool CanInput, bool CanOutput, bool IsScrap);
+public sealed record ProductionItemDto(int Id, string Code, string Title, string Unit, string? Category, bool CanInput, bool CanOutput, bool IsScrap, LotTracking LotTracking = LotTracking.None);
 
 public sealed record LookupDto(int Id, string Title);
 
@@ -120,11 +121,20 @@ public sealed record StockDocLinkDto(long Id, StockDocType Type, int DocNo, stri
 
 public sealed record ProductionReportDto(long Id, int DocNo, string Date, int BomId, int ProductId, decimal Quantity, int OutputWarehouseId,
     string? Description, List<ProductionMaterialInput> Materials, List<ProductionScrapInput> Scraps, List<ProductionOperationInput> Operations,
-    List<ProductionOperatorInput> Operators, List<StockDocLinkDto> StockDocs);
+    List<ProductionOperatorInput> Operators, List<StockDocLinkDto> StockDocs)
+{
+    public List<ProductionLotsDto> Lots { get; init; } = [];
+}
+
+/// <summary>سری‌های یک کالای گزارش در یک انبار: مواد مصرفی یا محصول تولیدشده.</summary>
+public sealed record ProductionLotsDto(int ItemId, int WarehouseId, bool Output, List<LineLotDto> Lots);
+
+/// <param name="Lots">خالی: مواد از نزدیک‌ترین انقضا، محصول با شماره «T + شماره گزارش».</param>
+public sealed record ProductionLotsInput(int ItemId, int WarehouseId, bool Output, List<LotInput> Lots);
 
 public sealed record SaveProductionReportRequest(string Date, int BomId, decimal Quantity, int OutputWarehouseId, string? Description,
     List<ProductionMaterialInput> Materials, List<ProductionScrapInput> Scraps, List<ProductionOperationInput> Operations,
-    List<ProductionOperatorInput> Operators);
+    List<ProductionOperatorInput> Operators, List<ProductionLotsInput>? Lots = null);
 
 public static class DependencyInjection
 {

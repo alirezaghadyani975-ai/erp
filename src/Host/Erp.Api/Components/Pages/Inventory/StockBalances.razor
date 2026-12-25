@@ -44,6 +44,7 @@
             <MudTh><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.UnitTitle)">واحد</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.Quantity)">موجودی</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.Reserved)">رزرو</MudTableSortLabel></MudTh>
+            @if (_rows.Any(r => r.Held != 0)) { <MudTh Class="num"><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.Held)">منقضی یا مسدود</MudTableSortLabel></MudTh> }
             <MudTh Class="num"><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.Available)">قابل فروش</MudTableSortLabel></MudTh>
             <MudTh Class="num"><MudTableSortLabel T="StockBalanceDto" SortBy="@(x => x.OnOrder)">در راه</MudTableSortLabel></MudTh>
         </HeaderContent>
@@ -55,6 +56,7 @@
             <MudTd>@context.UnitTitle</MudTd>
             <MudTd Class="num"><b>@context.Quantity.ToString("#,0.######")</b></MudTd>
             <MudTd Class="num">@Number(context.Reserved)</MudTd>
+            @if (_rows.Any(r => r.Held != 0)) { <MudTd Class="num">@Number(context.Held)</MudTd> }
             <MudTd Class="@($"num {(context.Available < 0 ? "diff-bad" : null)}")">@context.Available.ToString("#,0.######")</MudTd>
             <MudTd Class="num">@Number(context.OnOrder)</MudTd>
         </RowTemplate>
@@ -95,6 +97,7 @@
         new("واحد", r => r.UnitTitle),
         new("موجودی", r => r.Quantity, ExcelKind.Amount),
         new("رزرو", r => r.Reserved, ExcelKind.Amount),
+        new("منقضی، قرنطینه یا مسدود", r => r.Held, ExcelKind.Amount),
         new("قابل فروش", r => r.Available, ExcelKind.Amount),
         new("در راه", r => r.OnOrder, ExcelKind.Amount),
     ], _rows);

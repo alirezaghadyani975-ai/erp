@@ -25,16 +25,16 @@
     <Extra>
     </Extra>
 </FormToolbar>
-<FormDraft Owner="this" Title="@(Id is null ? "انتقال بین انبارها" : $"انتقال {Format.No(_docNo)}")" Restored="() => _editing = true"
+<FormDraft Owner="this" Title="@(Id is null ? "انتقال بین انبارها" : $"انتقال {Format.No(_docNo)}")" Restored="() => { _editing = true; return LoadLotsAsync(); }"
            Fields="@([nameof(_version), nameof(_date), nameof(_fromWh), nameof(_toWh), nameof(_description), nameof(_lines)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm Spacing="0" ReadOnly="!_editing">
 <MudPaper Class="pa-3 mb-3" Elevation="1">
     <MudGrid Spacing="2">
-        <MudItem xs="12" sm="3"><PersianDateField @bind-Value="_date" Label="تاریخ" Required="true" /></MudItem>
+        <MudItem xs="12" sm="3"><PersianDateField Value="@_date" ValueChanged="v => { _date = v; return LoadLotsAsync(); }" Label="تاریخ" Required="true" /></MudItem>
         <MudItem xs="6" sm="3">
-            <MudSelect T="int?" @bind-Value="_fromWh" Label="از انبار" Required="true" ToStringFunc="@WarehouseTitle" RequiredError="انبار مبدأ را انتخاب کنید."
+            <MudSelect T="int?" Value="_fromWh" ValueChanged="v => { _fromWh = v; return LoadLotsAsync(); }" Label="از انبار" Required="true" ToStringFunc="@WarehouseTitle" RequiredError="انبار مبدأ را انتخاب کنید."
                        Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                 @foreach (var w in _warehouses) { <MudSelectItem T="int?" Value="w.Id">@w.Title</MudSelectItem> }
             </MudSelect>
@@ -65,13 +65,20 @@
                 <tr @key="line">
                     <td class="num">@no</td>
                     <td style="min-width:260px">
-                        <ItemPicker @bind-Value="line.Item" Items="_items" Filter="@(i => i.Kind == ItemKind.Goods)" Disabled="!_editing" />
+                        <ItemPicker Value="line.Item" ValueChanged="i => ItemChanged(line, i)" Items="_items" Filter="@(i => i.Kind == ItemKind.Goods)" Disabled="!_editing" />
                     </td>
                     <td><NumCell @bind-Value="line.Quantity" Label="مقدار" /></td>
                     <td>@line.Item?.UnitTitle</td>
                     <td><MudTextField @bind-Value="line.Description" Variant="Variant.Text" Margin="Margin.Dense" /></td>
                     <td><MudIconButton Icon="@Icons.Material.Outlined.Delete" Class="row-delete" Size="Size.Small" aria-label="حذف ردیف" OnClick="() => _lines.Remove(line)" /></td>
                 </tr>
+                @if (LotModel.Has(line.Item) && (_editing || line.Lots.Count > 0))
+                {
+                    <tr @key="(line, 1)" class="trade-line-desc">
+                        <td></td>
+                        <td colspan="5"><LotRows Item="line.Item" Quantity="line.Quantity" Lots="line.Lots" Options="@(_lots.GetValueOrDefault(line.Item!.Id) ?? [])" ReadOnly="!_editing" /></td>
+                    </tr>
+                }
             }
         </tbody>
     </table>
@@ -91,6 +98,27 @@
         public ItemDto? Item { get; set; }
         public decimal Quantity { get; set; }
         public string? Description { get; set; }
+        public List<LotModel> Lots { get; set; } = [];
+    }
+
+    private Dictionary<int, List<LotOptionDto>> _lots = [];
+
+    private Task ItemChanged(Line line, ItemDto? item)
+    {
+        if (line.Item?.Id != item?.Id) line.Lots = [];
+        line.Item = item;
+        return LoadLotsAsync();
+    }
+
+    /// <summary>سری‌های قابل برداشت از انبار مبدأ در تاریخ انتقال.</summary>
+    private async Task LoadLotsAsync()
+    {
+        var ids = _lines.Where(l => LotModel.Has(l.Item)).Select(l => l.Item!.Id).Distinct().ToList();
+        if (ids.Count == 0 || _fromWh is not int warehouse || _date is not { } date) return;
+        _lots = (await Backend.Run<LotService, Dictionary<int, List<LotOptionDto>>>(s => s.OptionsAsync(ids, warehouse, date, Id, default))).Value ?? [];
+        foreach (var l in _lines.Where(l => LotModel.Has(l.Item)))
+            foreach (var lot in l.Lots.Where(x => x.LotId is null && x.LotNo is not null))
+                lot.LotId = _lots.GetValueOrDefault(l.Item!.Id)?.FirstOrDefault(o => string.Equals(o.LotNo, lot.LotNo, StringComparison.OrdinalIgnoreCase))?.LotId;
     }
 
     private List<WarehouseDto> _warehouses = [];
@@ -132,31 +160,34 @@
             var t = r.Value!;
             (_docNo, _date, _fromWh, _toWh, _description, _receiptId, _receiptNo) =
                 (t.DocNo, t.Date, t.FromWarehouseId, t.ToWarehouseId, t.Description, t.ReceiptId, t.ReceiptNo);
-            _lines = t.Lines.Select(l => new Line { Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, Description = l.Description }).ToList();
+            _lines = t.Lines.Select(l => new Line { Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, Description = l.Description, Lots = LotModel.From(l.Lots) }).ToList();
+            await LoadLotsAsync();
         }
     }
 
     private string? WarehouseTitle(int? id) => id is int i ? _warehouses.FirstOrDefault(w => w.Id == i)?.Title : null;
 
-    private static readonly PasteColumn[] PasteColumns = [new("کالا", "کد کالا", "نام کالا", "بارکد", "کد"), new("مقدار", "تعداد"), new("شرح")];
+    private static readonly PasteColumn[] PasteColumns = [new("کالا", "کد کالا", "نام کالا", "بارکد", "کد"), new("مقدار", "تعداد"), new("شرح"), new("سری ساخت", "سری", "شماره سری", "بچ")];
 
-    private Task<Line> ParseLineAsync(ExcelRow row) => Task.FromResult(new Line
+    private Task<Line> ParseLineAsync(ExcelRow row)
     {
-        Item = PasteLookup.Item(_items.Where(i => i.IsActive && i.Kind == ItemKind.Goods), row.Text("کالا")),
-        Quantity = PasteLookup.Positive(row, "مقدار"), Description = row.Text("شرح"),
-    });
+        var line = new Line { Item = PasteLookup.Item(_items.Where(i => i.IsActive && i.Kind == ItemKind.Goods), row.Text("کالا")), Quantity = PasteLookup.Positive(row, "مقدار"), Description = row.Text("شرح") };
+        if (LotModel.Has(line.Item) && row.Text("سری ساخت") is { } lot) line.Lots.Add(new() { LotNo = lot });
+        return Task.FromResult(line);
+    }
 
-    private void AddPasted(List<Line> lines)
+    private Task AddPasted(List<Line> lines)
     {
         _lines.RemoveAll(l => l.Item is null);
         _lines.AddRange(lines);
+        return LoadLotsAsync();
     }
 
     private async Task SaveAsync()
     {
         if (_fromWh is null || _toWh is null) { Snackbar.Add("انبار مبدأ و مقصد را انتخاب کنید.", Severity.Warning); return; }
         var request = new SaveStockTransferRequest(_date ?? "", _fromWh.Value, _toWh.Value, _description,
-            _lines.Where(l => l.Item is not null).Select(l => new StockTransferLineRequest(l.Item!.Id, l.Quantity, l.Description)).ToList());
+            _lines.Where(l => l.Item is not null).Select(l => new StockTransferLineRequest(l.Item!.Id, l.Quantity, l.Description, LotModel.Has(l.Item) ? LotModel.Inputs(l.Lots, false) : null)).ToList());
         _busy = true;
         try
         {
@@ -166,6 +197,7 @@
                 if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
                 _version = await Backend.VersionAsync("StockDoc", id);
                 _editing = false;
+                await LoadAsync(); // سری‌هایی که خودکار برداشته شده
                 Snackbar.Add("انتقال ذخیره شد.", Severity.Success);
             }
             else

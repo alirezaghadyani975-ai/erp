@@ -48,6 +48,7 @@ public static class AppForms
         new("موجودی اول دوره", "انبار", "/inventory/receipts/new?type=1", Icons.Material.Outlined.PlaylistAdd, "افتتاحیه انبار موجودی ابتدای سال"),
         new("حواله مصرف", "انبار", "/inventory/issues/new?type=13", Icons.Material.Outlined.Outbox, "مصرف غیرتولیدی مرکز هزینه"),
         new("کاردکس کالا", "انبار", "/inventory/kardex", Icons.Material.Outlined.ViewList, "گردش کالا"),
+        new("سری‌های ساخت و انقضا", "انبار", "/inventory/lots", Icons.Material.Outlined.QrCode2, "بچ شماره سری تاریخ انقضا قرنطینه ردیابی فراخوان"),
         new("موجودی انبارها", "انبار", "/inventory/balances", Icons.Material.Outlined.Inventory, "موجودی کالا انبار"),
         new("واحدهای سنجش", "انبار", "/inventory/units", Icons.Material.Outlined.Straighten, "واحد کالا کارتن بسته واحد فرعی"),
         new("انبارها", "انبار", "/inventory/warehouses", Icons.Material.Outlined.Warehouse, "تعریف انبار انباردار"),

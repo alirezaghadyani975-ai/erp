@@ -1,5 +1,6 @@
 using Erp.Accounting.Contracts;
 using Erp.Api.Components.Shared;
+using Erp.Api.Components.Shared.Inputs;
 using Erp.BaseData.Application.Companies;
 using Erp.Expenses.Application;
 using Erp.Inventory.Application;
@@ -95,7 +96,7 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                     PartyTitle = "خریدار", Party = await PartyAsync(f.CustomerId, ct),
                     Info = [("روش تسویه", f.Settlement == SettlementMethod.Mixed ? $"نقد {M(f.CashAmount ?? 0)} ریال و باقی نسیه" : Titles.Of(f.Settlement)), ("سررسید پرداخت", f.DueDate), ("پروژه", f.ProjectTitle)],
                     Columns = TradeColumns("شرح کالا یا خدمت"),
-                    Rows = f.Lines.Select(l => TradeRow(l.RowNo, l.ItemCode, l.ItemTitle, l.Description, l.Quantity, l.UnitTitle, l.UnitPrice, l.Discount, l.Amount, l.VatAmount)).ToList(),
+                    Rows = f.Lines.Select(l => TradeRow(l.RowNo, l.ItemCode, l.ItemTitle, l.Lots is null ? l.Description : $"{l.Description}{(l.Description is null ? "" : "، ")}سری {l.Lots}", l.Quantity, l.UnitTitle, l.UnitPrice, l.Discount, l.Amount, l.VatAmount)).ToList(),
                     Footer = TradeFooter(f.GrossAmount, f.DiscountAmount, f.NetAmount, f.VatAmount, f.Total),
                     Total = f.Total, Description = f.Description, Signs = ["مهر و امضای فروشنده", "مهر و امضای خریدار"],
                 };
@@ -209,13 +210,15 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                 var consumption = f.Type == StockDocType.Consumption;
                 List<PrintColumn> columns = [RowNo, new("کد کالا", "c code", 12), new("کالا"), new("مقدار", "num", 12), new("واحد", "c", 8)];
                 if (consumption) columns.AddRange([new("عامل هزینه", null, 16), new("مرکز هزینه", null, 16)]);
+                var lots = f.Lines.Any(l => l.Lots.Count > 0);
+                if (lots) columns.Add(new("سری ساخت و انقضا", null, 22));
                 columns.Add(new("شرح", null, 20));
                 return new PrintDoc
                 {
                     Title = f.Type.Title(), No = Format.No(f.DocNo), Date = f.Date, PartyTitle = f.PartyId is null ? null : f.Type.PartyTitle(),
                     Party = f.PartyId is int p ? await PartyAsync(p, ct) : null, Info = [("انبار", f.Warehouse)],
                     Columns = columns,
-                    Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", l.ItemCode, l.ItemTitle, Q(l.Quantity), l.UnitTitle, .. consumption ? [l.CostFactor, l.CostCenter] : Array.Empty<string?>(), PackText(l.Pack, l.PackUnit, l.Description)]).ToList(),
+                    Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", l.ItemCode, l.ItemTitle, Q(l.Quantity), l.UnitTitle, .. consumption ? [l.CostFactor, l.CostCenter] : Array.Empty<string?>(), .. lots ? [string.Join("؛ ", l.Lots.Select(k => LotModel.Text(k) + (l.Lots.Count > 1 ? $" ({Q(k.Quantity)})" : "")))] : Array.Empty<string?>(), PackText(l.Pack, l.PackUnit, l.Description)]).ToList(),
                     Description = f.Description, Signs = f.Type.IsReceipt() ? ["تحویل‌دهنده", "انباردار", "تأییدکننده"] : ["درخواست‌کننده", "انباردار", "تحویل‌گیرنده"],
                 };
             }
@@ -229,7 +232,7 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                     {
                         Title = "برگه شمارش انبار", No = Format.No(f.DocNo), Date = f.Date, Info = [("انبار", f.Warehouse)],
                         Columns = [RowNo, new("کد کالا", "c code", 11), new("کالا"), new("واحد", "c", 8), new("شمارش اول", "num", 11), new("شمارش دوم", "num", 11), new("شمارش سوم", "num", 11), new("توضیح", null, 15)],
-                        Rows = f.Lines.Select((l, i) => (string?[])[$"{i + 1}", l.ItemCode, l.ItemTitle, l.UnitTitle, N(l.Count1), N(l.Count2), N(l.Count3), l.Note]).ToList(),
+                        Rows = f.Lines.Select((l, i) => (string?[])[$"{i + 1}", l.ItemCode, l.Lot is { } k ? $"{l.ItemTitle} — {LotModel.Text(k)}" : l.ItemTitle, l.UnitTitle, N(l.Count1), N(l.Count2), N(l.Count3), l.Note]).ToList(),
                         Description = f.Description, Signs = ["شمارنده اول", "شمارنده دوم", "انباردار"],
                     };
                 return new PrintDoc
@@ -240,7 +243,7 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                     {
                         var final = Erp.Inventory.Domain.StockCountLine.FinalOf(l.Count1, l.Count2, l.Count3);
                         var d = final - l.Book;
-                        return (string?[])[$"{i + 1}", l.ItemCode, l.ItemTitle, l.UnitTitle, Q(l.Book), final is { } x ? Q(x) : "شمرده نشد", d < 0 ? Q(-d.Value) : null, d > 0 ? Q(d.Value) : null, l.Note];
+                        return (string?[])[$"{i + 1}", l.ItemCode, l.Lot is { } k ? $"{l.ItemTitle} — {LotModel.Text(k)}" : l.ItemTitle, l.UnitTitle, Q(l.Book), final is { } x ? Q(x) : "شمرده نشد", d < 0 ? Q(-d.Value) : null, d > 0 ? Q(d.Value) : null, l.Note];
                     }).ToList(),
                     Description = f.Description, Signs = ["انباردار", "نماینده مالی", "تأیید مدیریت"],
                 };

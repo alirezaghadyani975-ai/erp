@@ -38,7 +38,8 @@ public sealed class StockLineRef
 {
     public const string Sql = """
         SELECT l.Id, l.DocId, d.DocType, d.DocNo, d.DocDate, d.WarehouseId, w.Title AS WarehouseTitle, d.PartyId,
-               l.RowNo, l.ItemId, l.Quantity, l.SourceLineId, l.EnteredPrice, l.Amount AS CostAmount, l.SalesOrderLineId, l.PurchaseOrderLineId, l.PackQuantity, u.Title AS PackUnit
+               l.RowNo, l.ItemId, l.Quantity, l.SourceLineId, l.EnteredPrice, l.Amount AS CostAmount, l.SalesOrderLineId, l.PurchaseOrderLineId, l.PackQuantity, u.Title AS PackUnit,
+               (SELECT STRING_AGG(o.LotNo, N'، ') FROM inv.StockLineLots k JOIN inv.Lots o ON o.Id = k.LotId WHERE k.LineId = l.Id) AS LotText
         FROM inv.StockDocLines l JOIN inv.StockDocs d ON d.Id = l.DocId JOIN inv.Warehouses w ON w.Id = d.WarehouseId LEFT JOIN base.Units u ON u.Id = l.PackUnitId
         """;
 
@@ -62,6 +63,8 @@ public sealed class StockLineRef
     public long? PurchaseOrderLineId { get; init; }
     public decimal? PackQuantity { get; init; }
     public string? PackUnit { get; init; }
+    /// <summary>شماره سری‌های ساخت ردیف.</summary>
+    public string? LotText { get; init; }
 
     /// <summary>مقدار با واحد فرعی، مثل «10 کارتن»؛ null = با واحد اصلی نوشته شده.</summary>
     public string? PackText => PackQuantity is { } q ? $"{q:0.######} {PackUnit}" : null;
@@ -149,8 +152,35 @@ public static class StockDocTypes
         type is StockDocType.PurchaseReceipt or StockDocType.PurchaseReturnIssue ? "تأمین‌کننده" : "مشتری";
 }
 
+/// <summary>رهگیری سری ساخت کالا (inv.Items.LotTracking).</summary>
+public enum LotTracking : byte
+{
+    None = 0,
+    Lot = 1,
+    /// <summary>سری ساخت با تاریخ انقضای اجباری.</summary>
+    LotExpiry = 2
+}
+
+public enum LotStatus : byte
+{
+    Free = 1,
+    /// <summary>منتظر تأیید کیفیت؛ فروخته و در تولید مصرف نمی‌شود.</summary>
+    Quarantine = 2,
+    Blocked = 3
+}
+
+/// <summary>سری ساخت یک ردیف. ورود: شماره و تاریخ‌ها (سری تازه خودکار ساخته می‌شود)؛ خروج: سری موجود. مقدار خالی فقط برای تک‌سری = همه ردیف.</summary>
+public sealed record LotInput(string? LotNo = null, decimal? Quantity = null, string? ProductionDate = null, string? ExpiryDate = null, int? LotId = null);
+
+/// <summary>سری یک ردیف سند انبار برای نمایش.</summary>
+public sealed record LineLotDto(int LotId, string LotNo, decimal Quantity, string? ProductionDate, string? ExpiryDate, LotStatus Status)
+{
+    public LotInput ToInput() => new(LotNo, Quantity, ProductionDate, ExpiryDate, LotId);
+}
+
 /// <summary>ردیف سند انبار تولید.</summary>
-public sealed record ProductionStockLine(int ItemId, decimal Quantity, string? Description = null);
+/// <param name="Lots">خالی: مصرف از نزدیک‌ترین انقضا.</param>
+public sealed record ProductionStockLine(int ItemId, decimal Quantity, string? Description = null, List<LotInput>? Lots = null);
 
 /// <summary>
 /// ساخت، اصلاح و حذف سندهای انبار تولید (رسید تولید و حواله مصرف تولید) از ماژول تولید؛ پیاده‌سازی در انبار با همه کنترل‌های
@@ -163,6 +193,9 @@ public interface IProductionStock
         string? description, IReadOnlyList<ProductionStockLine> lines, CancellationToken ct);
 
     Task DeleteAsync(long docId, CancellationToken ct);
+
+    /// <summary>سری‌های هر کالا در سندهای یک گزارش: (سند، کالا) ← سری‌ها.</summary>
+    Task<IReadOnlyDictionary<(long DocId, int ItemId), List<LineLotDto>>> LotsAsync(IReadOnlyCollection<long> docIds, CancellationToken ct);
 
     /// <summary>شماره سند (برای نمایش).</summary>
     Task<IReadOnlyDictionary<long, int>> NumbersAsync(IReadOnlyCollection<long> docIds, CancellationToken ct);

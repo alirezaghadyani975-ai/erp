@@ -141,7 +141,11 @@ public sealed record SalesInvoiceListItemDto(long Id, int DocNo, string Date, in
 
 public sealed record SalesLineDto(long Id, short RowNo, int ItemId, string ItemCode, string ItemTitle, string UnitTitle,
     decimal Quantity, decimal UnitPrice, decimal Discount, decimal Amount, decimal VatAmount, string? Description, decimal ReturnedQuantity,
-    long? IssueLineId, string? Issue, long? OrderLineId = null, int? OrderNo = null, long? OrderId = null);
+    long? IssueLineId, string? Issue, long? OrderLineId = null, int? OrderNo = null, long? OrderId = null)
+{
+    /// <summary>شماره سری‌های ساخت تحویل‌شده.</summary>
+    public string? Lots { get; init; }
+}
 
 public sealed record SalesInvoiceDto(long Id, int DocNo, string Date, int CustomerId, string CustomerName, TaxInvoiceType InvoiceType,
     SettlementMethod Settlement, decimal? CashAmount, int? ProjectDetailId, string? ProjectTitle, string? Description,

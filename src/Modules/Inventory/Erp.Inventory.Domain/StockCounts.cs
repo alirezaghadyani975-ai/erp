@@ -10,7 +10,7 @@ public enum StockCountStatus : byte
     Closed = 2
 }
 
-public sealed record StockCountInput(int ItemId, decimal? Count1, decimal? Count2, decimal? Count3, decimal? SurplusPrice, string? Note);
+public sealed record StockCountInput(int ItemId, decimal? Count1, decimal? Count2, decimal? Count3, decimal? SurplusPrice, string? Note, int? LotId = null);
 
 /// <summary>انبارگردانی (inv.StockCounts): موجودی واقعی یک انبار در پایان یک روز.</summary>
 public class StockCount : AggregateRoot<long>
@@ -55,10 +55,10 @@ public class StockCount : AggregateRoot<long>
         EnsureCounting("اصلاح");
         if (lines.Count == 0) throw new DomainException("حداقل یک کالا برای شمارش لازم است.");
         if (lines.Count > MaxLines) throw new DomainException($"در هر انبارگردانی حداکثر {MaxLines:#,0} کالا می‌آید.");
-        if (lines.GroupBy(l => l.ItemId).Any(g => g.Count() > 1)) throw new DomainException("یک کالا دو بار در انبارگردانی آمده است.");
-        var byItem = lines.Select(l => l.ItemId).ToHashSet();
-        _lines.RemoveAll(l => !byItem.Contains(l.ItemId));
-        var existing = _lines.ToDictionary(l => l.ItemId);
+        if (lines.GroupBy(l => (l.ItemId, l.LotId)).Any(g => g.Count() > 1)) throw new DomainException("یک کالا (یا یک سری آن) دو بار در انبارگردانی آمده است.");
+        var byItem = lines.Select(l => (l.ItemId, l.LotId)).ToHashSet();
+        _lines.RemoveAll(l => !byItem.Contains((l.ItemId, l.LotId)));
+        var existing = _lines.ToDictionary(l => (l.ItemId, l.LotId));
         var row = 0;
         foreach (var l in lines)
         {
@@ -67,18 +67,18 @@ public class StockCount : AggregateRoot<long>
             if (l.Count1 < 0 || l.Count2 < 0 || l.Count3 < 0) throw new DomainException($"ردیف {row}: شمارش نمی‌تواند منفی باشد.");
             if (l.SurplusPrice < 0) throw new DomainException($"ردیف {row}: فی نمی‌تواند منفی باشد.");
             if (l.Count1 is null && (l.Count2 is not null || l.Count3 is not null)) throw new DomainException($"ردیف {row}: اول «شمارش اول» را وارد کنید.");
-            if (!existing.TryGetValue(l.ItemId, out var line)) _lines.Add(line = new StockCountLine(l.ItemId));
+            if (!existing.TryGetValue((l.ItemId, l.LotId), out var line)) _lines.Add(line = new StockCountLine(l.ItemId, l.LotId));
             line.Set(row, l);
         }
     }
 
-    /// <param name="book">موجودی سیستم کالاها در پایان روز شمارش.</param>
-    public void Close(IReadOnlyDictionary<int, decimal> book, int userId, DateTime nowUtc)
+    /// <param name="book">موجودی سیستم کالاها (یا سری‌ها) در پایان روز شمارش.</param>
+    public void Close(IReadOnlyDictionary<(int ItemId, int? LotId), decimal> book, int userId, DateTime nowUtc)
     {
         EnsureCounting("بستن");
         EnsureRecounted();
         // کالای شمرده‌نشده بدون موجودی ثابت‌شده می‌ماند: نه اختلاف دارد و نه سندهایش قفل می‌شود
-        foreach (var l in _lines) l.Freeze(l.Final is null ? null : book.GetValueOrDefault(l.ItemId));
+        foreach (var l in _lines) l.Freeze(l.Final is null ? null : book.GetValueOrDefault((l.ItemId, l.LotId)));
         if (_lines.All(l => l.Final is null)) throw new DomainException("هنوز کالایی شمرده نشده است.");
         (Status, ClosedBy, ClosedAt) = (StockCountStatus.Closed, userId, nowUtc);
     }
@@ -110,12 +110,14 @@ public class StockCountLine
 {
     private StockCountLine() { } // EF
 
-    internal StockCountLine(int itemId) => ItemId = itemId;
+    internal StockCountLine(int itemId, int? lotId) => (ItemId, LotId) = (itemId, lotId);
 
     public long Id { get; private set; }
     public long CountId { get; private set; }
     public int RowNo { get; private set; }
     public int ItemId { get; private set; }
+    /// <summary>کالای سری‌دار سری به سری شمرده می‌شود.</summary>
+    public int? LotId { get; private set; }
     public decimal? Count1 { get; private set; }
     public decimal? Count2 { get; private set; }
     public decimal? Count3 { get; private set; }

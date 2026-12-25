@@ -1,0 +1,57 @@
+@* اصلاح سری ساخت: شماره، تاریخ‌ها، وضعیت *@
+@inject Backend Backend
+@inject ISnackbar Snackbar
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">سری ساخت @_title</MudText></TitleContent>
+    <DialogContent>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">@_error</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="6"><MudTextField @bind-Value="_no" Label="شماره سری" Required="true" MaxLength="50" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="6">
+                <MudSelect T="LotStatus" @bind-Value="_status" Label="وضعیت" HelperText="قرنطینه و مسدود فروخته و در تولید مصرف نمی‌شود" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var s in Enum.GetValues<LotStatus>()) { <MudSelectItem T="LotStatus" Value="s">@Titles.Of(s)</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6"><PersianDateField @bind-Value="_production" Label="تاریخ تولید" /></MudItem>
+            <MudItem xs="6"><PersianDateField @bind-Value="_expiry" Label="تاریخ انقضا" /></MudItem>
+            <MudItem xs="12"><MudTextField @bind-Value="_note" Label="توضیح (مثلاً علت مسدود شدن)" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        </MudGrid>
+        <MudText Typo="Typo.caption" Color="Color.Secondary">این تغییر روی همه سندهای انبار این سری دیده می‌شود؛ مقدار و بها عوض نمی‌شود.</MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="string.IsNullOrWhiteSpace(_no)">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public EventCallback Saved { get; set; }
+
+    private bool _open;
+    private int _id;
+    private string? _title, _no, _production, _expiry, _note, _error;
+    private LotStatus _status;
+    /// <summary>نسخه‌ای که پنجره نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+
+    public async Task OpenAsync(int id)
+    {
+        _version = await Backend.VersionAsync("Lot", id);
+        var r = await Backend.Run<LotService, LotTraceDto>(s => s.TraceAsync(id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        var l = r.Value!.Lot;
+        (_id, _title, _no, _production, _expiry, _note, _status, _error, _open) = (l.Id, $"«{l.ItemTitle}»", l.LotNo, l.ProductionDate, l.ExpiryDate, l.Note, l.Status, null, true);
+        StateHasChanged();
+    }
+
+    private async Task SaveAsync()
+    {
+        var (id, request) = (_id, new SaveLotRequest(_no!, _production, _expiry, _status, _note));
+        var r = await Backend.Run<LotService>(s => s.UpdateAsync(id, request, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        _open = false;
+        Snackbar.Add("سری ساخت ذخیره شد.", Severity.Success);
+        await Saved.InvokeAsync();
+    }
+}

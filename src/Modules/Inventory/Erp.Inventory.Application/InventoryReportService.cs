@@ -23,6 +23,7 @@ public class InventoryReportService(IInventoryDbContext db, IAccessControl acces
         ("uninvoiced", "رسید و حواله فاکتورنشده", "سندهای انباری که هنوز فاکتور یا برگشتشان صادر نشده، با سن (روز)؛ سطح دوم ردیف‌های فاکتورنشده."),
         ("consumption", "مصرف به تفکیک مرکز", "حواله‌های مصرف هر مرکز هزینه (ریال پس از محاسبه بهای تمام‌شده)؛ سطح دوم به تفکیک عامل هزینه."),
         ("reorder", "کالاهای زیر نقطه سفارش", "کالاهایی که جمع موجودی امروزشان به نقطه سفارش رسیده یا کمتر است؛ سطح دوم موجودی هر انبار. نقطه سفارش در «کالا و خدمات» تعیین می‌شود."),
+        ("lots", "موجودی سری‌ها و انقضا", "موجودی هر کالای سری‌دار تا «تا تاریخ»، با منقضی و غیرقابل فروش در همان تاریخ؛ سطح دوم هر سری با تاریخ انقضا به ترتیب انقضا."),
         ("ledger", "کنترل موجودی با دفتر", "موجودی ریالی آخرین ماه محاسبه‌شده تا «تا تاریخ» در برابر مانده معین موجودی همان تاریخ؛ سطح دوم به تفکیک نوع کالا."),
     ];
 
@@ -39,6 +40,7 @@ public class InventoryReportService(IInventoryDbContext db, IAccessControl acces
             "uninvoiced" => await UninvoicedAsync(f, ct),
             "consumption" => await ConsumptionAsync(f, ct),
             "reorder" => await ReorderAsync(ct),
+            "lots" => await LotsAsync(f, ct),
             "ledger" => await LedgerAsync(f, ct),
             _ => throw new DomainException("نوع گزارش انبار نامعتبر است.")
         };
@@ -112,6 +114,27 @@ public class InventoryReportService(IInventoryDbContext db, IAccessControl acces
         return new ReportTable("کالاهای زیر نقطه سفارش", [$"موجودی تا {PersianDate.ToPersian(DateOnly.FromDateTime(clock.GetLocalNow().DateTime))}"],
             [Text("title", "کالا / انبار"), Text("unit", "واحد"), Num("stock", "موجودی", sum: false), Num("min", "نقطه سفارش", sum: false), Num("short", "کمبود", sum: false)],
             rows, false, "به تفکیک انبار");
+    }
+
+    private async Task<ReportTable> LotsAsync(InventoryReportFilter f, CancellationToken ct)
+    {
+        var to = PersianDate.TryParse(f.To, out var d) ? d : DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        if (f.WarehouseId is int w) access.DemandScope(ScopeKind.Warehouse, w);
+        var allowed = access.WarehouseIds();
+        var stock = await db.LotMoves.Where(m => m.DocDate <= to && (f.WarehouseId == null || m.WarehouseId == f.WarehouseId) && (allowed == null || allowed.Contains(m.WarehouseId)))
+            .GroupBy(m => new { m.ItemId, m.LotNo, m.ExpiryDate, m.Status, m.WarehouseId }).Select(g => new { g.Key.ItemId, g.Key.LotNo, g.Key.ExpiryDate, g.Key.Status, g.Key.WarehouseId, Qty = g.Sum(m => m.Quantity) })
+            .Where(x => x.Qty != 0).ToListAsync(ct);
+        var (items, warehouses) = (await ItemsAsync(stock.Select(s => s.ItemId), ct), await WarehousesAsync(ct));
+        static string State(LotStatus s, bool expired) => s switch { LotStatus.Blocked => "مسدود", LotStatus.Quarantine => "قرنطینه", _ => expired ? "منقضی" : "آزاد" };
+        var rows = stock.GroupBy(s => s.ItemId).OrderBy(g => items[g.Key].Code, StringComparer.Ordinal).Select(g => Row(
+            g.OrderBy(s => s.ExpiryDate ?? DateOnly.MinValue).ThenBy(s => s.LotNo).ThenBy(s => s.WarehouseId).Select(s => Row(null, ("title", $"سری {s.LotNo}"), ("warehouse", warehouses.GetValueOrDefault(s.WarehouseId, "?")),
+                ("expiry", s.ExpiryDate is { } e ? PersianDate.ToPersian(e) : null), ("days", s.ExpiryDate is { } x ? (decimal?)(x.DayNumber - to.DayNumber) : null), ("state", State(s.Status, s.ExpiryDate < to)),
+                ("qty", s.Qty), ("held", s.Status != LotStatus.Free || s.ExpiryDate < to ? s.Qty : 0))).ToList(),
+            ("title", items[g.Key].Text), ("unit", items[g.Key].Unit), ("expiry", g.Min(s => s.ExpiryDate) is { } first ? PersianDate.ToPersian(first) : null), ("qty", g.Sum(s => s.Qty)),
+            ("held", g.Where(s => s.Status != LotStatus.Free || s.ExpiryDate < to).Sum(s => s.Qty)))).ToList();
+        return new ReportTable("موجودی سری‌ها و انقضا", await SubtitleAsync(f, false, ct),
+            [Text("title", "کالا / سری"), Text("unit", "واحد"), Text("warehouse", "انبار"), Code("expiry", "انقضا"), Num("days", "روز مانده", sum: false), Text("state", "وضعیت"), Num("qty", "موجودی", sum: false), Num("held", "غیرقابل فروش", sum: false)],
+            rows, false, "به تفکیک سری");
     }
 
     private async Task<ReportTable> MovementAsync(InventoryReportFilter f, CancellationToken ct)

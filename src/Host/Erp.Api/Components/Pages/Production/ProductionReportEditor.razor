@@ -25,7 +25,7 @@
     </Extra>
 </FormToolbar>
 <FormDraft Owner="this" Title="@(Id is null ? "گزارش تولید جدید" : $"گزارش تولید {Format.No(_docNo)}")" Restored="DraftRestoredAsync"
-           Fields="@([nameof(_version), nameof(_date), nameof(_productId), nameof(_bomId), nameof(_quantity), nameof(_outWh), nameof(_description), nameof(_materials), nameof(_scraps), nameof(_ops), nameof(_operators)])" />
+           Fields="@([nameof(_version), nameof(_date), nameof(_productId), nameof(_bomId), nameof(_quantity), nameof(_outWh), nameof(_description), nameof(_materials), nameof(_scraps), nameof(_ops), nameof(_operators), nameof(_lots)])" />
 
 <fieldset class="plain-fieldset @(_editing ? null : "view-mode")" disabled="@(!_editing)">
 <MudForm Spacing="0" ReadOnly="!_editing">
@@ -152,6 +152,20 @@
         </tbody>
     </table>
 </MudPaper>
+@if (LotGroups is { Count: > 0 } groups)
+{
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <MudText Typo="Typo.h6">سری‌های ساخت</MudText>
+        <MudText Typo="Typo.caption" Color="Color.Secondary">مواد خودکار از نزدیک‌ترین انقضا برداشته می‌شود و سری محصول شماره گزارش را می‌گیرد، مگر اینکه خودتان مشخص کنید.</MudText>
+        @foreach (var g in groups)
+        {
+            <div class="mt-2" @key="g.Key">
+                <div><b>@(g.Output ? "محصول" : "ماده")</b> @ItemText(g.ItemId) <span class="select-hint">@g.Quantity.ToString("#,0.######") @Unit(g.ItemId)، @_warehouses.FirstOrDefault(w => w.Id == g.WarehouseId)?.Title</span></div>
+                <LotRows Item="g.Item" Quantity="g.Quantity" Lots="LotsOf(g.Key)" Inbound="g.Output" Options="@(_lotOptions.GetValueOrDefault(g.Key) ?? [])" ReadOnly="!_editing" NoHint="@(g.Output ? "خودکار" : null)" />
+            </div>
+        }
+    </MudPaper>
+}
 </MudForm>
 </fieldset>
 
@@ -237,6 +251,62 @@
     }
 
     [Parameter] public long? Id { get; set; }
+
+    // ---------------- سری‌های ساخت ----------------
+
+    private sealed record LotGroup(int ItemId, int WarehouseId, bool Output, decimal Quantity, ItemDto? Item)
+    {
+        public string Key => $"{(Output ? "out" : "in")}:{ItemId}:{WarehouseId}";
+    }
+
+    /// <summary>سری‌های هر کالا و انبار با کلید LotGroup.Key؛ خالی = خودکار.</summary>
+    private Dictionary<string, List<LotModel>> _lots = [];
+    private Dictionary<string, List<LotOptionDto>> _lotOptions = [];
+    private Dictionary<int, ItemDto> _lotItems = [];
+    private string? _lotsFor;
+
+    private List<LotGroup> LotGroups =>
+    [
+        .. _productId is int product && _outWh is int wh && _quantity > 0 && _lotItems.TryGetValue(product, out var made) ? [new LotGroup(product, wh, true, _quantity, made)] : Array.Empty<LotGroup>(),
+        .. _materials.Where(m => m.ItemId is int i && m.WarehouseId is not null && m.Actual > 0 && _lotItems.ContainsKey(i)).GroupBy(m => (Item: m.ItemId!.Value, Warehouse: m.WarehouseId!.Value))
+            .Select(g => new LotGroup(g.Key.Item, g.Key.Warehouse, false, g.Sum(m => m.Actual), _lotItems[g.Key.Item])),
+    ];
+
+    private List<LotModel> LotsOf(string key)
+    {
+        if (!_lots.TryGetValue(key, out var list)) _lots[key] = list = [];
+        if (list.Count == 0 && _editing && key.StartsWith("out:")) list.Add(new());
+        return list;
+    }
+
+    /// <summary>بعد از هر رسم، اگر کالا، انبار یا تاریخ عوض شده باشد سری‌های قابل برداشت دوباره خوانده می‌شود.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var tracked = _materials.Select(m => m.ItemId).Append(_productId).OfType<int>().Distinct().Where(i => _items.FirstOrDefault(x => x.Id == i)?.LotTracking is not null and not LotTracking.None).ToList();
+        var key = $"{_date}|{_editing}|{_outWh}|{string.Join(",", tracked)}|{string.Join(",", _materials.Where(m => m.ItemId is int i && tracked.Contains(i)).Select(m => $"{m.ItemId}:{m.WarehouseId}").Distinct().Order())}";
+        if (tracked.Count == 0 || key == _lotsFor) return;
+        _lotsFor = key;
+        foreach (var id in tracked.Where(i => !_lotItems.ContainsKey(i)))
+            if ((await Backend.Run<ItemService, ItemDto>(s => s.GetAsync(id, default))).Value is { } item) _lotItems[id] = item;
+        if (_editing && _date is { } date)
+            foreach (var g in _materials.Where(m => m.ItemId is int i && tracked.Contains(i) && m.WarehouseId is not null).GroupBy(m => m.WarehouseId!.Value))
+            {
+                var ids = g.Select(m => m.ItemId!.Value).Distinct().ToList();
+                var issue = _stockDocs.FirstOrDefault(d => d.Type == StockDocType.ProductionIssue && d.Warehouse == _warehouses.FirstOrDefault(w => w.Id == g.Key)?.Title)?.Id;
+                var options = (await Backend.Run<LotService, Dictionary<int, List<LotOptionDto>>>(s => s.OptionsAsync(ids, g.Key, date, issue, default))).Value ?? [];
+                foreach (var (item, list) in options) _lotOptions[$"in:{item}:{g.Key}"] = list;
+            }
+        StateHasChanged();
+    }
+
+    private void SetLots(List<ProductionLotsDto> lots)
+    {
+        _lots = lots.ToDictionary(l => $"{(l.Output ? "out" : "in")}:{l.ItemId}:{l.WarehouseId}", l => LotModel.From(l.Lots));
+        _lotsFor = null;
+    }
+
+    private List<ProductionLotsInput> LotInputs() =>
+        LotGroups.Select(g => (g, Lots: LotModel.Inputs(_lots.GetValueOrDefault(g.Key) ?? [], g.Output))).Where(x => x.Lots is not null).Select(x => new ProductionLotsInput(x.g.ItemId, x.g.WarehouseId, x.g.Output, x.Lots!)).ToList();
 
     private sealed class MaterialRow
     {
@@ -328,6 +398,7 @@
             }).ToList();
             _scraps = p.Scraps.Select(s => new ScrapRow { ItemId = s.ItemId, Std = s.StandardQty, Actual = s.ActualQty, Type = s.ScrapType }).ToList();
             (_ops, _operators, _stockDocs) = (p.Operations, p.Operators, p.StockDocs);
+            SetLots(p.Lots);
             await LoadBomsAsync();
             // گزینه‌های جایگزین فرمول برای تغییر انتخاب
             var (bomId, qty) = (p.BomId, p.Quantity);
@@ -435,7 +506,7 @@
         _materials.Where(m => m.ItemId is not null || m.Actual != 0)
             .Select(m => new ProductionMaterialInput(m.ItemId ?? 0, m.WarehouseId ?? 0, m.Std, m.Actual, m.BomMaterialId, m.OptionNo)).ToList(),
         _scraps.Where(s => s.ItemId is not null || s.Actual != 0).Select(s => new ProductionScrapInput(s.ItemId ?? 0, s.Std, s.Actual, s.Type)).ToList(),
-        _ops, _operators);
+        _ops, _operators, LotInputs());
 
     private async Task SaveAsync()
     {
@@ -448,7 +519,7 @@
                 var r = await Backend.Run<ProductionReportService>(s => s.UpdateAsync(id, request, default), _version);
                 if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
                 var g = await Backend.Run<ProductionReportService, ProductionReportDto>(s => s.GetAsync(id, default));
-                if (g.Success) _stockDocs = g.Value!.StockDocs;
+                if (g.Success) { _stockDocs = g.Value!.StockDocs; SetLots(g.Value.Lots); }
                 _version = await Backend.VersionAsync("ProductionReport", id);
                 _editing = false;
                 Snackbar.Add("گزارش تولید و سندهای انبار ذخیره شد.", Severity.Success);

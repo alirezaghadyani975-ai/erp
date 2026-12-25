@@ -40,9 +40,10 @@ public class Warehouse : AggregateRoot<int>
 /// <summary>ردیف ورودی سند انبار.</summary>
 /// <param name="SourceLineId">برگشت: ردیف حواله فروش یا رسید خرید مبدأ.</param>
 /// <param name="EnteredPrice">اول دوره: فی (الزامی)؛ رسید خرید: فی تقریبی تا رسیدن فاکتور.</param>
+/// <param name="Lots">سری‌های ساخت؛ جمع مقدارشان همان مقدار ردیف است (کالای بی‌رهگیری: خالی).</param>
 /// <param name="OrderLineId">حواله فروش: ردیف سفارش فروش؛ رسید خرید: ردیف سفارش خرید.</param>
 public sealed record StockLineInput(int ItemId, decimal Quantity, long? SourceLineId = null, int? CostFactorId = null,
-    int? CostCenterId = null, decimal? EnteredPrice = null, string? Description = null, PackInput? Pack = null, long? OrderLineId = null);
+    int? CostCenterId = null, decimal? EnteredPrice = null, string? Description = null, PackInput? Pack = null, long? OrderLineId = null, IReadOnlyList<LotQuantity>? Lots = null);
 
 /// <summary>
 /// رسید یا حواله انبار (inv.StockDocs). سند حسابداری مستقیم ندارد؛ بها و سند با محاسبه ماهانه بهای تمام‌شده می‌آید.
@@ -124,7 +125,7 @@ public class StockDoc : AggregateRoot<long>
                 DocType == StockDocType.Consumption ? l.CostFactorId : null,
                 DocType == StockDocType.Consumption ? l.CostCenterId : null,
                 price, Warehouse.Optional(l.Description, $"شرح ردیف {row}", 500), l.Pack,
-                DocType == StockDocType.SalesIssue ? l.OrderLineId : null, DocType == StockDocType.PurchaseReceipt ? l.OrderLineId : null));
+                DocType == StockDocType.SalesIssue ? l.OrderLineId : null, DocType == StockDocType.PurchaseReceipt ? l.OrderLineId : null, l.Lots));
         }
     }
 
@@ -260,7 +261,7 @@ public class StockDocLine
     private StockDocLine() { } // EF
 
     internal StockDocLine(short rowNo, int itemId, decimal quantity, long? sourceLineId, int? costFactorId, int? costCenterId,
-        decimal? enteredPrice, string? description, PackInput? pack = null, long? salesOrderLineId = null, long? purchaseOrderLineId = null)
+        decimal? enteredPrice, string? description, PackInput? pack = null, long? salesOrderLineId = null, long? purchaseOrderLineId = null, IReadOnlyList<LotQuantity>? lots = null)
     {
         (PackUnitId, PackQuantity) = (pack?.UnitId, pack is null ? null : Math.Round(pack.Quantity, 6));
         (SalesOrderLineId, PurchaseOrderLineId) = (salesOrderLineId, purchaseOrderLineId);
@@ -272,7 +273,16 @@ public class StockDocLine
         CostCenterId = costCenterId;
         EnteredPrice = enteredPrice;
         Description = description;
+        if (lots is null || lots.Count == 0) return;
+        if (lots.GroupBy(l => l.LotId).Any(g => g.Count() > 1)) throw new DomainException($"ردیف {rowNo}: یک سری ساخت دو بار آمده است.");
+        if (lots.Any(l => l.Quantity <= 0)) throw new DomainException($"ردیف {rowNo}: مقدار هر سری باید بزرگتر از صفر باشد.");
+        if (lots.Sum(l => l.Quantity) is var sum && sum != quantity) throw new DomainException($"ردیف {rowNo}: جمع سری‌ها {sum:#,0.######} است و مقدار ردیف {quantity:#,0.######}.");
+        _lots.AddRange(lots.Select(l => new StockLineLot(l.LotId, l.Quantity)));
     }
+
+    private readonly List<StockLineLot> _lots = [];
+    /// <summary>سری‌های ساخت این ردیف.</summary>
+    public IReadOnlyList<StockLineLot> Lots => _lots.AsReadOnly();
 
     public long Id { get; private set; }
     public long DocId { get; private set; }

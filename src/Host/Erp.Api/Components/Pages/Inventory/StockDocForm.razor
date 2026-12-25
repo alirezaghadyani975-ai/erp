@@ -52,7 +52,7 @@
         }
     </Chips>
 </FormToolbar>
-<FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
+<FormDraft Owner="this" Title="@Heading" Restored="RestoredAsync"
            Fields="@([nameof(_version), nameof(_type), nameof(_warehouseId), nameof(_partyId), nameof(_partyName), nameof(_date), nameof(_description), nameof(_lines)])" />
 
 @if (_error is not null)
@@ -73,10 +73,10 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" sm="6" md="3">
-            <PersianDateField @bind-Value="_date" Label="تاریخ" Required="true" Disabled="ReadOnly" ShowErrors="_check" />
+            <PersianDateField Value="@_date" ValueChanged="v => { _date = v; return LoadLotsAsync(); }" Label="تاریخ" Required="true" Disabled="ReadOnly" ShowErrors="_check" />
         </MudItem>
         <MudItem xs="12" sm="6" md="3">
-            <MudSelect T="int?" @bind-Value="_warehouseId" Label="انبار" Required="true" RequiredError="انبار را انتخاب کنید" Disabled="ReadOnly"
+            <MudSelect T="int?" Value="_warehouseId" ValueChanged="v => { _warehouseId = v; return LoadLotsAsync(); }" Label="انبار" Required="true" RequiredError="انبار را انتخاب کنید" Disabled="ReadOnly"
                        Error="@(_check && _warehouseId is null)" ErrorText="انبار را انتخاب کنید"
                        Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                 @foreach (var w in _warehouses.Where(w => w.IsActive || w.Id == _warehouseId))
@@ -221,6 +221,13 @@
                             }
                         </td>
                     </tr>
+                    @if (LotModel.Has(line.Item) && (!ReadOnly || line.Lots.Count > 0))
+                    {
+                        <tr @key="(line, 1)" class="trade-line-desc">
+                            <td></td>
+                            <td colspan="8"><LotRows Item="line.Item" Quantity="line.Quantity" Lots="line.Lots" Inbound="Inbound" Options="OptionsOf(line)" ReadOnly="ReadOnly" ShowErrors="_check" /></td>
+                        </tr>
+                    }
                 }
             </tbody>
         </table>
@@ -340,6 +347,43 @@
         public long? OrderId { get; set; }
         public int? OrderNo { get; set; }
         public decimal? OrderRemaining { get; set; }
+        public List<LotModel> Lots { get; set; } = [];
+        /// <summary>برگشت: سری‌های ردیف مبدأ با مانده قابل برگشت.</summary>
+        public List<LotOptionDto> SourceLots { get; set; } = [];
+    }
+
+    /// <summary>رسید: شماره سری نوشته می‌شود؛ حواله و برگشت از سری‌های موجود.</summary>
+    private bool Inbound => Receipts && !_type.IsReturn();
+    private Dictionary<int, List<LotOptionDto>> _lots = [];
+    private (int?, string?, string)? _lotsFor;
+
+    private IReadOnlyList<LotOptionDto> OptionsOf(LineModel l) => _type.IsReturn() ? l.SourceLots : l.Item is { } i ? _lots.GetValueOrDefault(i.Id) ?? [] : [];
+
+    private async Task RestoredAsync()
+    {
+        _editing = true;
+        await LoadLotsAsync();
+    }
+
+    /// <summary>سری‌های قابل برداشت کالاهای فرم در این انبار و تاریخ (حواله).</summary>
+    private async Task LoadLotsAsync()
+    {
+        if (Inbound || _type.IsReturn() || LockReason is not null || _warehouseId is not int warehouse || _date is not { } date) return;
+        var ids = _lines.Where(l => LotModel.Has(l.Item)).Select(l => l.Item!.Id).Distinct().Order().ToList();
+        var key = (_warehouseId, _date, string.Join(",", ids));
+        if (ids.Count == 0 || _lotsFor == key) return;
+        _lotsFor = key;
+        _lots = (await Backend.Run<LotService, Dictionary<int, List<LotOptionDto>>>(s => s.OptionsAsync(ids, warehouse, date, Id, default))).Value ?? [];
+        // سری چسبانده‌شده از اکسل فقط شماره دارد
+        foreach (var l in _lines.Where(l => LotModel.Has(l.Item)))
+            foreach (var lot in l.Lots.Where(x => x.LotId is null && x.LotNo is not null))
+                lot.LotId = OptionsOf(l).FirstOrDefault(o => string.Equals(o.LotNo, lot.LotNo, StringComparison.OrdinalIgnoreCase))?.LotId;
+    }
+
+    /// <summary>ردیف تازه رسید برای کالای سری‌دار یک سری خالی می‌خواهد.</summary>
+    private void EnsureLots(IEnumerable<LineModel> lines)
+    {
+        if (Inbound) foreach (var l in lines) if (LotModel.Has(l.Item) && l.Lots.Count == 0) l.Lots.Add(new());
     }
 
     private bool HasOrders => _type is StockDocType.SalesIssue or StockDocType.PurchaseReceipt;
@@ -420,8 +464,10 @@
             Reset();
             if (NewQuote is long quote && _type == StockDocType.SalesIssue) await FromQuoteAsync(quote);
             if (NewOrder is long order && HasOrders) await FromOrderAsync(order);
+            EnsureLots(_lines);
         }
         if (_type == StockDocType.Consumption) await LoadCostingAsync();
+        await LoadLotsAsync();
         _editing = IsNew;
         _loading = false;
     }
@@ -462,18 +508,22 @@
         _ordersOpen = true;
     }
 
-    private void AddOrders()
+    private async Task AddOrders()
     {
         _lines.RemoveAll(l => l.Item is null);
         _lines.AddRange(_pickedOrders.OrderBy(x => x.OrderNo).ThenBy(x => x.RowNo).Select(OrderLine));
         if (_pickedOrders.Select(o => o.WarehouseId).Distinct().ToList() is [int only]) _warehouseId = only;
         _ordersOpen = false;
+        EnsureLots(_lines);
+        await LoadLotsAsync();
     }
 
-    private static void ItemChanged(LineModel line, ItemDto? item)
+    private Task ItemChanged(LineModel line, ItemDto? item)
     {
-        if (line.Item?.Id != item?.Id) (line.Pack, line.Quantity) = (null, line.Pack?.Quantity ?? line.Quantity);
+        if (line.Item?.Id != item?.Id) (line.Pack, line.Quantity, line.Lots) = (null, line.Pack?.Quantity ?? line.Quantity, []);
         line.Item = item;
+        EnsureLots([line]);
+        return LoadLotsAsync();
     }
 
     private async Task LoadCostingAsync()
@@ -497,8 +547,14 @@
             Id = l.Id, Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, Price = l.EnteredPrice,
             Factor = _factors.FirstOrDefault(f => f.Id == l.CostFactorId), CenterId = l.CostCenterId,
             SourceLineId = l.SourceLineId, Source = l.Source, Description = l.Description, Invoice = l.Invoice,
-            Pack = l.Pack, OrderLineId = l.OrderLineId, OrderId = l.OrderId, OrderNo = l.OrderNo
+            Pack = l.Pack, OrderLineId = l.OrderLineId, OrderId = l.OrderId, OrderNo = l.OrderNo, Lots = LotModel.From(l.Lots)
         }).ToList();
+        _lotsFor = null;
+        if (_type.IsReturn() && LockReason is null && _partyId is int party && _lines.Any(l => LotModel.Has(l.Item)))
+        {
+            var sources = (await Backend.Run<StockDocService, List<ReturnSourceDto>>(s => s.ReturnSourcesAsync(_type, party, id, default))).Value ?? [];
+            foreach (var l in _lines) l.SourceLots = SourceLots(sources.FirstOrDefault(s => s.LineId == l.SourceLineId));
+        }
     }
 
     private void Reset()
@@ -528,12 +584,18 @@
             $"{x.Date} · {x.PartyName ?? x.Warehouse}", x.TotalQuantity.ToString("#,0.######"))).ToList();
     }
 
-    private PasteColumn[] PasteColumns => _type switch
-    {
-        StockDocType.Opening => [ItemColumn, new("مقدار", "تعداد"), new("فی", "قیمت", "بهای واحد"), new("شرح")],
-        StockDocType.Consumption => [ItemColumn, new("مقدار", "تعداد"), new("عامل هزینه", "عامل"), new("مرکز هزینه", "مرکز"), new("شرح")],
-        _ => [ItemColumn, new("مقدار", "تعداد"), new("شرح")],
-    };
+    private static List<LotOptionDto> SourceLots(ReturnSourceDto? s) => (s?.Lots ?? []).Select(l => new LotOptionDto(l.LotId, l.LotNo, l.ProductionDate, l.ExpiryDate, LotStatus.Free, false, l.Quantity)).ToList();
+
+    private PasteColumn[] PasteColumns =>
+    [
+        .. _type switch
+        {
+            StockDocType.Opening => new PasteColumn[] { ItemColumn, new("مقدار", "تعداد"), new("فی", "قیمت", "بهای واحد"), new("شرح") },
+            StockDocType.Consumption => [ItemColumn, new("مقدار", "تعداد"), new("عامل هزینه", "عامل"), new("مرکز هزینه", "مرکز"), new("شرح")],
+            _ => [ItemColumn, new("مقدار", "تعداد"), new("شرح")],
+        },
+        new("سری ساخت", "سری", "شماره سری", "بچ"), .. Inbound ? [new("تاریخ تولید"), new("تاریخ انقضا", "انقضا")] : Array.Empty<PasteColumn>(),
+    ];
     private static readonly PasteColumn ItemColumn = new("کالا", "کد کالا", "نام کالا", "بارکد", "کد");
 
     private Task<LineModel> ParseLineAsync(ExcelRow row)
@@ -548,13 +610,17 @@
             line.Factor = row.Text("عامل هزینه") is null ? null : PasteLookup.Factor(_factors, row.Text("عامل هزینه"));
             if (line.Factor?.Nature != CostNature.Finance && row.Text("مرکز هزینه") is { } center) line.CenterId = PasteLookup.Center(_centers, center).Id;
         }
+        if (LotModel.Has(line.Item) && row.Text("سری ساخت") is { } lot)
+            line.Lots.Add(new() { LotNo = lot, ProductionDate = Inbound ? row.Text("تاریخ تولید") : null, ExpiryDate = Inbound ? row.Text("تاریخ انقضا") : null });
         return Task.FromResult(line);
     }
 
-    private void AddPasted(List<LineModel> lines)
+    private Task AddPasted(List<LineModel> lines)
     {
         _lines.RemoveAll(l => l.Item is null);
         _lines.AddRange(lines);
+        EnsureLots(lines);
+        return LoadLotsAsync();
     }
 
     private Task<IEnumerable<CostFactorDto>> SearchFactors(string? term, CancellationToken ct)
@@ -588,7 +654,7 @@
             _lines.Add(new LineModel
             {
                 Item = _items.FirstOrDefault(i => i.Id == s.ItemId), Quantity = s.Remaining, MaxQuantity = s.Remaining,
-                SourceLineId = s.LineId, Source = $"{_type.SourceType()!.Value.Title()} {Format.No(s.DocNo)} ردیف {s.RowNo} ({s.Invoice.Title} {Format.No(s.Invoice.DocNo)})"
+                SourceLots = SourceLots(s), SourceLineId = s.LineId, Source = $"{_type.SourceType()!.Value.Title()} {Format.No(s.DocNo)} ردیف {s.RowNo} ({s.Invoice.Title} {Format.No(s.Invoice.DocNo)})"
             });
         _sourcesOpen = false;
     }
@@ -614,6 +680,7 @@
         {
             if (l.Item is null) errors.Add($"ردیف {i}: کالا را انتخاب کنید.");
             if (l.Quantity <= 0) errors.Add($"ردیف {i}: مقدار باید بزرگتر از صفر باشد.");
+            if (Inbound && LotModel.Has(l.Item) && l.Lots.All(x => string.IsNullOrWhiteSpace(x.LotNo))) errors.Add($"ردیف {i}: شماره سری ساخت «{l.Item!.Title}» را وارد کنید.");
             if (_type == StockDocType.Opening && l.Price is null) errors.Add($"ردیف {i}: فی موجودی اول دوره را وارد کنید.");
             if (_type == StockDocType.Consumption && l.Factor is null) errors.Add($"ردیف {i}: عامل هزینه را انتخاب کنید.");
             if (_type == StockDocType.Consumption && l.Factor?.Nature != CostNature.Finance && l.CenterId is null)
@@ -623,7 +690,7 @@
 
         var request = new SaveStockDocRequest(_type, _date!, _warehouseId!.Value, _type.HasParty() ? _partyId : null, _description,
             _lines.Select(l => new StockLineRequest(l.Item!.Id, l.Quantity, l.SourceLineId, l.Factor?.Id,
-                l.Factor?.Nature == CostNature.Finance ? null : l.CenterId, HasPrice ? l.Price : null, l.Description, l.Pack, l.OrderLineId)).ToList());
+                l.Factor?.Nature == CostNature.Finance ? null : l.CenterId, HasPrice ? l.Price : null, l.Description, l.Pack, l.OrderLineId, LotModel.Has(l.Item) ? LotModel.Inputs(l.Lots, Inbound) : null)).ToList());
 
         _saving = true;
         if (Id is long id)

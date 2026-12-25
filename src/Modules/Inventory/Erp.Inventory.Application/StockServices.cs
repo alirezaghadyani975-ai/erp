@@ -70,7 +70,7 @@ public class WarehouseService(IInventoryDbContext db, IAccessControl access)
 /// رسید و حواله انبار. سند حسابداری ندارد (بها و سند با محاسبه ماهانه بهای تمام‌شده). کنترل‌ها: موجودی منفی در هیچ تاریخی،
 /// برگشت فقط از ردیف فاکتورشده و تا مانده آن، و سندی که فاکتور شده یا برگشت خورده اصلاح و حذف نمی‌شود.
 /// </summary>
-public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access, IItemPacks packs, IProcessGate gate, Confirmations confirmations)
+public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access, IItemPacks packs, IProcessGate gate, Confirmations confirmations, StockLots lots)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<StockDocListItemDto>> ListAsync(bool receipts, StockDocType? type, string? term, string? fromDate, string? toDate,
@@ -129,6 +129,9 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
         lines = lines.Where(l => links.ContainsKey(l.Id)).ToList();
 
         var returned = await ReturnedAsync(lines.Select(l => l.Id).ToList(), exceptDocId, ct);
+        var returnable = await lots.ReturnableAsync(lines.Select(l => l.Id).ToList(), exceptDocId ?? 0, ct);
+        var lotIds = returnable.Values.SelectMany(x => x).Select(x => x.LotId).Distinct().ToList();
+        var lotInfo = await db.Lots.AsNoTracking().Where(l => lotIds.Contains(l.Id)).ToDictionaryAsync(l => l.Id, ct);
         var items = await ItemsAsync(lines.Select(l => l.ItemId), ct);
         var warehouses = await db.Warehouses.ToDictionaryAsync(w => w.Id, w => w.Title, ct);
         return lines.Select(l =>
@@ -137,7 +140,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
                 var r = returned.GetValueOrDefault(l.Id);
                 return new ReturnSourceDto(l.Id, l.DocId, l.DocNo, PersianDate.ToPersian(l.DocDate), l.WarehouseId,
                     warehouses.GetValueOrDefault(l.WarehouseId, "?"), l.RowNo, l.ItemId, item.Code, item.Title, item.Unit,
-                    l.Quantity, r, l.Quantity - r, links[l.Id]);
+                    l.Quantity, r, l.Quantity - r, links[l.Id]) { Lots = (returnable.GetValueOrDefault(l.Id) ?? []).Select(x => StockLots.Dto(lotInfo[x.LotId], x.Remaining)).ToList() };
             })
             .Where(x => x.Remaining > 0)
             .OrderByDescending(x => x.Date).ThenBy(x => x.DocNo).ThenBy(x => x.RowNo).ToList();
@@ -164,6 +167,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
         await EnsureNotCountedAsync(doc, doc.Lines.Select(l => l.ItemId), ct);
         await EnsureStockAsync(doc, [], ct);
         await EnsureNotReservedAsync(doc, ct);
+        await lots.EnsureBalancesAsync(doc, false, [], ct);
         db.Add(doc);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -190,6 +194,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
 
         await EnsureNotCountedAsync(doc, doc.Lines.Select(l => l.ItemId), ct);
         var before = doc.Lines.Select(l => (l.ItemId, doc.WarehouseId)).ToList();
+        var beforeLots = doc.Lines.SelectMany(l => l.Lots).Select(k => k.LotId).Distinct().ToList();
         var previousItems = doc.Lines.Select(l => l.ItemId).ToHashSet();
         var previousOrders = doc.Lines.Where(l => l.OrderLineId is not null).GroupBy(l => l.OrderLineId!.Value).ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity));
         doc.ClearLines();
@@ -198,8 +203,10 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
         await EnsureNotCountedAsync(doc, doc.Lines.Select(l => l.ItemId), ct);
         await EnsureStockAsync(doc, before, ct);
         await EnsureNotReservedAsync(doc, ct);
+        await lots.EnsureBalancesAsync(doc, false, beforeLots, ct);
         doc.Touch(clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);
+        if (doc.IsReceipt) await lots.CleanupAsync(beforeLots, ct);
         await tx.CommitAsync(ct);
     }
 
@@ -218,10 +225,15 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
         await EnsurePeriodOpenAsync(doc.DocDate, $"{doc.DocType.Title()} {doc.DocNo:000000} حذف نمی‌شود", ct);
         await EnsureUnlockedAsync(doc, "حذف", ct);
         await EnsureNotCountedAsync(doc, doc.Lines.Select(l => l.ItemId), ct);
+        var beforeLots = doc.Lines.SelectMany(l => l.Lots).Select(k => k.LotId).Distinct().ToList();
         if (doc.IsReceipt)
+        {
             await EnsureBalancesAsync(doc.Id, doc.Lines.Select(l => (l.ItemId, doc.WarehouseId)), [], ct);
+            await lots.EnsureBalancesAsync(doc, true, beforeLots, ct);
+        }
         db.Remove(doc);
         await db.SaveChangesAsync(ct);
+        if (doc.IsReceipt) await lots.CleanupAsync(beforeLots, ct);
         await tx.CommitAsync(ct);
     }
 
@@ -282,9 +294,10 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
         await packs.DemandAsync(request.Lines.Select(l => (l.ItemId, l.Quantity, l.Pack)).ToList(), ct);
         await CheckOrdersAsync(type, party, request.Lines, items.ToDictionary(i => i.Key, i => i.Value.Title), previousOrders ?? new Dictionary<long, decimal>(), ct);
 
+        var lineLots = await lots.ResolveAsync(type, date, warehouse.Id, doc.Id, request.Lines, ct);
         doc.SetHeader(date, warehouse.Id, party?.Id, request.Description);
-        doc.SetLines(request.Lines.Select(l => new StockLineInput(l.ItemId, l.Quantity, l.SourceLineId, l.CostFactorId, l.CostCenterId,
-            l.EnteredPrice, l.Description, l.Pack, l.OrderLineId)));
+        doc.SetLines(request.Lines.Select((l, i) => new StockLineInput(l.ItemId, l.Quantity, l.SourceLineId, l.CostFactorId, l.CostCenterId,
+            l.EnteredPrice, l.Description, l.Pack, l.OrderLineId, lineLots[i])));
     }
 
     /// <summary>دارایی ثابت فقط با رسید خرید می‌آید و با تحویل، برگشت به فروشنده یا انتقال می‌رود؛ هر عددش یک کارت اموال است.</summary>
@@ -580,6 +593,7 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
         var factors = await db.Factors.Where(f => factorIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Title, ct);
         var centers = await db.Centers.Where(c => centerIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Title, ct);
 
+        var lineLots = await StockLots.OfLinesAsync(db, lineIds, ct);
         var packUnits = await db.Units.ToDictionaryAsync(u => u.Id, u => u.Title, ct);
         var orderIds = doc.Lines.Where(l => l.OrderLineId is not null).Select(l => l.OrderLineId!.Value).ToList();
         var orders = orderIds.Count == 0 ? [] : await OrderLines(doc.DocType).Where(o => orderIds.Contains(o.LineId)).ToDictionaryAsync(o => o.LineId, ct);
@@ -596,13 +610,14 @@ public class StockDocService(IInventoryDbContext db, IUnitOfWork uow, ICurrentUs
                 {
                     Pack = l.PackUnitId is short u ? new PackInput(u, l.PackQuantity!.Value) : null, PackUnit = l.PackUnitId is short pu ? packUnits.GetValueOrDefault(pu) : null,
                     OrderLineId = l.OrderLineId, OrderId = l.OrderLineId is long o1 ? orders.GetValueOrDefault(o1)?.OrderId : null, OrderNo = l.OrderLineId is long o2 ? orders.GetValueOrDefault(o2)?.DocNo : null,
+                    Lots = lineLots.GetValueOrDefault(l.Id) ?? [],
                 };
             }).ToList()) { SourceModule = doc.SourceModule, SourceId = doc.SourceId };
     }
 
     private async Task<StockDoc> LoadAsync(long id, bool tracking, CancellationToken ct, bool checkOwner = true)
     {
-        var query = db.StockDocs.Include(d => d.Lines).AsQueryable();
+        var query = db.StockDocs.Include(d => d.Lines).ThenInclude(l => l.Lots).AsQueryable();
         if (!tracking) query = query.AsNoTracking();
         var doc = await query.FirstOrDefaultAsync(d => d.Id == id, ct) ?? throw new NotFoundException($"سند انبار با شناسه {id} پیدا نشد.");
         if (checkOwner) access.DemandOwner(doc.CreatedBy);
@@ -624,7 +639,7 @@ public class ProductionStock(StockDocService stock, IInventoryDbContext db) : IP
     {
         if (!type.IsProduction()) throw new DomainException("فقط سند انبار تولید.");
         var request = new SaveStockDocRequest(type, PersianDate.ToPersian(date), warehouseId, null, description,
-            lines.Select(l => new StockLineRequest(l.ItemId, l.Quantity, Description: l.Description)).ToList());
+            lines.Select(l => new StockLineRequest(l.ItemId, l.Quantity, Description: l.Description, Lots: l.Lots)).ToList());
         if (existingId is long id)
         {
             await stock.UpdateCoreAsync(id, request, true, ct);
@@ -634,6 +649,13 @@ public class ProductionStock(StockDocService stock, IInventoryDbContext db) : IP
     }
 
     public Task DeleteAsync(long docId, CancellationToken ct) => stock.DeleteCoreAsync(docId, true, ct);
+
+    public async Task<IReadOnlyDictionary<(long DocId, int ItemId), List<LineLotDto>>> LotsAsync(IReadOnlyCollection<long> docIds, CancellationToken ct)
+    {
+        var lines = await db.StockDocs.AsNoTracking().Where(d => docIds.Contains(d.Id)).SelectMany(d => d.Lines.Select(l => new { l.Id, l.DocId, l.ItemId })).ToListAsync(ct);
+        var lots = await StockLots.OfLinesAsync(db, lines.Select(l => l.Id).ToList(), ct);
+        return lines.Where(l => lots.ContainsKey(l.Id)).GroupBy(l => (l.DocId, l.ItemId)).ToDictionary(g => g.Key, g => g.SelectMany(l => lots[l.Id]).ToList());
+    }
 
     public async Task<IReadOnlyDictionary<long, int>> NumbersAsync(IReadOnlyCollection<long> docIds, CancellationToken ct) =>
         await db.StockDocs.Where(d => docIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.DocNo, ct);
@@ -654,7 +676,7 @@ public class AssetStock(StockDocService stock, IInventoryDbContext db) : IAssetS
 }
 
 /// <summary>کاردکس تعدادی کالا و موجودی انبارها.</summary>
-public class StockReportService(IInventoryDbContext db, IAccessControl access)
+public class StockReportService(IInventoryDbContext db, IAccessControl access, TimeProvider clock)
 {
     /// <summary>کاردکس یک کالا در یک انبار یا همه انبارها؛ در هر روز رسیدها قبل از حواله‌ها.</summary>
     public async Task<KardexDto> KardexAsync(int itemId, int? warehouseId, string? fromDate, string? toDate, CancellationToken ct)
@@ -770,13 +792,14 @@ public class StockReportService(IInventoryDbContext db, IAccessControl access)
         var coming = await db.PurchaseOrderLines.Where(l => l.Remaining > 0 && (warehouseId == null || l.WarehouseId == warehouseId))
             .GroupBy(l => new { l.ItemId, l.WarehouseId }).Select(g => new { g.Key.ItemId, g.Key.WarehouseId, Qty = g.Sum(l => l.Remaining) }).ToDictionaryAsync(x => (x.ItemId, x.WarehouseId!.Value), x => x.Qty, ct);
 
+        var held = await StockLots.HeldAsync(db, null, DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct);
         term = PersianText.NormalizeOrNull(term);
         return sums.Select(s =>
             {
                 var i = items[s.ItemId];
                 return new StockBalanceDto(i.Id, i.Code, i.Title, i.Group ?? "", i.Unit ?? "", s.WarehouseId,
                     warehouses.GetValueOrDefault(s.WarehouseId, "?"), s.Qty)
-                    { Reserved = reserved.GetValueOrDefault((s.ItemId, s.WarehouseId)), OnOrder = coming.GetValueOrDefault((s.ItemId, s.WarehouseId)) };
+                    { Reserved = reserved.GetValueOrDefault((s.ItemId, s.WarehouseId)), OnOrder = coming.GetValueOrDefault((s.ItemId, s.WarehouseId)), Held = held.GetValueOrDefault((s.ItemId, s.WarehouseId)) };
             })
             .Where(b => term is null || b.ItemTitle.Contains(term) || b.ItemCode.StartsWith(term) || b.GroupTitle.Contains(term))
             .OrderBy(b => b.ItemCode).ThenBy(b => b.Warehouse).ToList();

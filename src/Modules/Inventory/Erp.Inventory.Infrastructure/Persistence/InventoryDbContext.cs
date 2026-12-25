@@ -30,6 +30,21 @@ public class InventoryDbContext : DbContext, IInventoryDbContext
     public IQueryable<FiscalYearRef> FiscalYears => Set<FiscalYearRef>().AsNoTracking();
     public IQueryable<FiscalPeriodRef> FiscalPeriods => Set<FiscalPeriodRef>().AsNoTracking();
     public IQueryable<StockCount> StockCounts => Set<StockCount>();
+    public IQueryable<Lot> Lots => Set<Lot>();
+    public IQueryable<LotMoveRef> LotMoves => Set<LotMoveRef>().AsNoTracking();
+
+    public async Task AttachLegacyLotAsync(int itemId, int lotId, CancellationToken ct)
+    {
+        await Database.ExecuteSqlAsync($"INSERT inv.StockLineLots (LineId, LotId, Quantity) SELECT Id, {lotId}, Quantity FROM inv.StockDocLines WHERE ItemId = {itemId}", ct);
+        await Database.ExecuteSqlAsync($"UPDATE inv.StockCountLines SET LotId = {lotId} WHERE ItemId = {itemId}", ct);
+    }
+
+    public async Task DetachLegacyLotAsync(int lotId, CancellationToken ct)
+    {
+        await Database.ExecuteSqlAsync($"DELETE inv.StockLineLots WHERE LotId = {lotId}", ct);
+        await Database.ExecuteSqlAsync($"UPDATE inv.StockCountLines SET LotId = NULL WHERE LotId = {lotId}", ct);
+    }
+
     public IQueryable<SalesOrderLineRef> SalesOrderLines => Set<SalesOrderLineRef>().AsNoTracking();
     public IQueryable<PurchaseOrderLineRef> PurchaseOrderLines => Set<PurchaseOrderLineRef>().AsNoTracking();
     public IQueryable<CostRun> CostRuns => Set<CostRun>();
@@ -338,12 +353,47 @@ internal class StockDocLineConfiguration : IEntityTypeConfiguration<StockDocLine
         });
         b.HasKey(l => l.Id);
         b.Ignore(l => l.OrderLineId);
+        b.HasMany(l => l.Lots).WithOne().HasForeignKey(k => k.LineId).OnDelete(DeleteBehavior.Cascade);
+        b.Navigation(l => l.Lots).UsePropertyAccessMode(PropertyAccessMode.Field);
         b.Property(l => l.PackQuantity).HasPrecision(24, 6);
         b.Property(l => l.Quantity).HasPrecision(24, 6);
         b.Property(l => l.EnteredPrice).HasPrecision(24, 4);
         b.Property(l => l.UnitCost).HasPrecision(24, 4);
         b.Property(l => l.Amount).HasPrecision(24, 4);
         b.Property(l => l.Description).HasMaxLength(500);
+    }
+}
+
+internal class LotConfiguration : IEntityTypeConfiguration<Lot>
+{
+    public void Configure(EntityTypeBuilder<Lot> b)
+    {
+        b.ToTable("Lots", "inv");
+        b.HasKey(l => l.Id);
+        b.Property(l => l.LotNo).HasMaxLength(50);
+        b.Property(l => l.Note).HasMaxLength(200);
+        b.Property(l => l.CreatedAt).HasColumnType("datetime2(0)");
+        b.Ignore(l => l.DomainEvents);
+    }
+}
+
+internal class StockLineLotConfiguration : IEntityTypeConfiguration<StockLineLot>
+{
+    public void Configure(EntityTypeBuilder<StockLineLot> b)
+    {
+        b.ToTable("StockLineLots", "inv", t => t.HasTrigger("trg_StockLineLots_Check"));
+        b.HasKey(l => new { l.LineId, l.LotId });
+        b.Property(l => l.Quantity).HasPrecision(24, 6);
+    }
+}
+
+internal class LotMoveRefConfiguration : IEntityTypeConfiguration<LotMoveRef>
+{
+    public void Configure(EntityTypeBuilder<LotMoveRef> b)
+    {
+        b.HasNoKey();
+        b.ToSqlQuery("SELECT * FROM inv.vLotMoves");
+        b.Property(l => l.Quantity).HasPrecision(24, 6);
     }
 }
 
