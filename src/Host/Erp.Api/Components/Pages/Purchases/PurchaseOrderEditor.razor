@@ -22,6 +22,7 @@
         {
             <OrderState Progress="d.Progress" Kind="OrderState.OrderKind.Purchase" />
             @if (d.InquiryId is long q) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/purchases/inquiries/{q}"))">از استعلام @Format.No(d.InquiryNo ?? 0)</MudLink> }
+            @foreach (var i in d.Imports) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/purchases/imports/{i.Id}"))">پرونده خارجی @Format.No(i.DocNo)</MudLink> }
             @foreach (var i in d.Receipts) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/inventory/receipts/{i.Id}"))">رسید @Format.No(i.DocNo)</MudLink> }
             @foreach (var i in d.Invoices) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/purchases/{i.Id}"))">فاکتور @Format.No(i.DocNo)</MudLink> }
         }
@@ -29,6 +30,9 @@
     <Extra>
         @if (_dto is { } o && !_editing)
         {
+            <IfAllowed Url="/purchases/imports/new">
+                @if (o.CurrencyId is not null && !Closed) { <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.DirectionsBoat" OnClick="@(() => Tabs.Go($"/purchases/imports/new?order={Id}"))">پرونده خرید خارجی</MudButton> }
+            </IfAllowed>
             @if (o.Lines.Any(l => l.Remaining > 0))
             {
                 <IfAllowed Url="/inventory/receipts/new">
@@ -43,7 +47,7 @@
     </Extra>
 </FormToolbar>
 <FormDraft Owner="this" Title="@Heading" Locked="Closed" Restored="RestoredAsync"
-           Fields="@([nameof(_version), nameof(_supplierId), nameof(_supplierName), nameof(_date), nameof(_delivery), nameof(_warehouseId), nameof(_inquiryId), nameof(_inquiryNo), nameof(_supplierRef), nameof(_description), nameof(_terms), nameof(_lines)])" />
+           Fields="@([nameof(_version), nameof(_supplierId), nameof(_supplierName), nameof(_date), nameof(_delivery), nameof(_warehouseId), nameof(_inquiryId), nameof(_inquiryNo), nameof(_supplierRef), nameof(_description), nameof(_terms), nameof(_currency), nameof(_rate), nameof(_lines)])" />
 <CloseOrderDialog @ref="_close" Title="بستن سفارش خرید" Text="باقی‌مانده این سفارش دیگر نمی‌رسد: از «در راه» کم می‌شود و درخواست خریدش دوباره قابل سفارش است." OnConfirm="CloseAsync" />
 
 @if (_error is not null)
@@ -67,7 +71,15 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" sm="6" md="3"><MudTextField @bind-Value="_supplierRef" Label="شماره پیش‌فاکتور فروشنده" MaxLength="50" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-        <MudItem xs="12" md="6"><MudTextField @bind-Value="_description" Label="شرح" MaxLength="500" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        @if (_currency is not null || _data.List.Any(c => c.IsActive))
+        {
+            <MudItem xs="6" sm="6" md="2"><CurrencySelect Data="_data" Value="_currency" ValueChanged="CurrencyChanged" AllowRial="true" Disabled="@(ReadOnly || Started)" /></MudItem>
+            @if (_currency is not null)
+            {
+                <MudItem xs="6" sm="6" md="2"><MudNumericField T="decimal" @bind-Value="_rate" Label="نرخ برآوردی (ریال)" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Disabled="ReadOnly" Error="@(_check && _rate <= 0)" ErrorText="نرخ را وارد کنید" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            }
+        }
+        <MudItem xs="12" md="@(_currency is not null ? 2 : _data.List.Any(c => c.IsActive) ? 4 : 6)"><MudTextField @bind-Value="_description" Label="شرح" MaxLength="500" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
         <MudItem xs="12">
             <MudTextField @bind-Value="_terms" Label="شرایط پرداخت و تحویل (در چاپ می‌آید)" Lines="2" MaxLength="1000" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
@@ -79,12 +91,12 @@
         <MudText Typo="Typo.subtitle1"><b>کالاها</b></MudText>
         <MudSpacer />
         @if (!ReadOnly) { <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PlaylistAdd" OnClick="() => _requests!.OpenAsync(_lines.Select(l => l.RequestLineId))">افزودن از درخواست خرید</MudButton> }
-        <VatRateHint Date="@_date" />
+        @if (_currency is null) { <VatRateHint Date="@_date" /> }
     </MudStack>
-    <TradeLines Lines="_lines" Items="_items" Date="@_date" ReadOnly="ReadOnly" GoodsOnly="true" UseSalesPrice="true" Defaults="LastPrice" RepriceText="آخرین خرید" ShowErrors="_check" Changed="LoadAvailabilityAsync"
+    <TradeLines Lines="_lines" Decimals="Decimals" NoVat="@(_currency is not null)" Items="_items" Date="@_date" ReadOnly="ReadOnly" GoodsOnly="true" UseSalesPrice="@(_currency is null)" Defaults="@(_currency is null ? LastPrice : null)" RepriceText="آخرین خرید" ShowErrors="_check" Changed="LoadAvailabilityAsync"
                 DoneTitle="رسیده" Availability="@(Closed ? null : _availability)" AvailabilityText="SupplyText" />
     <MudDivider Class="my-3" />
-    <TotalsBar Items="Totals" Total="Net + Vat" TotalLabel="مبلغ کل سفارش" />
+    <TotalsBar Items="Totals" Total="Net + Vat" TotalLabel="مبلغ کل سفارش" Currency="@(_currency is null ? null : $"{_data.Title(_currency)}{(_rate > 0 ? $"، حدود {Format.Amount(CurrencyMath.Rials(Net, _rate))} ریال" : "")}")" />
 </MudPaper>
 </div>
 </FormWithList>
@@ -107,7 +119,20 @@
     private decimal Gross => _lines.Sum(l => l.Gross);
     private decimal Net => _lines.Sum(l => l.Net);
     private decimal Vat => _lines.Sum(l => l.Vat);
-    private (string, decimal)[] Totals => [("جمع ناخالص", Gross), ("تخفیف", Gross - Net), ("ارزش افزوده", Vat)];
+    private (string, decimal)[] Totals => _currency is null ? [("جمع ناخالص", Gross), ("تخفیف", Gross - Net), ("ارزش افزوده", Vat)] : [("جمع ناخالص", Gross), ("تخفیف", Gross - Net)];
+
+    private CurrencyData _data = CurrencyData.Empty;
+    private short? _currency;
+    private decimal _rate;
+    private int Decimals => _currency is null ? 0 : 2;
+
+    /// <summary>فی ریالی و ارزی به هم تبدیل نمی‌شوند؛ ارزش افزوده سفارش ارزی در گمرک حساب می‌شود.</summary>
+    private void CurrencyChanged(short? id)
+    {
+        if (_currency is null != (id is null)) foreach (var l in _lines) (l.UnitPrice, l.Discount, l.Vat, l.Suggested) = (0, 0, 0, null);
+        (_currency, _rate) = (id, _data.Rate(id));
+        foreach (var l in _lines) l.Decimals = Decimals;
+    }
 
     private List<ItemDto> _items = [];
     private List<WarehouseDto> _warehouses = [];
@@ -136,6 +161,7 @@
         _items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, true, default))).Value ?? [];
         _warehouses = (await Backend.Run<WarehouseService, List<WarehouseDto>>(s => s.GetAllAsync(true, default))).Value ?? [];
         _last = (await Backend.Run<PurchaseRequestService, Dictionary<int, LastPurchaseDto>>(s => s.LastPurchasesAsync(null, null, default))).Value ?? [];
+        _data = await CurrencyData.LoadAsync(Backend, null);
         if (Id is long id) await LoadAsync(id);
         else
         {
@@ -162,8 +188,10 @@
         var x = _dto = r.Value!;
         (_supplierId, _supplierName, _date, _delivery, _warehouseId, _inquiryId, _inquiryNo, _supplierRef, _description, _terms) =
             (x.SupplierId, x.SupplierName, x.Date, x.DeliveryDate, x.WarehouseId, x.InquiryId, x.InquiryNo, x.SupplierRef, x.Description, x.Terms);
+        (_currency, _rate) = (x.CurrencyId, x.ExchangeRate ?? 0);
         _lines = x.Lines.Select(l => new TradeLines.LineModel
         {
+            Decimals = Decimals,
             Id = l.Id, Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, Pack = l.Pack, UnitPrice = l.UnitPrice, Discount = l.Discount, Vat = l.VatAmount, Description = l.Description, Done = l.Done,
             RequestLineId = l.RequestLineId, RefText = RequestText(l.RequestNo), RefUrl = RequestUrl(l.RequestId)
         }).ToList();
@@ -208,7 +236,7 @@
     private async Task<List<SideItem>> LoadSideAsync(string? term)
     {
         var r = await Backend.Run<PurchaseOrderService, List<PurchaseOrderListItemDto>>(s => s.ListAsync(term, null, null, false, default, FormWithList.Latest(term)));
-        return (r.Value ?? []).Select(x => new SideItem($"/purchases/orders/{x.Id}", $"{Format.No(x.DocNo)} — {x.SupplierName}", $"{x.Date} · {OrderState.Text(OrderState.OrderKind.Purchase, x.Progress)}", Format.Amount(x.Total))).ToList();
+        return (r.Value ?? []).Select(x => new SideItem($"/purchases/orders/{x.Id}", $"{Format.No(x.DocNo)} — {x.SupplierName}", $"{x.Date} · {OrderState.Text(OrderState.OrderKind.Purchase, x.Progress)}", $"{Format.Amount(x.Total)} {x.Currency}")).ToList();
     }
 
     private async Task RestoredAsync()
@@ -228,7 +256,7 @@
     /// <summary>آخرین فی از همین فروشنده، وگرنه از هر فروشنده‌ای.</summary>
     private void LastPrice(TradeLines.LineModel line)
     {
-        if (line.Item is { } item && (_lastOfSupplier.GetValueOrDefault(item.Id) ?? _last.GetValueOrDefault(item.Id)) is { } last) line.UnitPrice = last.UnitPrice;
+        if (_currency is null && line.Item is { } item && (_lastOfSupplier.GetValueOrDefault(item.Id) ?? _last.GetValueOrDefault(item.Id)) is { } last) line.UnitPrice = last.UnitPrice;
     }
 
     private static string SupplyText(AvailabilityDto a) => $"موجودی {a.OnHand:#,0.######}" + (a.OnOrder > 0 ? $"، در راه {a.OnOrder:#,0.######}" : "");
@@ -245,7 +273,7 @@
     {
         (_error, _check) = (null, false);
         if (Id is long id) { await LoadAsync(id); _editing = false; }
-        else (_supplierId, _supplierName, _delivery, _inquiryId, _inquiryNo, _supplierRef, _description, _terms, _lines) = (null, null, null, null, null, null, null, null, [new()]);
+        else (_supplierId, _supplierName, _delivery, _inquiryId, _inquiryNo, _supplierRef, _description, _terms, _currency, _rate, _lines) = (null, null, null, null, null, null, null, null, null, 0, [new()]);
     }
 
     private async Task SaveAsync()
@@ -256,11 +284,12 @@
         if (_date is null) errors.Add("تاریخ الزامی است.");
         if (_supplierId is null) errors.Add("فروشنده را انتخاب کنید.");
         if (_warehouseId is null) errors.Add("انبار تحویل را انتخاب کنید.");
+        if (_currency is not null && _rate <= 0) errors.Add("نرخ ارز را وارد کنید (فقط برای برآورد ریالی و تأیید است).");
         if (lines.Count == 0) errors.Add("حداقل یک کالا اضافه کنید.");
         errors.AddRange(lines.Select((l, i) => (l, i)).Where(x => x.l.Item is null).Select(x => $"ردیف {x.i + 1}: کالا را انتخاب کنید."));
         if (errors.Count > 0) { _error = string.Join("\n", errors); return; }
         var request = new SavePurchaseOrderRequest(_date!, _delivery, _supplierId!.Value, _warehouseId!.Value, _inquiryId, _supplierRef, _description, _terms,
-            lines.Select(l => new PurchaseOrderLineRequest(l.Id, l.Item!.Id, l.Quantity, l.UnitPrice, l.Discount, l.Vat, l.Description, l.Pack, l.RequestLineId)).ToList());
+            lines.Select(l => new PurchaseOrderLineRequest(l.Id, l.Item!.Id, l.Quantity, l.UnitPrice, l.Discount, _currency is null ? l.Vat : 0, l.Description, l.Pack, l.RequestLineId)).ToList(), _currency, _currency is null ? null : _rate);
 
         _saving = true;
         if (Id is long id)

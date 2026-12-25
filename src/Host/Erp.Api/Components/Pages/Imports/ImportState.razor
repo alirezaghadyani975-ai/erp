@@ -1,0 +1,8 @@
+@* وضعیت پرونده خرید خارجی *@
+<MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(Stage switch { ImportStage.Received => Color.Success, ImportStage.Invoiced => Color.Info, _ => Color.Default })">@Titles.Of(Stage)</MudChip>
+@if (Outdated) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning">بها نیازمند محاسبه دوباره</MudChip> }
+
+@code {
+    [Parameter] public ImportStage Stage { get; set; }
+    [Parameter] public bool Outdated { get; set; }
+}

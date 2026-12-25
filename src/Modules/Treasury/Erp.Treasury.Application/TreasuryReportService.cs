@@ -16,7 +16,7 @@ public sealed record ChequeFilter(List<byte>? Statuses = null, string? FromDue =
 public sealed record ChequeEventDto(string Date, string Title, string? DocNo, string? Place, string? Url);
 
 public sealed record FundBalanceDto(FundKind Kind, int Id, string Title, string? Code, bool IsActive, decimal Balance,
-    decimal ChequesInBox, int ChequesInBoxCount);
+    decimal ChequesInBox, int ChequesInBoxCount, short? CurrencyId = null, decimal CurrencyBalance = 0);
 
 public sealed record DueMonthDto(int Year, int Month, string Title, decimal Receivable, int ReceivableCount, decimal Payable,
     int PayableCount)
@@ -151,20 +151,21 @@ public class TreasuryReportService(ITreasuryDbContext db, ITreasuryDetailLinks l
             .GroupBy(c => c.CashBoxId!.Value).Select(g => new { Box = g.Key, Sum = g.Sum(x => x.Amount), Count = g.Count() })
             .ToDictionaryAsync(x => x.Box, ct);
 
-        async Task Add<T>(FundKind kind, TreasuryDetailKind dk, IQueryable<T> source, Func<T, (int Id, string Title, bool Active)> map)
+        async Task Add<T>(FundKind kind, TreasuryDetailKind dk, IQueryable<T> source, Func<T, (int Id, string Title, bool Active, short? Currency)> map)
         {
             var codes = await links.GetCodesAsync(dk, ct);
             var balances = await links.GetBalancesAsync(dk, date, ct);
+            var foreign = await links.GetCurrencyBalancesAsync(dk, date, ct);
             foreach (var x in (await source.ToListAsync(ct)).Select(map))
             {
                 var ch = kind == FundKind.CashBox ? cheques.GetValueOrDefault(x.Id) : null;
                 result.Add(new FundBalanceDto(kind, x.Id, x.Title, codes.GetValueOrDefault(x.Id), x.Active, balances.GetValueOrDefault(x.Id),
-                    ch?.Sum ?? 0, ch?.Count ?? 0));
+                    ch?.Sum ?? 0, ch?.Count ?? 0, x.Currency, foreign.GetValueOrDefault(x.Id)));
             }
         }
-        await Add(FundKind.CashBox, TreasuryDetailKind.CashBox, db.CashBoxes.AsNoTracking(), c => (c.Id, c.Title, c.IsActive));
-        await Add(FundKind.BankAccount, TreasuryDetailKind.BankAccount, db.BankAccounts.AsNoTracking(), b => (b.Id, b.Title, b.IsActive));
-        await Add(FundKind.Imprest, TreasuryDetailKind.Imprest, db.ImprestFunds.AsNoTracking(), f => (f.Id, f.Title, f.IsActive));
+        await Add(FundKind.CashBox, TreasuryDetailKind.CashBox, db.CashBoxes.AsNoTracking(), c => (c.Id, c.Title, c.IsActive, c.CurrencyId));
+        await Add(FundKind.BankAccount, TreasuryDetailKind.BankAccount, db.BankAccounts.AsNoTracking(), b => (b.Id, b.Title, b.IsActive, b.CurrencyId));
+        await Add(FundKind.Imprest, TreasuryDetailKind.Imprest, db.ImprestFunds.AsNoTracking(), f => (f.Id, f.Title, f.IsActive, null));
         return result.Where(r => access.CanUse(TreasuryScopes.Of(r.Kind), r.Id)).OrderBy(r => r.Kind).ThenBy(r => r.Code).ToList();
     }
 

@@ -28,6 +28,11 @@ public class PurchasesDbContext : DbContext, IPurchasesDbContext
     public IQueryable<RequestLineRef> RequestLines => Set<RequestLineRef>().AsNoTracking();
     public IQueryable<PurchaseOrderLineRef> OrderLines => Set<PurchaseOrderLineRef>().AsNoTracking();
     public IQueryable<ItemSupplyRef> Supply => Set<ItemSupplyRef>().AsNoTracking();
+    public IQueryable<ImportFile> ImportFiles => Set<ImportFile>();
+    public IQueryable<ImportCost> ImportCosts => Set<ImportCost>();
+    public IQueryable<ImportCostType> ImportCostTypes => Set<ImportCostType>();
+    public IQueryable<ImportAccountRef> Accounts => Set<ImportAccountRef>().AsNoTracking();
+    public IQueryable<TemplateAccountRef> TemplateAccounts => Set<TemplateAccountRef>().AsNoTracking();
     public IQueryable<RequesterRef> Employees => Set<RequesterRef>().AsNoTracking();
     public IQueryable<CenterTitleRef> Centers => Set<CenterTitleRef>().AsNoTracking();
     public IQueryable<WarehouseRef> Warehouses => Set<WarehouseRef>().AsNoTracking();
@@ -112,6 +117,7 @@ public class PurchasesDbContext : DbContext, IPurchasesDbContext
             e.ToSqlQuery(StockLineRef.Sql);
         });
         ConfigureOrders(b);
+        ConfigureImports(b);
         b.Entity<PartyRef>(e =>
         {
             e.ToTable("Persons", "base", t => t.ExcludeFromMigrations());
@@ -127,6 +133,51 @@ public class PurchasesDbContext : DbContext, IPurchasesDbContext
                 LEFT JOIN ast.AssetGroups t ON t.Id = i.AssetTypeId
                 """);
         });
+    }
+
+    /// <summary>خرید خارجی (اسکریپت ۵۳).</summary>
+    private static void ConfigureImports(ModelBuilder b)
+    {
+        b.Entity<ImportFile>(e =>
+        {
+            e.ToTable("ImportFiles", "pur");
+            e.HasKey(f => f.Id);
+            e.Property(f => f.Amount).HasPrecision(24, 4);
+            e.Property(f => f.ExchangeRate).HasPrecision(19, 6);
+            foreach (var p in new[] { nameof(ImportFile.CreatedAt), nameof(ImportFile.UpdatedAt) }) e.Property(p).HasColumnType("datetime2(0)");
+            e.HasMany(f => f.Lines).WithOne().HasForeignKey(l => l.FileId).OnDelete(DeleteBehavior.Cascade);
+            e.Navigation(f => f.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+            e.Ignore(f => f.DomainEvents);
+            e.Ignore(f => f.IsInvoiced);
+            e.Ignore(f => f.Rials);
+        });
+        b.Entity<ImportLine>(e =>
+        {
+            e.ToTable("ImportLines", "pur");
+            e.HasKey(l => l.Id);
+            foreach (var p in new[] { nameof(ImportLine.Quantity), nameof(ImportLine.UnitPrice), nameof(ImportLine.Weight) }) e.Property(p).HasPrecision(24, 6);
+            e.Property(l => l.Amount).HasPrecision(24, 4);
+        });
+        b.Entity<ImportCost>(e =>
+        {
+            e.ToTable("ImportCosts", "pur");
+            e.HasKey(c => c.Id);
+            foreach (var p in new[] { nameof(ImportCost.CurrencyAmount), nameof(ImportCost.Amount), nameof(ImportCost.VatAmount) }) e.Property(p).HasPrecision(24, 4);
+            e.Property(c => c.ExchangeRate).HasPrecision(19, 6);
+            foreach (var p in new[] { nameof(ImportCost.CreatedAt), nameof(ImportCost.UpdatedAt) }) e.Property(p).HasColumnType("datetime2(0)");
+            e.Ignore(c => c.DomainEvents);
+        });
+        b.Entity<ImportCostType>(e => { e.ToTable("ImportCostTypes", "pur"); e.HasKey(t => t.Id); });
+        b.Entity<ImportAccountRef>(e =>
+        {
+            e.HasKey(a => a.Id);
+            e.ToSqlQuery("""
+                SELECT a.Id, a.Code, a.Title, CAST(CASE WHEN EXISTS (SELECT 1 FROM fin.AccountDetailLevelTypes l JOIN fin.DetailTypes t ON t.Id = l.DetailTypeId
+                       WHERE l.AccountId = a.Id AND l.LevelNo = 1 AND t.SystemKey = 'lc') THEN 1 ELSE 0 END AS BIT) AS AcceptsImportFile
+                FROM fin.Accounts a WHERE a.[Level] = 3
+                """);
+        });
+        b.Entity<TemplateAccountRef>(e => { e.HasKey(t => t.Id); e.ToSqlQuery("SELECT l.Id, t.SourceDocType AS DocType, l.LineKey, l.AccountId FROM fin.PostingTemplates t JOIN fin.PostingTemplateLines l ON l.TemplateId = t.Id"); });
     }
 
     /// <summary>درخواست، استعلام و سفارش خرید (اسکریپت ۵۲).</summary>
@@ -185,6 +236,7 @@ public class PurchasesDbContext : DbContext, IPurchasesDbContext
             foreach (var p in new[] { nameof(PurchaseOrder.CreatedAt), nameof(PurchaseOrder.UpdatedAt) }) e.Property(p).HasColumnType("datetime2(0)");
             e.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.OrderId).OnDelete(DeleteBehavior.Cascade);
             e.Navigation(o => o.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
+            e.Property(o => o.ExchangeRate).HasPrecision(19, 6);
             e.Ignore(o => o.DomainEvents);
             e.Ignore(o => o.Total);
         });

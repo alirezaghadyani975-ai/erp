@@ -1,3 +1,4 @@
+using Erp.Accounting.Contracts;
 using Erp.SharedKernel.Abstractions;
 using Erp.SharedKernel.Calendar;
 using Erp.SharedKernel.Domain;
@@ -70,6 +71,7 @@ public static class SettlementTitles
         InvoiceKind.Purchase => "فاکتور خرید",
         InvoiceKind.AssetPurchase => "خرید دارایی",
         InvoiceKind.AssetSale => "فروش دارایی",
+        InvoiceKind.ImportCost => "هزینه خرید خارجی",
         _ => "شناسایی هزینه"
     };
 
@@ -78,6 +80,7 @@ public static class SettlementTitles
         InvoiceKind.Sales => $"/sales/{id}",
         InvoiceKind.Purchase => $"/purchases/{id}",
         InvoiceKind.AssetPurchase or InvoiceKind.AssetSale => $"/assets/docs/{id}",
+        InvoiceKind.ImportCost => $"/purchases/imports/costs/{id}",
         _ => $"/expenses/{id}"
     };
 }
@@ -86,7 +89,7 @@ public static class SettlementTitles
 /// تسویه فاکتورها: چه مبلغی از هر دریافت (یا پرداخت) بابت کدام فاکتور است. در خود فرم دریافت و پرداخت، دستی یا خودکار از قدیمی‌ترین،
 /// و بعداً در صفحه «تسویه فاکتورها» (حتی وقتی سند دریافت دائم شده، چون سند حسابداری ندارد).
 /// </summary>
-public class SettlementService(ITreasuryDbContext db, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access, IProcessGate gate) : IInvoiceSettlements
+public class SettlementService(ITreasuryDbContext db, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access, IProcessGate gate, ICurrencies currencies) : IInvoiceSettlements
 {
     private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
@@ -95,6 +98,17 @@ public class SettlementService(ITreasuryDbContext db, IUnitOfWork uow, ICurrentU
 
     private void DemandView(SettlementSource kind) => access.DemandAny(TreasuryPermissions.SettleView,
         kind == SettlementSource.Receipt ? TreasuryPermissions.ReceiptView : TreasuryPermissions.PaymentView);
+
+    /// <summary>مانده ارزی طرف حساب در معین نوع دریافت/پرداخت (مثبت = بدهکار)؛ ارز بی‌مانده نمی‌آید.</summary>
+    public async Task<Dictionary<short, decimal>> CurrencyBalancesAsync(SettlementSource kind, int personId, short typeId, CancellationToken ct)
+    {
+        DemandView(kind);
+        if (await db.TransactionTypes.Where(t => t.Id == typeId).Select(t => (int?)t.AccountId).FirstOrDefaultAsync(ct) is not int account) return [];
+        var result = new Dictionary<short, decimal>();
+        foreach (var c in await currencies.ListAsync(ct))
+            if ((await currencies.PersonBalanceAsync(personId, account, c.Id, Today, ct)).Amount is not 0 and var amount) result[c.Id] = amount;
+        return result;
+    }
 
     /// <summary>فاکتورهای باز طرف حساب (هم‌معین با نوع دریافت/پرداخت) به ترتیب سررسید، و فاکتورهایی که همین فرم سهمی از آن‌ها دارد.</summary>
     public async Task<List<OpenInvoiceDto>> OpenAsync(SettlementSource kind, int personId, short typeId, long? sourceId, CancellationToken ct)
@@ -327,7 +341,7 @@ public class SettlementService(ITreasuryDbContext db, IUnitOfWork uow, ICurrentU
     }
 
     private static List<byte> KindsOf(SettlementSource kind) =>
-        kind == SettlementSource.Receipt ? [(byte)InvoiceKind.Sales, (byte)InvoiceKind.AssetSale] : [(byte)InvoiceKind.Purchase, (byte)InvoiceKind.Expense, (byte)InvoiceKind.AssetPurchase];
+        kind == SettlementSource.Receipt ? [(byte)InvoiceKind.Sales, (byte)InvoiceKind.AssetSale] : [(byte)InvoiceKind.Purchase, (byte)InvoiceKind.Expense, (byte)InvoiceKind.AssetPurchase, (byte)InvoiceKind.ImportCost];
 
     private static decimal Left(InvoiceRef i) => i.Total - i.Returned - i.Settled;
 

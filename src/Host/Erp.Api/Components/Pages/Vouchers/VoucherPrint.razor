@@ -108,7 +108,7 @@
                         <td class="c code">@l.AccountCode</td>
                         <td>@l.GeneralTitle / @l.AccountTitle</td>
                         <td class="vp-small">@l.Details</td>
-                        <td>@l.Description</td>
+                        <td>@l.Description @if (l.Currency is not null) { <div class="vp-small">@l.Currency</div> }</td>
                         <td class="num">@(l.Debit == 0 ? "" : Format.Amount(l.Debit))</td>
                         <td class="num">@(l.Credit == 0 ? "" : Format.Amount(l.Credit))</td>
                     </tr>

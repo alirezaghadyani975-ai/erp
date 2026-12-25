@@ -17,11 +17,16 @@ public enum PostingDetailKind : byte
     BankAccount = 6,
     /// <summary>تنخواه‌گردان (trs.ImprestFunds).</summary>
     Imprest = 7,
+    /// <summary>پرونده خرید خارجی (pur.ImportFiles).</summary>
+    ImportFile = 8,
     /// <summary>خود حساب تفصیلی (fin.DetailAccounts)، مثلاً صندوق یا حساب بانکی.</summary>
     DetailAccount = 9
 }
 
 public sealed record PostingDetail(PostingDetailKind Kind, long Id);
+
+/// <summary>مبلغ ارزی ردیف؛ مبلغ ریالی را خود فرم می‌دهد.</summary>
+public sealed record PostingCurrency(short CurrencyId, decimal Amount, decimal Rate);
 
 /// <summary>
 /// یک ردیف سند منبع با کلید ردیف الگو (مثلاً expense یا vat). مبلغ منفی در طرف مقابل الگو ثبت می‌شود؛
@@ -29,7 +34,7 @@ public sealed record PostingDetail(PostingDetailKind Kind, long Id);
 /// </summary>
 /// <param name="AccountId">معین ردیف وقتی ردیف الگو قاعده «source» دارد (فرم معین را تعیین می‌کند، مثلاً از نوع دریافت).</param>
 public sealed record PostingLine(string LineKey, decimal Amount, IReadOnlyList<PostingDetail> Details, string? Description = null,
-    int? AccountId = null, string? FollowUpNo = null, DateOnly? FollowUpDate = null);
+    int? AccountId = null, string? FollowUpNo = null, DateOnly? FollowUpDate = null, PostingCurrency? Currency = null);
 
 /// <summary>درخواست صدور (یا صدور دوباره) سند حسابداری یک سند منبع.</summary>
 public sealed record PostingRequest(
@@ -108,7 +113,8 @@ public interface IFundPolicies
 public interface ITreasuryDetailLinks
 {
     /// <summary>ساخت یا هماهنگ کردن تفصیلی؛ کد تفصیلی را برمی‌گرداند.</summary>
-    Task<string> SyncAsync(TreasuryDetailKind kind, int id, string title, bool isActive, CancellationToken ct);
+    /// <param name="currencyId">ارز صندوق یا حساب (خالی = ریالی)؛ بعد از اولین گردش عوض نمی‌شود.</param>
+    Task<string> SyncAsync(TreasuryDetailKind kind, int id, string title, bool isActive, short? currencyId, CancellationToken ct);
 
     Task<bool> IsUsedAsync(TreasuryDetailKind kind, int id, CancellationToken ct);
 
@@ -123,7 +129,10 @@ public interface ITreasuryDetailLinks
     /// </summary>
     Task<IReadOnlyDictionary<int, decimal>> GetBalancesAsync(TreasuryDetailKind kind, DateOnly? asOf, CancellationToken ct);
 
-    /// <summary>ردیف‌های سند (موقت و دائم، بجز اختتامیه) معین وجه نقد یک صندوق/حساب بانکی/تنخواه تا تاریخ (برای مغایرت بانکی).</summary>
+    /// <summary>مانده ارزی صندوق‌ها و حساب‌های ارزی (شناسه ← مانده به ارز خودشان).</summary>
+    Task<IReadOnlyDictionary<int, decimal>> GetCurrencyBalancesAsync(TreasuryDetailKind kind, DateOnly? asOf, CancellationToken ct);
+
+    /// <summary>حساب ارزی: مبلغ‌ها به ارز خودش (بی ردیف تسعیر). ردیف‌های سند (موقت و دائم، بجز اختتامیه) معین وجه نقد یک صندوق/حساب بانکی/تنخواه تا تاریخ (برای مغایرت بانکی).</summary>
     Task<IReadOnlyList<FundLedgerLine>> GetLedgerAsync(TreasuryDetailKind kind, int id, DateOnly? from, DateOnly to, CancellationToken ct);
 }
 

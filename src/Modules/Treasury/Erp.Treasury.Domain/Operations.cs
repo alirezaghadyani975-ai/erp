@@ -27,11 +27,17 @@ public class Transfer : TreasuryDocument
     public decimal Fee { get; private set; }
     public int? FeeFactorId { get; private set; }
     public int? FeeCenterId { get; private set; }
+    /// <summary>مبدأ یا مقصد ارزی است (انتقال ارزی، خرید یا فروش ارز)؛ Amount معادل ریالی است.</summary>
+    public short? CurrencyId { get; private set; }
+    public decimal? CurrencyAmount { get; private set; }
+    public decimal? ExchangeRate { get; private set; }
+    /// <summary>کارمزد به ارز مبدأ؛ Fee معادل ریالی‌اش است.</summary>
+    public decimal CurrencyFee { get; private set; }
     public string? RefNo { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
 
     public void Set(DateOnly date, FundKind fromKind, int fromId, FundKind toKind, int toId, decimal amount, decimal fee,
-        int? feeFactorId, int? feeCenterId, string? refNo, string? description)
+        int? feeFactorId, int? feeCenterId, string? refNo, string? description, LineCurrency? currency = null, decimal currencyFee = 0)
     {
         if (!Enum.IsDefined(fromKind) || !Enum.IsDefined(toKind)) throw new DomainException("نوع مبدأ یا مقصد معتبر نیست.");
         if (fromId <= 0) throw new DomainException("مبدأ را انتخاب کنید.");
@@ -48,6 +54,10 @@ public class Transfer : TreasuryDocument
         FeeFactorId = fee > 0 ? feeFactorId : null;
         FeeCenterId = fee > 0 ? feeCenterId : null;
         RefNo = Texts.Optional(refNo, "شماره پیگیری", 50);
+        if (currency is not null && (currency.Amount <= 0 || currency.Rate <= 0)) throw new DomainException("مبلغ ارز و نرخ را وارد کنید.");
+        if (currencyFee < 0) throw new DomainException("کارمزد منفی نیست.");
+        (CurrencyId, CurrencyAmount, ExchangeRate) = (currency?.CurrencyId, currency is null ? null : Math.Round(currency.Amount, 4), currency is null ? null : Math.Round(currency.Rate, 6));
+        CurrencyFee = currency is null ? 0 : Math.Round(currencyFee, 4);
     }
 
     public void Touch(DateTime nowUtc) => UpdatedAt = nowUtc;

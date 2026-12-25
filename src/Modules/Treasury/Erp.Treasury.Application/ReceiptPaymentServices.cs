@@ -20,19 +20,22 @@ public sealed record ChequeInput(string SerialNo, string? SayadId, string DueDat
 public sealed record ChequeDto(long Id, string SerialNo, string? SayadId, string DueDate, short? BankId, string? BankTitle,
     string? Branch, string? DrawerName, string? AccountNo, decimal Amount, byte Status, string StatusTitle, long? LeafId = null);
 
+/// <summary>مبلغ ارز و نرخ یک ردیف. صندوق ارزی: معادل ریالی = مبلغ × نرخ. صندوق ریالی: معادل ارزی همان ریالی که پرداخت شده و نرخ از تقسیم به دست می‌آید.</summary>
+public sealed record LineCurrencyInput(short CurrencyId, decimal Amount, decimal Rate);
+
 public sealed record TreasuryLineRequest(Instrument Instrument, int? CashBoxId, int? BankAccountId, decimal Amount,
-    string? RefNo = null, string? Description = null, ChequeInput? Cheque = null, long? ReceivedChequeId = null);
+    string? RefNo = null, string? Description = null, ChequeInput? Cheque = null, long? ReceivedChequeId = null, LineCurrencyInput? Currency = null);
 
 /// <param name="IsOpening">فرم اول دوره: فقط چک، بدون سند حسابداری (مانده در سند افتتاحیه است).</param>
 /// <param name="Settlements">فاکتورهایی که این فرم تسویه می‌کند؛ null = تسویه‌های قبلی بمانند (تا جایی که جا دارند).</param>
 public sealed record SaveReceiptPaymentRequest(string Date, int PersonId, short TypeId, string? Description, List<TreasuryLineRequest> Lines,
-    bool IsOpening = false, List<SettlementInput>? Settlements = null);
+    bool IsOpening = false, List<SettlementInput>? Settlements = null, bool PartyInCurrency = false);
 
 public sealed record TreasuryLineDto(short RowNo, Instrument Instrument, int? CashBoxId, int? BankAccountId, long? ReceivedChequeId,
-    decimal Amount, string? RefNo, string? Description, ChequeDto? Cheque);
+    decimal Amount, string? RefNo, string? Description, ChequeDto? Cheque, LineCurrencyInput? Currency = null);
 
 public sealed record ReceiptPaymentDto(long Id, int DocNo, string Date, int PersonId, string PersonName, short TypeId, string TypeTitle,
-    string? Description, decimal Total, List<TreasuryLineDto> Lines, TreasuryVoucherDto? Voucher, string? LockReason, bool IsOpening = false);
+    string? Description, decimal Total, List<TreasuryLineDto> Lines, TreasuryVoucherDto? Voucher, string? LockReason, bool IsOpening = false, bool PartyInCurrency = false);
 
 public sealed record ReceiptPaymentListItemDto(long Id, int DocNo, string Date, string PersonName, string TypeTitle, decimal Total,
     decimal CashTotal, decimal BankTotal, decimal ChequeTotal, string? Description, TreasuryVoucherDto? Voucher, bool IsOpening = false);
@@ -59,7 +62,7 @@ internal static class TreasuryText
 /// فرمی که چکش عملیات خورده (واگذاری، خرج، ...) دیگر اصلاح یا حذف نمی‌شود.
 /// </summary>
 public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user, TimeProvider clock,
-    IAccessControl access, SettlementService settlements)
+    IAccessControl access, SettlementService settlements, ICurrencies currencies)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<ReceiptPaymentListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
@@ -103,8 +106,8 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         return new ReceiptPaymentDto(r.Id, r.DocNo, PersianDate.ToPersian(r.DocDate), r.PersonId, person ?? "?", r.TypeId, type ?? "?",
             r.Description, r.Total,
             r.Lines.OrderBy(l => l.RowNo).Select(l => new TreasuryLineDto(l.RowNo, l.Instrument, l.CashBoxId, l.BankAccountId, null,
-                l.Amount, l.RefNo, l.Description, l.Cheque is { } c ? ToDto(c, banks) : null)).ToList(),
-            TreasuryText.Voucher(vouchers.GetValueOrDefault(id)), await LockReasonAsync(r, ct), r.IsOpening);
+                l.Amount, l.RefNo, l.Description, l.Cheque is { } c ? ToDto(c, banks) : null, FundCurrencies.Input(l.CurrencyId, l.CurrencyAmount, l.ExchangeRate))).ToList(),
+            TreasuryText.Voucher(vouchers.GetValueOrDefault(id)), await LockReasonAsync(r, ct), r.IsOpening, r.PartyInCurrency);
     }
 
     public async Task<long> CreateAsync(SaveReceiptPaymentRequest request, CancellationToken ct)
@@ -114,10 +117,10 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         await uow.LockAsync("no:Receipt", ct);
         var no = (await db.Receipts.MaxAsync(r => (int?)r.DocNo, ct) ?? 0) + 1;
         var receipt = new Receipt(no, user.UserId, clock.GetUtcNow().UtcDateTime);
-        var (person, type) = await ApplyAsync(receipt, request, ct);
+        var (person, type, funds) = await ApplyAsync(receipt, request, ct);
         db.Add(receipt);
         await db.SaveChangesAsync(ct);
-        if (!receipt.IsOpening) await posting.PostAsync(PostingRequest(receipt, person, type), ct);
+        if (!receipt.IsOpening) await posting.PostAsync(PostingRequest(receipt, person, type, funds), ct);
         if (request.Settlements is { Count: > 0 } lines) await settlements.ApplyAsync(SettlementSource.Receipt, receipt.Id, lines, ct);
         await tx.CommitAsync(ct);
         return receipt.Id;
@@ -132,11 +135,11 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         if (await LockReasonAsync(receipt, ct) is { } reason) throw new DomainException(reason);
         receipt.ClearLines();
         await db.SaveChangesAsync(ct);
-        var (person, type) = await ApplyAsync(receipt, request, ct);
+        var (person, type, funds) = await ApplyAsync(receipt, request, ct);
         receipt.Touch(clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);
         if (receipt.IsOpening) await posting.UnpostAsync(TreasuryModule.Name, Receipt.DocType, id, ct);
-        else await posting.PostAsync(PostingRequest(receipt, person, type), ct);
+        else await posting.PostAsync(PostingRequest(receipt, person, type, funds), ct);
         if (request.Settlements is { } lines) await settlements.ApplyAsync(SettlementSource.Receipt, id, lines, ct);
         else await settlements.FitSourceAsync(SettlementSource.Receipt, id, ct);
         await tx.CommitAsync(ct);
@@ -157,7 +160,7 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
 
     // ------------------------------------------------------------------
 
-    private async Task<(PersonRef Person, TransactionType Type)> ApplyAsync(Receipt receipt, SaveReceiptPaymentRequest r, CancellationToken ct)
+    private async Task<(PersonRef Person, TransactionType Type, FundCurrencies Funds)> ApplyAsync(Receipt receipt, SaveReceiptPaymentRequest r, CancellationToken ct)
     {
         var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == r.PersonId, ct)
                      ?? throw new DomainException("پرداخت‌کننده (طرف حساب) را انتخاب کنید.");
@@ -169,9 +172,15 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
 
         receipt.SetHeader(PersianDate.Parse(r.Date), person.Id, type.Id, r.Description);
         receipt.SetOpening(r.IsOpening);
-        foreach (var l in r.Lines)
-            receipt.AddLine(l.Instrument, l.CashBoxId, l.BankAccountId, l.Amount, l.RefNo, l.Description,
-                l.Cheque is { } c ? TreasuryText.Info(c) : null, type.AccountId);
+        var funds = await FundCurrencies.LoadAsync(db, currencies, r.Lines, ct);
+        for (var i = 0; i < r.Lines.Count; i++)
+        {
+            var l = r.Lines[i];
+            var (amount, currency) = await funds.ResolveAsync(i + 1, l, r.PartyInCurrency, ct);
+            receipt.AddLine(l.Instrument, l.CashBoxId, l.BankAccountId, amount, l.RefNo, l.Description,
+                l.Cheque is { } c ? TreasuryText.Info(c) : null, type.AccountId, currency);
+        }
+        receipt.SetPartyCurrency(r.PartyInCurrency);
         receipt.EnsureOpeningLines();
 
         var sayads = receipt.Lines.Select(l => l.Cheque?.SayadId).OfType<string>().ToList();
@@ -183,7 +192,7 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
                 .Select(c => c.SayadId).FirstOrDefaultAsync(ct);
             if (dup is not null) throw new DomainException($"چکی با شناسه صیادی {dup} قبلاً ثبت شده است.");
         }
-        return (person, type);
+        return (person, type, funds);
     }
 
     private async Task FundsActiveAsync(List<TreasuryLineRequest> lines, CancellationToken ct)
@@ -197,20 +206,17 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         if (inactiveBank is not null) throw new DomainException($"حساب بانکی «{inactiveBank}» غیرفعال است.");
     }
 
-    private static PostingRequest PostingRequest(Receipt r, PersonRef person, TransactionType type)
+    private static PostingRequest PostingRequest(Receipt r, PersonRef person, TransactionType type, FundCurrencies funds)
     {
         var lines = r.Lines.OrderBy(l => l.RowNo).Select(l => l.Instrument switch
         {
-            Instrument.Cash => new PostingLine("cash", l.Amount, [new PostingDetail(PostingDetailKind.CashBox, l.CashBoxId!.Value)],
-                l.Description, FollowUpNo: l.RefNo),
-            Instrument.Bank => new PostingLine("bank", l.Amount, [new PostingDetail(PostingDetailKind.BankAccount, l.BankAccountId!.Value)],
-                l.Description, FollowUpNo: l.RefNo),
+            Instrument.Cash => FundCurrencies.Fund(funds, FundKind.CashBox, l.CashBoxId!.Value, l.Amount, FundCurrencies.Of(l), l.Description, l.RefNo),
+            Instrument.Bank => FundCurrencies.Fund(funds, FundKind.BankAccount, l.BankAccountId!.Value, l.Amount, FundCurrencies.Of(l), l.Description, l.RefNo),
             _ => new PostingLine("cheque", l.Amount, [new PostingDetail(PostingDetailKind.CashBox, l.CashBoxId!.Value)],
                 $"چک {l.Cheque!.SerialNo} سررسید {PersianDate.ToPersian(l.Cheque.DueDate)} از {person.DisplayName}",
                 FollowUpNo: l.Cheque.SerialNo, FollowUpDate: l.Cheque.DueDate)
         }).ToList();
-        lines.Add(new PostingLine("counter", r.Total, [new PostingDetail(PostingDetailKind.Person, person.Id)],
-            $"{type.Title} - دریافت {TreasuryText.No(r.DocNo)}", AccountId: type.AccountId));
+        lines.AddRange(FundCurrencies.Counter(r.Lines.Select(l => (l.Amount, FundCurrencies.Of(l))), r.PartyInCurrency, person.Id, $"{type.Title} - دریافت {TreasuryText.No(r.DocNo)}", type.AccountId));
         var description = TreasuryText.Clip($"دریافت {TreasuryText.No(r.DocNo)} از {person.DisplayName} ({type.Title})"
                                             + (r.Description is { } d ? $" - {d}" : ""));
         return new PostingRequest(TreasuryModule.Name, Receipt.DocType, r.Id, r.DocDate, description, lines);
@@ -249,7 +255,7 @@ public class ReceiptService(ITreasuryDbContext db, IVoucherPosting posting, IUni
 /// از صندوق بیرون می‌رود؛ با حذف یا اصلاح فرم، چک خرج‌شده به صندوق برمی‌گردد.
 /// </summary>
 public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user, TimeProvider clock,
-    IAccessControl access, SettlementService settlements)
+    IAccessControl access, SettlementService settlements, ICurrencies currencies)
 {
     /// <param name="latest">فقط این تعداد تازه‌ترین فرم (فهرست کنار فرم روی داده سنگین).</param>
     public async Task<List<ReceiptPaymentListItemDto>> ListAsync(string? term, string? fromDate, string? toDate, CancellationToken ct, int? latest = null)
@@ -299,8 +305,8 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
                 l.Cheque is { } c
                     ? new ChequeDto(c.Id, c.SerialNo, c.SayadId, PersianDate.ToPersian(c.DueDate), null, null, null, null, null, c.Amount,
                         (byte)c.Status, ChequeTitles.Of(c.Status), c.LeafId)
-                    : l.ReceivedChequeId is long rc && spent.TryGetValue(rc, out var s) ? ReceiptService.ToDto(s, banks) : null)).ToList(),
-            TreasuryText.Voucher(vouchers.GetValueOrDefault(id)), await LockReasonAsync(p, ct), p.IsOpening);
+                    : l.ReceivedChequeId is long rc && spent.TryGetValue(rc, out var s) ? ReceiptService.ToDto(s, banks) : null, FundCurrencies.Input(l.CurrencyId, l.CurrencyAmount, l.ExchangeRate))).ToList(),
+            TreasuryText.Voucher(vouchers.GetValueOrDefault(id)), await LockReasonAsync(p, ct), p.IsOpening, p.PartyInCurrency);
     }
 
     /// <summary>چک‌های در صندوق برای خرج کردن در پرداخت.</summary>
@@ -320,10 +326,10 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         await uow.LockAsync("no:Payment", ct);
         var no = (await db.Payments.MaxAsync(r => (int?)r.DocNo, ct) ?? 0) + 1;
         var payment = new Payment(no, user.UserId, clock.GetUtcNow().UtcDateTime);
-        var (person, type, spent) = await ApplyAsync(payment, request, ct);
+        var (person, type, spent, funds) = await ApplyAsync(payment, request, ct);
         db.Add(payment);
         await db.SaveChangesAsync(ct);
-        if (!payment.IsOpening) await posting.PostAsync(PostingRequest(payment, person, type, spent), ct);
+        if (!payment.IsOpening) await posting.PostAsync(PostingRequest(payment, person, type, spent, funds), ct);
         if (request.Settlements is { Count: > 0 } lines) await settlements.ApplyAsync(SettlementSource.Payment, payment.Id, lines, ct);
         await tx.CommitAsync(ct);
         return payment.Id;
@@ -340,11 +346,11 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         await ReleaseLeavesAsync(payment, ct);
         payment.ClearLines();
         await db.SaveChangesAsync(ct);
-        var (person, type, spent) = await ApplyAsync(payment, request, ct);
+        var (person, type, spent, funds) = await ApplyAsync(payment, request, ct);
         payment.Touch(clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);
         if (payment.IsOpening) await posting.UnpostAsync(TreasuryModule.Name, Payment.DocType, id, ct);
-        else await posting.PostAsync(PostingRequest(payment, person, type, spent), ct);
+        else await posting.PostAsync(PostingRequest(payment, person, type, spent, funds), ct);
         if (request.Settlements is { } lines) await settlements.ApplyAsync(SettlementSource.Payment, id, lines, ct);
         else await settlements.FitSourceAsync(SettlementSource.Payment, id, ct);
         await tx.CommitAsync(ct);
@@ -382,7 +388,7 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
             c.MoveTo(ReceivedChequeStatus.InBox, c.CashBoxId, null);
     }
 
-    private async Task<(PersonRef, TransactionType, Dictionary<long, ReceivedCheque>)> ApplyAsync(Payment payment,
+    private async Task<(PersonRef, TransactionType, Dictionary<long, ReceivedCheque>, FundCurrencies)> ApplyAsync(Payment payment,
         SaveReceiptPaymentRequest r, CancellationToken ct)
     {
         var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == r.PersonId, ct)
@@ -414,10 +420,12 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
         payment.SetOpening(r.IsOpening);
         if (r.IsOpening && r.Lines.Any(l => l.Instrument != Instrument.Cheque))
             throw new DomainException("فرم اول دوره فقط ردیف چک دارد؛ مانده نقد و بانک را در سند افتتاحیه بیاورید.");
+        var funds = await FundCurrencies.LoadAsync(db, currencies, r.Lines, ct);
         var row = 0;
         foreach (var l in r.Lines)
         {
             row++;
+            var (amount, currency) = await funds.ResolveAsync(row, l, r.PartyInCurrency, ct);
             ReceivedCheque? cheque = l.ReceivedChequeId is long rc ? spent.GetValueOrDefault(rc) : null;
             var info = l.Cheque is { } c ? TreasuryText.Info(c) : null;
             var bankAccountId = l.BankAccountId;
@@ -433,8 +441,8 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
                 bankAccountId = book.BankAccountId;
                 info = (info ?? throw new DomainException($"ردیف {row}: مشخصات چک لازم است.")) with { SerialNo = leaf.SerialNo };
             }
-            var line = payment.AddLine(l.Instrument, l.CashBoxId, bankAccountId, cheque, l.Amount, l.RefNo, l.Description, info,
-                type.AccountId);
+            var line = payment.AddLine(l.Instrument, l.CashBoxId, bankAccountId, cheque, amount, l.RefNo, l.Description, info,
+                type.AccountId, currency);
             if (leaf is not null)
             {
                 leaf.Use();
@@ -442,6 +450,8 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
             }
             if (l.Instrument == Instrument.SpendCheque) cheque!.MoveTo(ReceivedChequeStatus.Spent, cheque.CashBoxId, null);
         }
+
+        payment.SetPartyCurrency(r.PartyInCurrency);
 
         // محدوده داده: صندوق/حساب ردیف‌ها (حساب چک صادره از دسته‌چک) و صندوق چک‌های خرج‌شده
         access.DemandFunds(payment.Lines.Select(l => l.CashBoxId).Concat(spent.Values.Select(c => c.CashBoxId)),
@@ -455,24 +465,18 @@ public class PaymentService(ITreasuryDbContext db, IVoucherPosting posting, IUni
                                                        && o.PaymentLineId != ic.PaymentLineId, ct))
                 throw new DomainException($"چک شماره {ic.SerialNo} از این حساب بانکی قبلاً صادر شده است.");
         }
-        return (person, type, spent);
+        return (person, type, spent, funds);
     }
 
-    private static PostingRequest PostingRequest(Payment p, PersonRef person, TransactionType type, Dictionary<long, ReceivedCheque> spent)
+    private static PostingRequest PostingRequest(Payment p, PersonRef person, TransactionType type, Dictionary<long, ReceivedCheque> spent, FundCurrencies funds)
     {
-        var lines = new List<PostingLine>
-        {
-            new("counter", p.Total, [new PostingDetail(PostingDetailKind.Person, person.Id)],
-                $"{type.Title} - پرداخت {TreasuryText.No(p.DocNo)}", AccountId: type.AccountId)
-        };
+        var lines = FundCurrencies.Counter(p.Lines.Select(l => (l.Amount, FundCurrencies.Of(l))), p.PartyInCurrency, person.Id, $"{type.Title} - پرداخت {TreasuryText.No(p.DocNo)}", type.AccountId).ToList();
         foreach (var l in p.Lines.OrderBy(l => l.RowNo))
         {
             lines.Add(l.Instrument switch
             {
-                Instrument.Cash => new PostingLine("cash", l.Amount, [new PostingDetail(PostingDetailKind.CashBox, l.CashBoxId!.Value)],
-                    l.Description, FollowUpNo: l.RefNo),
-                Instrument.Bank => new PostingLine("bank", l.Amount, [new PostingDetail(PostingDetailKind.BankAccount, l.BankAccountId!.Value)],
-                    l.Description, FollowUpNo: l.RefNo),
+                Instrument.Cash => FundCurrencies.Fund(funds, FundKind.CashBox, l.CashBoxId!.Value, l.Amount, FundCurrencies.Of(l), l.Description, l.RefNo),
+                Instrument.Bank => FundCurrencies.Fund(funds, FundKind.BankAccount, l.BankAccountId!.Value, l.Amount, FundCurrencies.Of(l), l.Description, l.RefNo),
                 Instrument.Cheque => new PostingLine("cheque", l.Amount,
                     [new PostingDetail(PostingDetailKind.DueMonth, TreasuryText.PersianMonth(l.Cheque!.DueDate))],
                     $"چک {l.Cheque.SerialNo} سررسید {PersianDate.ToPersian(l.Cheque.DueDate)} به {person.DisplayName}",

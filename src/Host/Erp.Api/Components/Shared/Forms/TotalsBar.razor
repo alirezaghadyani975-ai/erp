@@ -9,7 +9,7 @@
         <b class="num">@Format.Amount(Total)</b>
         @if (Total != 0)
         {
-            <span class="amount-words">@PersianWords.Rial(Total)</span>
+            <span class="amount-words">@(Currency is null ? PersianWords.Rial(Total) : Currency)</span>
         }
     </div>
 </div>
@@ -18,5 +18,7 @@
     [Parameter] public IEnumerable<(string Label, decimal Value)> Items { get; set; } = [];
     [Parameter] public decimal Total { get; set; }
     [Parameter] public string TotalLabel { get; set; } = "جمع کل";
+    /// <summary>نام ارز وقتی مبلغ‌ها ریال نیستند؛ به‌جای مبلغ به حروف.</summary>
+    [Parameter] public string? Currency { get; set; }
     [Parameter] public bool ShowZero { get; set; } = true;
 }

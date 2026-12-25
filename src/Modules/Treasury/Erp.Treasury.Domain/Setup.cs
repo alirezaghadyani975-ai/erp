@@ -57,6 +57,10 @@ public class CashBox : Entity<int>
 
     public NegativePolicy NegativePolicy { get; private set; } = NegativePolicy.Warn;
     public void SetNegativePolicy(NegativePolicy policy) => NegativePolicy = policy;
+
+    /// <summary>ارز صندوق یا حساب؛ خالی = ریالی. بعد از اولین گردش عوض نمی‌شود (کنترل در تفصیلی حسابداری).</summary>
+    public short? CurrencyId { get; private set; }
+    public void SetCurrency(short? currencyId) => CurrencyId = currencyId;
 }
 
 public enum BankAccountKind : byte
@@ -105,6 +109,10 @@ public class BankAccount : Entity<int>
 
     public NegativePolicy NegativePolicy { get; private set; } = NegativePolicy.Warn;
     public void SetNegativePolicy(NegativePolicy policy) => NegativePolicy = policy;
+
+    /// <summary>ارز صندوق یا حساب؛ خالی = ریالی. بعد از اولین گردش عوض نمی‌شود (کنترل در تفصیلی حسابداری).</summary>
+    public short? CurrencyId { get; private set; }
+    public void SetCurrency(short? currencyId) => CurrencyId = currencyId;
 }
 
 /// <summary>تنخواه‌گردان (trs.ImprestFunds) با شخص دارنده.</summary>

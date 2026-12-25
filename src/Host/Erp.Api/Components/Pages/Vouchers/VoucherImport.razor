@@ -117,7 +117,7 @@
             <MudTd><span class="code">@string.Join(" / ", (context.Request.DetailCodes ?? []).Where(d => d is not null))</span></MudTd>
             <MudTd Class="num">@(context.Request.Debit == 0 ? "" : Format.Amount(context.Request.Debit))</MudTd>
             <MudTd Class="num">@(context.Request.Credit == 0 ? "" : Format.Amount(context.Request.Credit))</MudTd>
-            <MudTd>@context.Request.Description</MudTd>
+            <MudTd>@context.Request.Description @if (context.Request.CurrencyAmount is { } fx) { <span class="select-hint">@Format.Amount(fx) @context.Request.CurrencyCode × @Format.Amount(context.Request.ExchangeRate ?? 0)</span> }</MudTd>
             <MudTd>
                 @if (context.Error is null)
                 {
@@ -195,15 +195,18 @@
             var rows = ExcelImport.Read(ms, ["کد حساب", "بدهکار", "بستانکار"]);
             if (rows.Count == 0) { _fileError = "در فایل ردیفی نیست."; return; }
             var lines = new List<ImportLine>();
+            var currencies = await CurrencyData.LoadAsync(Backend, null);
             foreach (var row in rows)
             {
                 try
                 {
+                    var (debit, credit) = (row.Number("بدهکار") ?? 0, row.Number("بستانکار") ?? 0);
+                    var fx = currencies.FromRow(row, debit + credit);
                     var details = Enumerable.Range(1, 6).Select(i => row.Code($"تفصیلی {i}")).ToList();
                     while (details.Count > 0 && details[^1] is null) details.RemoveAt(details.Count - 1);
                     lines.Add(new ImportLine(row.RowNumber, new VoucherLineRequest(row.Code("کد حساب") ?? "",
-                        details.Count == 0 ? null : details, row.Number("بدهکار") ?? 0, row.Number("بستانکار") ?? 0,
-                        row.Text("شرح")), null));
+                        details.Count == 0 ? null : details, debit, credit,
+                        row.Text("شرح"), fx?.Currency.Code, fx?.Amount, fx?.Rate), null));
                 }
                 catch (FormatException ex)
                 {

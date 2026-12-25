@@ -20,6 +20,8 @@ public interface IAccountingDbContext
     /// <summary>فقط‌خواندنی: انواع نقش (مالک: ماژول اطلاعات پایه).</summary>
     IQueryable<RoleTypeRef> RoleTypeRefs { get; }
     DbSet<Currency> Currencies { get; }
+    DbSet<CurrencyRate> CurrencyRates { get; }
+    DbSet<Revaluation> Revaluations { get; }
     DbSet<Unit> Units { get; }
     DbSet<FiscalYear> FiscalYears { get; }
     DbSet<Voucher> Vouchers { get; }

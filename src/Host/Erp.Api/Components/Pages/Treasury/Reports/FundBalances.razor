@@ -34,7 +34,10 @@
                         {
                             <tr style="@(r.IsActive ? null : "opacity:.6")">
                                 <td><span class="code ml-2">@r.Code</span>@r.Title</td>
-                                <td class="num" style="@(r.Balance < 0 ? "color:var(--mud-palette-error)" : null)">@Format.Amount(r.Balance)</td>
+                                <td class="num" style="@((r.CurrencyId is null ? r.Balance : r.CurrencyBalance) < 0 ? "color:var(--mud-palette-error)" : null)">
+                                    @if (r.CurrencyId is not null) { <div>@Format.Amount(r.CurrencyBalance) @_data.Title(r.CurrencyId)</div> }
+                                    <span class="@(r.CurrencyId is null ? null : "select-hint")">@Format.Amount(r.Balance)</span>
+                                </td>
                             </tr>
                             @if (r.ChequesInBoxCount > 0)
                             {
@@ -55,6 +58,7 @@
 </MudPaper>
 
 @code {
+    private CurrencyData _data = CurrencyData.Empty;
     private List<FundBalanceDto> _rows = [];
     private string? _asOf = Format.Today();
     private bool _loading = true;
@@ -71,6 +75,7 @@
     private async Task LoadAsync()
     {
         _loading = true;
+        if (_data.List.Count == 0) _data = await CurrencyData.LoadAsync(Backend, _asOf);
         var r = await Backend.Run<TreasuryReportService, List<FundBalanceDto>>(s => s.BalancesAsync(_asOf, default));
         if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
         _loading = false;
@@ -82,7 +87,9 @@
             new("نوع", r => GroupTitle(r.Kind)),
             new("کد", r => r.Code, ExcelKind.Code),
             new("عنوان", r => r.Title),
-            new("مانده", r => r.Balance, ExcelKind.Amount),
+            new("ارز", r => r.CurrencyId is null ? null : _data.Title(r.CurrencyId)),
+            new("مانده ارزی", r => r.CurrencyId is null ? null : r.CurrencyBalance, ExcelKind.Amount),
+            new("مانده (ریال)", r => r.Balance, ExcelKind.Amount),
             new("چک در صندوق", r => r.ChequesInBox, ExcelKind.Amount),
             new("تعداد چک", r => r.ChequesInBoxCount, ExcelKind.Number),
         ], _rows.OrderBy(r => r.Kind).ToList(), null, "موجودی صندوق و بانک");

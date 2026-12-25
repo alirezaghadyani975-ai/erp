@@ -87,15 +87,22 @@ public sealed record BuiltInSubject(string Entity, string Title, string Url, str
         new("PurchaseOrder", "سفارش خرید", "/purchases/orders", "pur.order.view", "رسید خرید از روی سفارش",
             Fields((1, FieldType.Person, "فروشنده"), (2, FieldType.Amount, "مبلغ کل"), (3, FieldType.Date, "تاریخ تحویل"), (4, FieldType.Number, "تعداد ردیف"), (5, FieldType.Text, "انبار"), (6, FieldType.LongText, "شرح")),
             """
-            SELECT o.DocNo, o.DocDate, o.CreatedBy, o.SupplierId AS F1, p.DisplayName AS F1_T, o.GrossAmount - o.DiscountAmount + o.VatAmount AS F2, o.DeliveryDate AS F3,
+            SELECT o.DocNo, o.DocDate, o.CreatedBy, o.SupplierId AS F1, p.DisplayName AS F1_T, ROUND((o.GrossAmount - o.DiscountAmount + o.VatAmount) * ISNULL(o.ExchangeRate, 1), 0) AS F2, o.DeliveryDate AS F3,
                    (SELECT COUNT(*) FROM pur.OrderLines l WHERE l.OrderId = o.Id) AS F4, w.Title AS F5, o.[Description] AS F6
             FROM pur.Orders o JOIN base.Persons p ON p.Id = o.SupplierId JOIN inv.Warehouses w ON w.Id = o.WarehouseId WHERE o.Id = @id
+            """),
+        new("ImportFile", "پرونده خرید خارجی", "/purchases/imports", "pur.import.view", "ورود کالا به انبار",
+            Fields((1, FieldType.Person, "فروشنده"), (2, FieldType.Amount, "مبلغ فاکتور (ریال)"), (3, FieldType.Number, "مبلغ ارزی"), (4, FieldType.Text, "ارز"), (5, FieldType.Amount, "جمع هزینه‌ها"), (6, FieldType.Text, "ثبت سفارش"), (7, FieldType.LongText, "شرح")),
+            """
+            SELECT f.DocNo, f.DocDate, f.CreatedBy, f.SupplierId AS F1, p.DisplayName AS F1_T, ROUND(f.Amount * ISNULL(f.ExchangeRate, 0), 0) AS F2, f.Amount AS F3, c.Title AS F4,
+                   (SELECT ISNULL(SUM(x.Amount), 0) FROM pur.ImportCosts x WHERE x.FileId = f.Id) AS F5, f.RegistrationNo AS F6, f.[Description] AS F7
+            FROM pur.ImportFiles f JOIN base.Persons p ON p.Id = f.SupplierId JOIN base.Currencies c ON c.Id = f.CurrencyId WHERE f.Id = @id
             """),
         new("PurchaseInvoice", "فاکتور خرید", "/purchases", "pur.invoice.view", "تسویه و پرداخت فاکتور",
             Fields((1, FieldType.Person, "فروشنده"), (2, FieldType.Amount, "مبلغ کل"), (3, FieldType.Text, "شماره فاکتور فروشنده"), (4, FieldType.Amount, "پرداخت‌شده"), (5, FieldType.Amount, "مانده"), (6, FieldType.LongText, "شرح")),
             """
-            SELECT i.DocNo, i.DocDate, i.CreatedBy, i.SupplierId AS F1, p.DisplayName AS F1_T, v.Total AS F2, i.InvoiceNo AS F3, v.Settled AS F4, v.Total - v.Returned - v.Settled AS F5, i.[Description] AS F6
-            FROM pur.PurchaseInvoices i JOIN base.Persons p ON p.Id = i.SupplierId JOIN trs.vInvoices v ON v.Kind = 2 AND v.Id = i.Id WHERE i.Id = @id
+            SELECT i.DocNo, i.DocDate, i.CreatedBy, i.SupplierId AS F1, p.DisplayName AS F1_T, i.GrossAmount - i.DiscountAmount + i.VatAmount AS F2, i.InvoiceNo AS F3, ISNULL(v.Settled, 0) AS F4, ISNULL(v.Total - v.Returned - v.Settled, 0) AS F5, i.[Description] AS F6
+            FROM pur.PurchaseInvoices i JOIN base.Persons p ON p.Id = i.SupplierId LEFT JOIN trs.vInvoices v ON v.Kind = 2 AND v.Id = i.Id WHERE i.Id = @id
             """),
         new("ExpenseInvoice", "شناسایی هزینه", "/expenses", "exp.invoice.view", "تسویه و پرداخت فاکتور هزینه",
             Fields((1, FieldType.Person, "فروشنده"), (2, FieldType.Amount, "مبلغ کل"), (3, FieldType.Text, "شماره فاکتور"), (4, FieldType.Amount, "پرداخت‌شده"), (5, FieldType.Amount, "مانده"), (6, FieldType.CostCenter, "مرکز هزینه (ردیف اول)"), (7, FieldType.LongText, "شرح")),

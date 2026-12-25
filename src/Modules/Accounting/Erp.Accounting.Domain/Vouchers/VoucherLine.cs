@@ -56,6 +56,8 @@ public class VoucherLine
     public string? FollowUpNo { get; private set; }
     public DateOnly? FollowUpDate { get; private set; }
 
+    internal void TagCurrency(short currencyId, decimal rate) => (CurrencyId, ExchangeRate, CurrencyAmount) = (currencyId, rate, 0);
+
     public int?[] DetailIds => [Detail1Id, Detail2Id, Detail3Id, Detail4Id, Detail5Id, Detail6Id];
 }
 

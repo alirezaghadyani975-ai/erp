@@ -26,7 +26,7 @@
     </Chips>
 </FormToolbar>
 <FormDraft Owner="this" Title="@Heading" Restored="() => _editing = true"
-           Fields="@([nameof(_version), nameof(_date), nameof(_from), nameof(_to), nameof(_refNo), nameof(_description), nameof(_amount), nameof(_fee), nameof(_feeFactor), nameof(_feeCenterId)])" />
+           Fields="@([nameof(_version), nameof(_date), nameof(_from), nameof(_to), nameof(_refNo), nameof(_description), nameof(_amount), nameof(_fx), nameof(_rate), nameof(_fee), nameof(_feeFactor), nameof(_feeCenterId)])" />
 
 @if (_error is not null)
 {
@@ -38,22 +38,35 @@
     <MudGrid Spacing="2">
         <MudItem xs="12" sm="6" md="4"><PersianDateField @bind-Value="_date" Label="تاریخ" Required="true" Disabled="ReadOnly" /></MudItem>
         <MudItem xs="12" sm="6" md="4">
-            <MudNumericField T="decimal" @bind-Value="_amount" Label="مبلغ" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num"
-                             Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            @if (Currency is null)
+            {
+                <MudNumericField T="decimal" @bind-Value="_amount" Label="مبلغ" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num"
+                                 Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            }
+            else
+            {
+                <MudNumericField T="decimal" @bind-Value="_fx" Label="@($"مبلغ ({_data.Title(Currency)})")" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            }
         </MudItem>
         <MudItem xs="12" sm="6" md="4"><MudTextField @bind-Value="_refNo" Label="شماره پیگیری" MaxLength="50" Class="code" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
         <MudItem xs="12" md="6">
-            <MudSelect T="string" @bind-Value="_from" Label="از (مبدأ)" Required="true" RequiredError="از (مبدأ) الزامی است." Disabled="ReadOnly" Dense="true"
+            <MudSelect T="string" Value="_from" ValueChanged="v => { _from = v; FundChanged(); }" Label="از (مبدأ)" Required="true" RequiredError="از (مبدأ) الزامی است." Disabled="ReadOnly" Dense="true"
                        Variant="Variant.Outlined" Margin="Margin.Dense" AnchorOrigin="Origin.BottomCenter">
                 @foreach (var f in FundItems(_from)) { <MudSelectItem T="string" Value="Key(f)">@KindTitle(f.Kind): @f.Display</MudSelectItem> }
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="6">
-            <MudSelect T="string" @bind-Value="_to" Label="به (مقصد)" Required="true" RequiredError="به (مقصد) الزامی است." Disabled="ReadOnly" Dense="true"
+            <MudSelect T="string" Value="_to" ValueChanged="v => { _to = v; FundChanged(); }" Label="به (مقصد)" Required="true" RequiredError="به (مقصد) الزامی است." Disabled="ReadOnly" Dense="true"
                        Variant="Variant.Outlined" Margin="Margin.Dense" AnchorOrigin="Origin.BottomCenter">
                 @foreach (var f in FundItems(_to).Where(f => Key(f) != _from)) { <MudSelectItem T="string" Value="Key(f)">@KindTitle(f.Kind): @f.Display</MudSelectItem> }
             </MudSelect>
         </MudItem>
+        @if (Currency is not null)
+        {
+            <MudItem xs="12" sm="6" md="4"><MudNumericField T="decimal" @bind-Value="_rate" Label="@($"نرخ {_data.Title(Currency)} (ریال)")" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="6" md="4"><MudField Label="معادل ریالی" Variant="Variant.Text" Margin="Margin.Dense"><b class="num">@Format.Amount(CurrencyMath.Rials(_fx, _rate))</b></MudField></MudItem>
+            <MudItem xs="12" sm="12" md="4"><MudText Typo="Typo.caption" Color="Color.Secondary">@(Fund(_from)?.CurrencyId is null ? "خرید ارز: همین ریال از مبدأ کم می‌شود." : Fund(_to)?.CurrencyId is null ? "فروش ارز: همین ریال به مقصد می‌رسد؛ تفاوت با نرخ دفتر در تسعیر بعدی شناسایی می‌شود." : "انتقال ارزی: نرخ فقط برای معادل ریالی دفتر است.")</MudText></MudItem>
+        }
         <MudItem xs="12"><MudTextField @bind-Value="_description" Label="شرح" MaxLength="500" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
     </MudGrid>
 </MudPaper>
@@ -62,7 +75,7 @@
     <MudText Typo="Typo.subtitle1" Class="mb-2"><b>کارمزد بانکی</b> <span class="select-hint">(اختیاری؛ از مبدأ کسر و به هزینه برده می‌شود)</span></MudText>
     <MudGrid Spacing="2">
         <MudItem xs="12" sm="4" md="4">
-            <MudNumericField T="decimal" @bind-Value="_fee" Label="مبلغ کارمزد" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num"
+            <MudNumericField T="decimal" @bind-Value="_fee" Label="@($"مبلغ کارمزد{(Fund(_from)?.CurrencyId is { } fc ? $" ({_data.Title(fc)})" : "")}")" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num"
                              Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
         @if (_fee > 0)
@@ -86,7 +99,7 @@
                 </MudItem>
             }
             <MudItem xs="12" sm="6" md="6">
-                <MudField Label="کل کسر از مبدأ" Variant="Variant.Text" Margin="Margin.Dense"><b class="num">@Format.Amount(_amount + _fee)</b></MudField>
+                <MudField Label="کل کسر از مبدأ" Variant="Variant.Text" Margin="Margin.Dense"><b class="num">@(Fund(_from)?.CurrencyId is null ? Format.Amount((Currency is null ? _amount : CurrencyMath.Rials(_fx, _rate)) + _fee) : $"{Format.Amount(_fx + _fee)} {_data.Title(Currency)}")</b></MudField>
             </MudItem>
         }
     </MudGrid>
@@ -104,6 +117,16 @@
     private bool ReadOnly => !_editing || Locked;
 
     private List<FundOption> _funds = [];
+    private CurrencyData _data = CurrencyData.Empty;
+    private decimal _fx, _rate;
+    private FundOption? Fund(string? key) => _funds.FirstOrDefault(f => Key(f) == key);
+    /// <summary>ارز فرم: از مبدأ یا مقصد ارزی (خرید، فروش یا انتقال ارز).</summary>
+    private short? Currency => Fund(_from)?.CurrencyId ?? Fund(_to)?.CurrencyId;
+
+    private void FundChanged()
+    {
+        if (Currency is not null && _rate == 0) _rate = _data.Rate(Currency);
+    }
     private List<CostFactorDto> _factors = [];
     private List<CostCenterListItemDto> _centers = [];
     private string? _date = Format.Today();
@@ -138,6 +161,7 @@
         _funds = (await Backend.Run<TreasurySetupService, List<FundOption>>(s => s.GetFundsAsync(default))).Value ?? [];
         _factors = (await Backend.Run<CostFactorService, List<CostFactorDto>>(s => s.SearchAsync(null, null, true, default))).Value ?? [];
         _centers = (await Backend.Run<CostCenterService, List<CostCenterListItemDto>>(s => s.GetAllAsync(true, default))).Value ?? [];
+        _data = await CurrencyData.LoadAsync(Backend, _date);
         if (Id is long id) await LoadAsync(id);
         else ResetNew();
         _editing = IsNew;
@@ -153,13 +177,15 @@
         (_docNo, _date, _from, _to, _amount, _fee, _feeCenterId, _refNo, _description, _voucher) =
             (x.DocNo, x.Date, Key(x.FromKind, x.FromId), Key(x.ToKind, x.ToId), x.Amount, x.Fee, x.FeeCenterId, x.RefNo, x.Description, x.Voucher);
         _feeFactor = _factors.FirstOrDefault(f => f.Id == x.FeeFactorId);
+        (_fx, _rate) = (x.Currency?.Amount ?? 0, x.Currency?.Rate ?? 0);
+        if (Fund(_from)?.CurrencyId is not null) _fee = x.CurrencyFee;
     }
 
     private async Task<List<SideItem>> LoadSideAsync()
     {
         var r = await Backend.Run<TransferService, List<TransferDto>>(s => s.ListAsync(null, null, default));
         return (r.Value ?? []).Select(x => new SideItem($"/treasury/transfers/{x.Id}", $"{Format.No(x.DocNo)} — {x.FromTitle} ← {x.ToTitle}",
-            x.Date, Format.Amount(x.Amount))).ToList();
+            x.Date, x.Currency is { } c ? $"{Format.Amount(c.Amount)} {_data.Title(c.CurrencyId)}" : Format.Amount(x.Amount))).ToList();
     }
 
     private Task<IEnumerable<CostFactorDto>> SearchFactors(string? term, CancellationToken ct)
@@ -178,6 +204,7 @@
 
     private void ResetNew()
     {
+        (_fx, _rate) = (0, 0);
         (_from, _to, _amount, _fee, _feeFactor, _feeCenterId, _refNo, _description) = (null, null, 0, 0, null, null, null, null);
     }
 
@@ -195,8 +222,9 @@
         if (_fee > 0 && _feeFactor is null) { _error = "برای کارمزد عامل هزینه را انتخاب کنید."; return; }
         var (fk, fi) = Parse(_from);
         var (tk, ti) = Parse(_to);
-        var request = new SaveTransferRequest(_date, fk, fi, tk, ti, _amount, _fee, _fee > 0 ? _feeFactor?.Id : null,
-            _fee > 0 ? _feeCenterId : null, _refNo, _description);
+        var foreignFee = Fund(_from)?.CurrencyId is not null;
+        var request = new SaveTransferRequest(_date, fk, fi, tk, ti, Currency is null ? _amount : 0, foreignFee ? 0 : _fee, _fee > 0 ? _feeFactor?.Id : null,
+            _fee > 0 ? _feeCenterId : null, _refNo, _description, Currency is short c ? new LineCurrencyInput(c, _fx, _rate) : null, foreignFee ? _fee : 0);
 
         _saving = true;
         if (Id is long id)

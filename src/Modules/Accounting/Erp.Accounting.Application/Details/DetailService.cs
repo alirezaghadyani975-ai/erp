@@ -26,7 +26,8 @@ public sealed record CreateDetailTypeRequest(string Title, string OwnerModule, s
 public sealed record UpdateDetailTypeRequest(string Title, string OwnerModule, PersonKind? PersonKind,
     string CodeFrom, string CodeTo, bool IsActive);
 
-public sealed record DetailAccountDto(int Id, string Code, string Title, short DetailTypeId, int? PersonId, bool IsActive);
+/// <param name="CurrencyId">ارز صندوق یا حساب ارزی؛ ردیف سندش باید همین ارز را داشته باشد.</param>
+public sealed record DetailAccountDto(int Id, string Code, string Title, short DetailTypeId, int? PersonId, bool IsActive, short? CurrencyId = null);
 
 /// <param name="UsageCount">تعداد ردیف‌های سند که این تفصیلی را دارند.</param>
 public sealed record DetailAccountRowDto(int Id, string Code, string Title, int? PersonId, bool IsActive, int UsageCount);
@@ -210,13 +211,13 @@ public class DetailService(IAccountingDbContext db, IAccessControl access, IUnit
             query = query.Where(d => d.Title.Contains(term) || d.Code.StartsWith(term));
 
         return query.OrderBy(d => d.Code).Take(100)
-            .Select(d => new DetailAccountDto(d.Id, d.Code, d.Title, d.DetailTypeId, d.PersonId, d.IsActive))
+            .Select(d => new DetailAccountDto(d.Id, d.Code, d.Title, d.DetailTypeId, d.PersonId, d.IsActive, d.CurrencyId))
             .ToListAsync(ct);
     }
 
     public async Task<DetailAccountDto> GetAccountAsync(int id, CancellationToken ct) =>
         await db.DetailAccounts.AsNoTracking().Where(d => d.Id == id)
-            .Select(d => new DetailAccountDto(d.Id, d.Code, d.Title, d.DetailTypeId, d.PersonId, d.IsActive))
+            .Select(d => new DetailAccountDto(d.Id, d.Code, d.Title, d.DetailTypeId, d.PersonId, d.IsActive, d.CurrencyId))
             .FirstOrDefaultAsync(ct)
         ?? throw new NotFoundException($"تفصیلی {id} پیدا نشد.");
 

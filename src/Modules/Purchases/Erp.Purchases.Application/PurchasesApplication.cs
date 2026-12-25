@@ -29,6 +29,13 @@ public interface IPurchasesDbContext
     IQueryable<PurchaseOrderLineRef> OrderLines { get; }
     IQueryable<ItemSupplyRef> Supply { get; }
 
+    IQueryable<ImportFile> ImportFiles { get; }
+    IQueryable<ImportCost> ImportCosts { get; }
+    IQueryable<ImportCostType> ImportCostTypes { get; }
+    /// <summary>فقط‌خواندنی: معین‌ها و معین‌های الگوی سند خرید خارجی.</summary>
+    IQueryable<ImportAccountRef> Accounts { get; }
+    IQueryable<TemplateAccountRef> TemplateAccounts { get; }
+
     IQueryable<RequesterRef> Employees { get; }
     IQueryable<CenterTitleRef> Centers { get; }
     IQueryable<WarehouseRef> Warehouses { get; }
@@ -107,6 +114,23 @@ public sealed class CenterTitleRef
     public string Title { get; init; } = "";
 }
 
+public sealed class ImportAccountRef
+{
+    public int Id { get; init; }
+    public string Code { get; init; } = "";
+    public string Title { get; init; } = "";
+    /// <summary>سطح اول تفصیلی‌اش گروه «اعتبارات اسنادی» (پرونده خرید خارجی) را می‌پذیرد.</summary>
+    public bool AcceptsImportFile { get; init; }
+}
+
+public sealed class TemplateAccountRef
+{
+    public int Id { get; init; }
+    public string DocType { get; init; } = "";
+    public string LineKey { get; init; } = "";
+    public int? AccountId { get; init; }
+}
+
 public sealed class WarehouseRef
 {
     public int Id { get; init; }
@@ -138,6 +162,10 @@ public static class PurchasePermissions
     public const string InquiryCreate = "pur.inquiry.create";
     public const string InquiryEdit = "pur.inquiry.edit";
     public const string InquiryDelete = "pur.inquiry.delete";
+    public const string ImportView = "pur.import.view";
+    public const string ImportCreate = "pur.import.create";
+    public const string ImportEdit = "pur.import.edit";
+    public const string ImportDelete = "pur.import.delete";
     public const string OrderView = "pur.order.view";
     public const string OrderCreate = "pur.order.create";
     public const string OrderEdit = "pur.order.edit";
@@ -148,6 +176,7 @@ public static class PurchasePermissions
         .Crud("pur.request", "درخواست خرید")
         .Crud("pur.inquiry", "استعلام قیمت خرید")
         .Crud("pur.order", "سفارش خرید")
+        .Crud("pur.import", "خرید خارجی")
         .Crud("pur.invoice", "فاکتور خرید")
         .Crud("pur.return", "برگشت از خرید")
         .Add("pur.report", "گزارش‌های خرید", ("view", "مشاهده"));
@@ -177,7 +206,12 @@ public sealed record PurchaseLineDto(long Id, short RowNo, int ItemId, string It
 public sealed record PurchaseInvoiceDto(long Id, int DocNo, string Date, int SupplierId, string SupplierName, PayableKind PayableKind,
     string? InvoiceNo, string? InvoiceDate, string? SellerTaxId, string? Description,
     decimal GrossAmount, decimal DiscountAmount, decimal NetAmount, decimal VatAmount, decimal Total,
-    List<PurchaseLineDto> Lines, PurchaseVoucherDto? Voucher, int ReturnCount);
+    List<PurchaseLineDto> Lines, PurchaseVoucherDto? Voucher, int ReturnCount)
+{
+    /// <summary>از پرونده خرید خارجی ساخته شده و فقط از همان‌جا عوض می‌شود.</summary>
+    public long? ImportFileId { get; init; }
+    public int? ImportFileNo { get; init; }
+}
 
 /// <param name="IssueLineId">ردیف حواله برگشت از خرید؛ مقدار باید همان حواله باشد.</param>
 public sealed record ReturnLineRequest(long InvoiceLineId, decimal Quantity, long? IssueLineId = null);
@@ -209,6 +243,8 @@ public static class DependencyInjection
         services.AddScoped<PurchaseRequestService>();
         services.AddScoped<PurchaseInquiryService>();
         services.AddScoped<PurchaseOrderService>();
+        services.AddScoped<ImportFileService>();
+        services.AddScoped<ImportCostTypeService>();
         services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, PurchaseReminders>();
         return services;
     }

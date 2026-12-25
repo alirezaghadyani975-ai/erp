@@ -19,7 +19,7 @@
                 @foreach (var b in _boxes)
                 {
                     <tr style="cursor:pointer" @onclick="@(() => OpenAsync("CashBox", b.Id, () => EditBox(_boxes.First(x => x.Id == b.Id))))">
-                        <td class="code">@b.Code</td><td>@b.Title</td><td class="num">@Format.Amount(b.Balance)</td>
+                        <td class="code">@b.Code</td><td>@b.Title</td><td class="num">@Balance(b.Balance, b.CurrencyId, b.CurrencyBalance)</td>
                         <td>@if (!b.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }</td>
                         <td style="text-align:left" @onclick:stopPropagation="true"><MudIconButton Icon="@Icons.Material.Outlined.Delete" Color="Color.Error" Size="Size.Small" OnClick="() => DeleteBox(b)" aria-label="حذف" /></td>
                     </tr>
@@ -36,7 +36,7 @@
                 {
                     <tr style="cursor:pointer" @onclick="@(() => OpenAsync("BankAccount", b.Id, () => EditBank(_banks.First(x => x.Id == b.Id))))">
                         <td class="code">@b.Code</td><td>@b.Title</td><td>@b.BankTitle @b.Branch</td><td class="code">@b.AccountNo</td><td class="code">@b.Iban</td>
-                        <td class="num">@Format.Amount(b.Balance)</td>
+                        <td class="num">@Balance(b.Balance, b.CurrencyId, b.CurrencyBalance)</td>
                         <td>@if (!b.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }</td>
                         <td style="text-align:left" @onclick:stopPropagation="true"><MudIconButton Icon="@Icons.Material.Outlined.Delete" Color="Color.Error" Size="Size.Small" OnClick="() => DeleteBank(b)" aria-label="حذف" /></td>
                     </tr>
@@ -108,6 +108,10 @@
                     </MudRadioGroup>
                 </MudItem>
             }
+            @if (_mode is Mode.Box or Mode.Bank)
+            {
+                <MudItem xs="12"><CurrencySelect Data="_data" @bind-Value="_currency" AllowRial="true" HelperText="بعد از اولین سند عوض نمی‌شود. صندوق و حساب ارزی در معین‌های وجوه ارزی ثبت می‌شود و چک نمی‌پذیرد." /></MudItem>
+            }
             @if (_mode == Mode.Fund)
             {
                 <MudItem xs="12"><PersonPicker @bind-PersonId="_holderId" PersonName="@_holderName" Label="دارنده تنخواه" /></MudItem>
@@ -164,7 +168,18 @@
     private AccountDto? _account;
     private int _sort;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    private CurrencyData _data = CurrencyData.Empty;
+    private short? _currency;
+
+    /// <summary>صندوق ارزی: مانده ارزی و معادل ریالی دفتر.</summary>
+    private MarkupString Balance(decimal rials, short? currency, decimal amount) =>
+        new(currency is null ? Format.Amount(rials) : $"{Format.Amount(amount)} {System.Net.WebUtility.HtmlEncode(_data.Title(currency))}<div class=\"select-hint\">{Format.Amount(rials)} ریال</div>");
+
+    protected override async Task OnInitializedAsync()
+    {
+        _data = await CurrencyData.LoadAsync(Backend, null);
+        await LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
@@ -195,14 +210,14 @@
 
     private void EditBox(CashBoxDto? b)
     {
-        _negative = b?.Negative ?? NegativePolicy.Warn;
+        (_negative, _currency) = (b?.Negative ?? NegativePolicy.Warn, b?.CurrencyId);
         Open(Mode.Box, b is null ? "صندوق جدید" : "ویرایش صندوق", b?.Id, b?.Title, b?.IsActive ?? true, b?.Notes);
     }
 
     private void EditBank(TreasuryBankAccountDto? b)
     {
         (_bankId, _branch, _accountNo, _iban, _accountKind) = (b?.BankId, b?.Branch, b?.AccountNo, b?.Iban, b?.AccountKind ?? BankAccountKind.Current);
-        _negative = b?.Negative ?? NegativePolicy.Warn;
+        (_negative, _currency) = (b?.Negative ?? NegativePolicy.Warn, b?.CurrencyId);
         Open(Mode.Bank, b is null ? "حساب بانکی جدید" : "ویرایش حساب بانکی", b?.Id, b?.Title, b?.IsActive ?? true, b?.Notes);
     }
 
@@ -226,11 +241,11 @@
         switch (_mode)
         {
             case Mode.Box:
-                error = (await Backend.Run<TreasurySetupService, int>(s => s.SaveCashBoxAsync(_editId, new SaveCashBoxRequest(_title!, _active, _notes, _negative), default), _version)).Error;
+                error = (await Backend.Run<TreasurySetupService, int>(s => s.SaveCashBoxAsync(_editId, new SaveCashBoxRequest(_title!, _active, _notes, _negative, _currency), default), _version)).Error;
                 break;
             case Mode.Bank:
                 error = (await Backend.Run<TreasurySetupService, int>(s => s.SaveBankAccountAsync(_editId,
-                    new SaveTreasuryBankAccountRequest(_title!, _bankId, _branch, _accountNo, _iban, _accountKind, _active, _notes, _negative), default), _version)).Error;
+                    new SaveTreasuryBankAccountRequest(_title!, _bankId, _branch, _accountNo, _iban, _accountKind, _active, _notes, _negative, _currency), default), _version)).Error;
                 break;
             case Mode.Fund:
                 error = (await Backend.Run<TreasurySetupService, int>(s => s.SaveImprestFundAsync(_editId,

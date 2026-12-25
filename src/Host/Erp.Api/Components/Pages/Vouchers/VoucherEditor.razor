@@ -148,6 +148,7 @@ else
                             <td class="col-account">
                                 <div class="line-account"><span class="code">@line.Account?.Code</span> @line.Account?.Title</div>
                                 <div class="line-details-text">
+                                    @if (line.Currency is not null) { <span>@Format.Amount(line.Fx) @_data.Title(line.Currency)@(line.Rate > 0 ? $" × {Format.Amount(line.Rate)}" : "")</span> }
                                     @foreach (var d in line.Details.Where(d => d is not null)) { <span><span class="code">@d!.Code</span> @d.Title</span> }
                                 </div>
                             </td>
@@ -158,7 +159,7 @@ else
                         </tr>
                         continue;
                     }
-                    var detailed = line.Account is { DetailLevels.Count: > 0 };
+                    var detailed = line.Account is { DetailLevels.Count: > 0 } || line.Currency is not null;
                     <tr @key="line.Key" class="@(detailed ? "has-details" : null)">
                         <td class="row-no">@rowNo</td>
                         <td class="col-account">
@@ -183,22 +184,35 @@ else
                                 <MudIconButton Icon="@Icons.Material.Outlined.Balance" Size="Size.Small"
                                                OnClick="() => Balance(line)" data-balance aria-label="تراز کردن با این ردیف" />
                             </MudTooltip>
+                            @if (_data.List.Any(c => c.IsActive))
+                            {
+                                <MudTooltip Text="@(line.Currency is null ? "مبلغ ارزی برای این ردیف" : "حذف مبلغ ارزی این ردیف")">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.CurrencyExchange" Size="Size.Small" Color="@(line.Currency is null ? Color.Default : Color.Primary)"
+                                                   OnClick="() => ToggleCurrency(line)" aria-label="مبلغ ارزی ردیف" />
+                                </MudTooltip>
+                            }
                             <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error"
                                            OnClick="() => RemoveLine(line)" aria-label="حذف ردیف" />
                         </td>
                     </tr>
-                    @if (line.Account is { DetailLevels.Count: > 0 } account)
+                    @if (detailed)
                     {
                         <tr @key="@($"{line.Key}-d")" class="line-details">
                             <td></td>
                             <td colspan="5">
                                 <div class="detail-chip-row">
-                                    @foreach (var level in account.DetailLevels.OrderBy(l => l.LevelNo))
+                                    @if (line.Currency is not null)
+                                    {
+                                        <CurrencySelect Data="_data" Value="line.Currency" ValueChanged="c => { line.Currency = c; line.Rate = _data.Rate(c); ApplyCurrency(line); }" />
+                                        <MudNumericField T="decimal" Value="line.Fx" ValueChanged="v => { line.Fx = v; ApplyCurrency(line); }" Label="مبلغ ارز" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                        <MudNumericField T="decimal" Value="line.Rate" ValueChanged="v => { line.Rate = v; ApplyCurrency(line); }" Label="نرخ (ریال)" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                    }
+                                    @foreach (var level in line.Account?.DetailLevels.OrderBy(l => l.LevelNo) ?? Enumerable.Empty<DetailLevelDto>())
                                     {
                                         var idx = level.LevelNo - 1;
-                                        <DetailPicker Value="line.Details[idx]" ValueChanged="d => line.Details[idx] = d"
+                                        <DetailPicker Value="line.Details[idx]" ValueChanged="d => DetailChanged(line, idx, d)"
                                                       AllowedTypeIds="level.DetailTypeIds" RoleIds="level.RoleIds"
-                                                      CostNature="account.CostNature" CostFunction="account.CostFunction"
+                                                      CostNature="line.Account!.CostNature" CostFunction="line.Account.CostFunction"
                                                       Label="@($"تفصیلی {level.LevelNo}")" Required="level.IsRequired" />
                                     }
                                 </div>
@@ -425,6 +439,7 @@ else
         _loadedId = Id;
         _loading = true;
         _error = null;
+        _data = await CurrencyData.LoadAsync(Backend, null);
 
         var years = await Backend.Run<FiscalYearService, List<FiscalYearDto>>(s => s.GetAllAsync(default));
         _years = years.Value ?? [];
@@ -485,7 +500,14 @@ else
                 Account = accounts.GetValueOrDefault(l.AccountCode),
                 Description = l.Description,
                 Debit = l.Debit,
-                Credit = l.Credit
+                Credit = l.Credit,
+                Currency = l.CurrencyCode is null ? null : _data.List.FirstOrDefault(c => c.Code == l.CurrencyCode)?.Id,
+                Fx = l.CurrencyAmount ?? 0,
+                Rate = l.ExchangeRate ?? 0,
+                Quantity = l.Quantity,
+                UnitId = l.UnitId,
+                FollowUpNo = l.FollowUpNo,
+                FollowUpDate = l.FollowUpDate
             };
             for (var i = 0; i < l.Details.Count && i < 6; i++)
                 if (l.Details[i] is { } d) model.Details[i] = new DetailAccountDto(d.Id, d.Code, d.Title, 0, null, true);
@@ -503,6 +525,30 @@ else
     {
         line.Account = account;
         Array.Clear(line.Details);
+    }
+
+    private CurrencyData _data = CurrencyData.Empty;
+
+    /// <summary>صندوق یا حساب ارزی بدون مبلغ همان ارز ثبت نمی‌شود؛ ارزش خودکار می‌آید.</summary>
+    private void DetailChanged(LineModel line, int index, DetailAccountDto? detail)
+    {
+        line.Details[index] = detail;
+        if (detail?.CurrencyId is short c && line.Currency != c) (line.Currency, line.Rate) = (c, _data.Rate(c));
+    }
+
+    private void ToggleCurrency(LineModel line)
+    {
+        if (line.Currency is not null) { (line.Currency, line.Fx, line.Rate) = (null, 0, 0); return; }
+        line.Currency = _data.List.First(c => c.IsActive).Id;
+        line.Rate = _data.Rate(line.Currency);
+    }
+
+    /// <summary>معادل ریالی در همان طرفی می‌نشیند که مبلغ دارد؛ ردیف خالی بدهکار می‌شود.</summary>
+    private static void ApplyCurrency(LineModel line)
+    {
+        if (line.Fx <= 0 || line.Rate <= 0) return;
+        var rials = CurrencyMath.Rials(line.Fx, line.Rate);
+        if (line.Credit > 0) line.Credit = rials; else line.Debit = rials;
     }
 
     private static void SetDebit(LineModel line, decimal value)
@@ -530,7 +576,7 @@ else
 
     private static readonly PasteColumn[] PasteColumns =
         [new("کد حساب", "معین", "حساب", "کد معین"), .. Enumerable.Range(1, 6).Select(i => new PasteColumn($"تفصیلی {i}", $"کد تفصیلی {i}")),
-         new("شرح", "شرح ردیف"), new("بدهکار"), new("بستانکار")];
+         new("شرح", "شرح ردیف"), new("بدهکار"), new("بستانکار"), new("ارز"), new("مبلغ ارزی"), new("نرخ ارز")];
 
     private readonly Dictionary<string, AccountDto?> _pasteAccounts = [];
     private readonly Dictionary<string, DetailAccountDto?> _pasteDetails = [];
@@ -545,6 +591,7 @@ else
         var line = new LineModel { Account = account, Description = row.Text("شرح"), Debit = row.Number("بدهکار") ?? 0, Credit = row.Number("بستانکار") ?? 0 };
         if (line.Debit < 0 || line.Credit < 0) throw new FormatException("مبلغ منفی پذیرفته نیست.");
         if (line.Debit > 0 && line.Credit > 0) throw new FormatException("ردیف هم بدهکار دارد هم بستانکار.");
+        if (_data.FromRow(row, line.Debit + line.Credit) is { } fx) (line.Currency, line.Fx, line.Rate) = (fx.Currency.Id, fx.Amount, fx.Rate);
         for (var i = 1; i <= 6; i++)
         {
             if (row.Code($"تفصیلی {i}") is not { } detail) continue;
@@ -576,7 +623,9 @@ else
                 var maxLevel = l.Account?.DetailLevels.Select(d => d.LevelNo).DefaultIfEmpty(0).Max() ?? 0;
                 var details = l.Details.Take(maxLevel).Select(d => d?.Code).ToList();
                 return new VoucherLineRequest(l.Account?.Code ?? "", details, l.Debit, l.Credit,
-                    string.IsNullOrWhiteSpace(l.Description) ? null : l.Description);
+                    string.IsNullOrWhiteSpace(l.Description) ? null : l.Description,
+                    l.Currency is null ? null : _data.List.FirstOrDefault(c => c.Id == l.Currency)?.Code, l.Currency is null ? null : l.Fx, l.Currency is null ? null : l.Rate,
+                    l.Quantity, l.UnitId, l.FollowUpNo, l.FollowUpDate);
             })
             .ToList();
         return new SaveVoucherRequest(_yearId, _date ?? "", _description, lines);
@@ -681,5 +730,13 @@ else
         public string? Description { get; set; }
         public decimal Debit { get; set; }
         public decimal Credit { get; set; }
+        public short? Currency { get; set; }
+        public decimal Fx { get; set; }
+        public decimal Rate { get; set; }
+        // این فرم این‌ها را نشان نمی‌دهد، ولی نباید با ذخیره از بین بروند.
+        public decimal? Quantity { get; set; }
+        public short? UnitId { get; set; }
+        public string? FollowUpNo { get; set; }
+        public string? FollowUpDate { get; set; }
     }
 }

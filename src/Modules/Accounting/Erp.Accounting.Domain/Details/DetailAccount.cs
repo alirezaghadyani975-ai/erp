@@ -55,6 +55,17 @@ public class DetailAccount : AggregateRoot<int>
         CostFunction = function;
     }
 
+    /// <summary>صندوق یا حساب بانکی ارزی: هر ردیف سند باید مبلغ همین ارز را داشته باشد؛ خالی = ریالی.</summary>
+    public short? CurrencyId { get; private set; }
+
+    /// <param name="used">گردش دارد؛ ارزش دیگر عوض نمی‌شود.</param>
+    public void SetCurrency(short? currencyId, bool used)
+    {
+        if (currencyId == CurrencyId) return;
+        if (used) throw new DomainException($"«{Title}» در سند استفاده شده است و ارزش عوض نمی‌شود؛ یک صندوق یا حساب تازه تعریف کنید.");
+        CurrencyId = currencyId;
+    }
+
     public void Rename(string title) =>
         Title = string.IsNullOrWhiteSpace(title) ? throw new DomainException("عنوان الزامی است.") : PersianText.Normalize(title);
 

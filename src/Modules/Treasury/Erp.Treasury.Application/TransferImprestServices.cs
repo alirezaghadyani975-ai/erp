@@ -11,15 +11,20 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Treasury.Application;
 
 public sealed record SaveTransferRequest(string Date, FundKind FromKind, int FromId, FundKind ToKind, int ToId, decimal Amount,
-    decimal Fee, int? FeeFactorId, int? FeeCenterId, string? RefNo, string? Description);
+    decimal Fee, int? FeeFactorId, int? FeeCenterId, string? RefNo, string? Description, LineCurrencyInput? Currency = null, decimal CurrencyFee = 0);
 
 public sealed record TransferDto(long Id, int DocNo, string Date, FundKind FromKind, int FromId, string FromTitle, FundKind ToKind,
     int ToId, string ToTitle, decimal Amount, decimal Fee, int? FeeFactorId, int? FeeCenterId, string? RefNo, string? Description,
-    TreasuryVoucherDto? Voucher);
+    TreasuryVoucherDto? Voucher)
+{
+    /// <summary>مبلغ ارز و نرخ وقتی مبدأ یا مقصد ارزی است؛ Amount و Fee معادل ریالی‌اند.</summary>
+    public LineCurrencyInput? Currency { get; init; }
+    public decimal CurrencyFee { get; init; }
+}
 
 /// <summary>انتقال وجه بین صندوق، حساب بانکی و تنخواه‌گردان (مثلاً شارژ تنخواه یا واریز صندوق به بانک).</summary>
 public class TransferService(ITreasuryDbContext db, IVoucherPosting posting, IUnitOfWork uow, ICurrentUser user, TimeProvider clock,
-    IAccessControl access)
+    IAccessControl access, ICurrencies currencies)
 {
     public async Task<List<TransferDto>> ListAsync(string? fromDate, string? toDate, CancellationToken ct)
     {
@@ -99,13 +104,28 @@ public class TransferService(ITreasuryDbContext db, IVoucherPosting posting, IUn
         if (!titles.ContainsKey((r.FromKind, r.FromId))) throw new DomainException("مبدأ انتخاب نشده یا غیرفعال است.");
         if (!titles.ContainsKey((r.ToKind, r.ToId))) throw new DomainException("مقصد انتخاب نشده یا غیرفعال است.");
         int? center = r.FeeCenterId;
-        if (r.Fee > 0 && r.FeeFactorId is int f)
+        if ((r.Fee > 0 || r.CurrencyFee > 0) && r.FeeFactorId is int f)
         {
             var factor = await db.Factors.FirstOrDefaultAsync(x => x.Id == f, ct) ?? throw new DomainException("عامل هزینه کارمزد پیدا نشد.");
             if (factor.Nature == CostNature.Finance) center = null;
             else if (center is null) throw new DomainException($"برای عامل «{factor.Title}» مرکز هزینه کارمزد را انتخاب کنید.");
         }
-        t.Set(PersianDate.Parse(r.Date), r.FromKind, r.FromId, r.ToKind, r.ToId, r.Amount, r.Fee, r.FeeFactorId, center, r.RefNo, r.Description);
+        var funds = await FundCurrencies.LoadAsync(db, currencies, [(r.FromKind, r.FromId), (r.ToKind, r.ToId)], ct);
+        var (from, to) = (funds[r.FromKind, r.FromId], funds[r.ToKind, r.ToId]);
+        if (from is not null && to is not null && from != to) throw new DomainException("تبدیل مستقیم دو ارز ثبت نمی‌شود؛ اول ارز مبدأ را به ریال بفروشید، بعد ارز مقصد را بخرید.");
+        if ((from ?? to) is not short currency)
+        {
+            if (r.Currency is not null) throw new DomainException("مبدأ و مقصد هر دو ریالی‌اند؛ مبلغ ارز لازم نیست.");
+            t.Set(PersianDate.Parse(r.Date), r.FromKind, r.FromId, r.ToKind, r.ToId, r.Amount, r.Fee, r.FeeFactorId, center, r.RefNo, r.Description);
+            return;
+        }
+        var info = await currencies.DemandAsync(currency, true, ct);
+        if (r.Currency is not { } c || c.CurrencyId != currency) throw new DomainException($"مبلغ و نرخ {info.Title} را وارد کنید.");
+        if (c.Amount <= 0 || c.Rate <= 0) throw new DomainException($"مبلغ و نرخ {info.Title} باید بزرگتر از صفر باشد.");
+        // کارمزد از مبدأ کم می‌شود، پس به ارز مبدأ است
+        var fee = from is null ? r.Fee : CurrencyMath.Rials(r.CurrencyFee, c.Rate);
+        t.Set(PersianDate.Parse(r.Date), r.FromKind, r.FromId, r.ToKind, r.ToId, CurrencyMath.Rials(c.Amount, c.Rate), fee, r.FeeFactorId, center, r.RefNo, r.Description,
+            new LineCurrency(currency, c.Amount, c.Rate), from is null ? 0 : r.CurrencyFee);
     }
 
     private async Task<PostingRequest> PostingRequestAsync(Transfer t, CancellationToken ct)
@@ -113,10 +133,12 @@ public class TransferService(ITreasuryDbContext db, IVoucherPosting posting, IUn
         var titles = await FundTitlesAsync(ct);
         var from = titles[(t.FromKind, t.FromId)];
         var to = titles[(t.ToKind, t.ToId)];
+        var funds = await FundCurrencies.LoadAsync(db, currencies, [(t.FromKind, t.FromId), (t.ToKind, t.ToId)], ct);
+        PostingCurrency? Currency(decimal? amount) => t.CurrencyId is short c ? new(c, amount!.Value, t.ExchangeRate!.Value) : null;
         var lines = new List<PostingLine>
         {
-            new(Key(t.ToKind), t.Amount, [Detail(t.ToKind, t.ToId)], $"انتقال از {from}", FollowUpNo: t.RefNo),
-            new(Key(t.FromKind), -(t.Amount + t.Fee), [Detail(t.FromKind, t.FromId)], $"انتقال به {to}", FollowUpNo: t.RefNo)
+            FundCurrencies.Fund(funds, t.ToKind, t.ToId, t.Amount, Currency(t.CurrencyAmount), $"انتقال از {from}", t.RefNo),
+            FundCurrencies.Fund(funds, t.FromKind, t.FromId, -(t.Amount + t.Fee), Currency(t.CurrencyAmount + t.CurrencyFee), $"انتقال به {to}", t.RefNo)
         };
         if (t.Fee > 0)
             lines.Add(new PostingLine("fee", t.Fee, t.FeeCenterId is int fc
@@ -155,7 +177,7 @@ public class TransferService(ITreasuryDbContext db, IVoucherPosting posting, IUn
     private static TransferDto ToDto(Transfer t, Dictionary<(FundKind, int), string> titles, PostedVoucher? v) =>
         new(t.Id, t.DocNo, PersianDate.ToPersian(t.DocDate), t.FromKind, t.FromId, titles.GetValueOrDefault((t.FromKind, t.FromId), "?"),
             t.ToKind, t.ToId, titles.GetValueOrDefault((t.ToKind, t.ToId), "?"), t.Amount, t.Fee, t.FeeFactorId, t.FeeCenterId, t.RefNo, t.Description,
-            TreasuryText.Voucher(v));
+            TreasuryText.Voucher(v)) { Currency = FundCurrencies.Input(t.CurrencyId, t.CurrencyAmount, t.ExchangeRate), CurrencyFee = t.CurrencyFee };
 }
 
 /// <summary>ردیف صورت‌هزینه: هزینه (عامل + مرکز + ارزش افزوده) یا پرداخت به طرف حساب (نوع پرداخت + شخص).</summary>

@@ -16,6 +16,18 @@ public class PurchaseOrder : TradeOrder<PurchaseOrderLine>
     /// <summary>شماره پیش‌فاکتور فروشنده.</summary>
     public string? SupplierRef { get; private set; }
 
+    /// <summary>سفارش خارجی: همه مبلغ‌ها به این ارز است؛ خالی = ریال. نرخ فقط برای معادل ریالی و پیشنهاد فی است.</summary>
+    public short? CurrencyId { get; private set; }
+    public decimal? ExchangeRate { get; private set; }
+    protected override int Decimals => CurrencyId is null ? 0 : 2;
+
+    /// <summary>پیش از ردیف‌ها، چون گرد کردن مبلغ‌ها به ارز بستگی دارد.</summary>
+    public void SetCurrency(short? currencyId, decimal? rate)
+    {
+        if (currencyId is not null && rate is not > 0) throw new DomainException("نرخ ارز سفارش را وارد کنید.");
+        (CurrencyId, ExchangeRate) = (currencyId, currencyId is null ? null : Math.Round(rate!.Value, 6));
+    }
+
     public void SetHeader(DateOnly date, DateOnly? delivery, int supplierId, int warehouseId, long? inquiryId, string? supplierRef, string? description, string? terms)
     {
         if (supplierId <= 0) throw new DomainException("فروشنده الزامی است.");

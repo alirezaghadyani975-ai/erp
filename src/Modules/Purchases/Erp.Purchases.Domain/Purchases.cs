@@ -16,6 +16,9 @@ public enum PayableKind : byte
 public sealed record PurchaseLineInput(int ItemId, decimal Quantity, decimal UnitPrice, decimal Discount, decimal VatAmount, string? Description,
     long ReceiptLineId);
 
+/// <param name="Amount">بهای تمام‌شده ریالی ردیف: سهم فاکتور خارجی و هزینه‌ها.</param>
+public sealed record ImportedLineInput(int ItemId, decimal Quantity, decimal Amount, long ReceiptLineId);
+
 /// <summary>
 /// فاکتور خرید داخلی کالا (pur.PurchaseInvoices). بدهکار معین خرید (موجودی) گروه هر کالا و ارزش افزوده دریافتنی،
 /// بستانکار تأمین‌کننده. با ثبت، اصلاح و حذف آن سند حسابداری‌اش خودکار صادر، اصلاح و حذف می‌شود.
@@ -97,6 +100,20 @@ public class PurchaseInvoice : AggregateRoot<long>
         GrossAmount = _lines.Sum(l => l.Amount + l.Discount);
         DiscountAmount = _lines.Sum(l => l.Discount);
         VatAmount = _lines.Sum(l => l.VatAmount);
+    }
+
+    /// <summary>پرونده خرید خارجی که این فاکتور از آن ساخته شده؛ بستانکارش معین‌های پرونده است و فقط از همان پرونده عوض می‌شود.</summary>
+    public long? ImportFileId { get; private set; }
+
+    public void SetImport(long fileId, IReadOnlyList<ImportedLineInput> lines)
+    {
+        Lines2.CheckCount(lines.Count, "کالا");
+        ImportFileId = fileId;
+        _lines.Clear();
+        short row = 0;
+        foreach (var l in lines)
+            _lines.Add(new PurchaseInvoiceLine(++row, l.ItemId, l.Quantity, Math.Round(l.Amount / l.Quantity, 4), 0, l.Amount, 0, null, l.ReceiptLineId));
+        (GrossAmount, DiscountAmount, VatAmount) = (_lines.Sum(l => l.Amount), 0, 0);
     }
 
     public void ClearLines() => _lines.Clear();

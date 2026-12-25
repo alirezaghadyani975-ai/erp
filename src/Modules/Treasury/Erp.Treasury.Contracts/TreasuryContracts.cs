@@ -9,7 +9,9 @@ public enum InvoiceKind : byte
     /// <summary>خرید نسیه یا مخارج بعدی دارایی ثابت (ast.AssetDocs).</summary>
     AssetPurchase = 4,
     /// <summary>فروش دارایی ثابت (ast.AssetDocs)؛ با دریافت تسویه می‌شود.</summary>
-    AssetSale = 5
+    AssetSale = 5,
+    /// <summary>هزینه ریالی پرونده خرید خارجی (pur.ImportCosts).</summary>
+    ImportCost = 6
 }
 
 /// <summary>

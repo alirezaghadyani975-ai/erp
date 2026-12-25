@@ -1,0 +1,580 @@
+@page "/purchases/imports/new"
+@page "/purchases/imports/{Id:long}"
+@using Erp.Purchases.Domain
+@using PayableKind = Erp.Purchases.Domain.PayableKind
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="@Heading" />
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
+<FormWithList Title="خرید خارجی" Find="LoadSideAsync" NewUrl="/purchases/imports/new" CurrentUrl="@SelfUrl" Version="_listVersion">
+<FormToolbar Title="@Heading" Permission="pur.import" AuditEntity="ImportFile" AuditId="Id" IsNew="IsNew" Editing="_editing" CanEdit="LockReason is null" CanDelete="LockReason is null" Busy="_saving"
+             LockReason="@LockReason" Version="_version" SaveText="@(_invoiceDate is null ? "ذخیره" : "ذخیره و صدور سند")"
+             OnNew="@(() => Tabs.Go("/purchases/imports/new"))" OnEdit="() => _editing = true" OnSave="SaveAsync" OnCancel="CancelAsync" OnDelete="DeleteAsync">
+    <Chips>
+        @if (_dto is { } d)
+        {
+            <ImportState Stage="d.Stage" Outdated="d.Outdated" />
+            @if (d.Voucher is { } v) { <VoucherChip Id="v.VoucherId" TempNo="v.TempNo" Status="v.Status" /> }
+            @if (d.OrderId is long o) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/purchases/orders/{o}"))">سفارش @Format.No(d.OrderNo ?? 0)</MudLink> }
+            @if (d.PurchaseInvoice is { } i) { <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/purchases/{i.Id}"))">فاکتور خرید @Format.No(i.DocNo)</MudLink> }
+        }
+    </Chips>
+    <Extra>
+        @if (_dto is { } f && !_editing)
+        {
+            <IfAllowed Permission="@PurchasePermissions.ImportEdit">
+                @if (f.Stage == ImportStage.Invoiced)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Warehouse" OnClick="OpenReceiveAsync" Disabled="_saving">ورود به انبار</MudButton>
+                }
+                @if (f.Stage == ImportStage.Received)
+                {
+                    <MudButton Variant="@(f.Outdated ? Variant.Filled : Variant.Outlined)" Color="@(f.Outdated ? Color.Primary : Color.Default)" StartIcon="@Icons.Material.Outlined.Calculate" OnClick="OpenReceiveAsync" Disabled="_saving">محاسبه دوباره بها</MudButton>
+                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Undo" OnClick="UndoAsync" Disabled="_saving">برگشت ورود به انبار</MudButton>
+                }
+            </IfAllowed>
+        }
+    </Extra>
+</FormToolbar>
+<FormDraft Owner="this" Title="@Heading" Locked="@(LockReason is not null)" Restored="() => _editing = true"
+           Fields="@([nameof(_version), nameof(_date), nameof(_supplierId), nameof(_supplierName), nameof(_currency), nameof(_orderId), nameof(_orderNo), nameof(_registrationNo), nameof(_incoterm), nameof(_invoiceNo), nameof(_invoiceDate), nameof(_rate), nameof(_description), nameof(_lines)])" />
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+@if (_dto is { Outdated: true } && !_editing)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">بعد از ورود کالا به انبار، هزینه‌ای اضافه، اصلاح یا حذف شده است. «محاسبه دوباره بها» فاکتور خرید این پرونده را با بهای تازه بازنویسی می‌کند.</MudAlert>
+}
+@if (_dto?.LandedError is { } landed) { <MudAlert Severity="Severity.Warning" Class="mb-3">بهای تمام‌شده حساب نشد: @landed</MudAlert> }
+
+<div class="@(ReadOnly ? "view-mode" : null)">
+<MudPaper Class="pa-4 mb-3" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="6" md="3"><PersianDateField @bind-Value="_date" Label="تاریخ پرونده" Required="true" Disabled="ReadOnly" ShowErrors="_check" /></MudItem>
+        <MudItem xs="12" md="6"><PersonPicker @bind-PersonId="_supplierId" PersonName="@_supplierName" NewRole="supplier" Label="فروشنده خارجی" Required="true" ShowErrors="_check" Disabled="@(ReadOnly || _orderId is not null)" /></MudItem>
+        <MudItem xs="12" sm="6" md="3"><CurrencySelect Data="_data" @bind-Value="_currency" ShowErrors="_check" Disabled="@(ReadOnly || _orderId is not null)" /></MudItem>
+        <MudItem xs="12" sm="6" md="3"><MudTextField @bind-Value="_registrationNo" Label="شماره ثبت سفارش" MaxLength="50" Class="code" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" sm="6" md="3"><MudTextField @bind-Value="_incoterm" Label="شرایط تحویل" Placeholder="مثل CFR یا FOB" MaxLength="20" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" md="6"><MudTextField @bind-Value="_description" Label="شرح" MaxLength="500" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+    </MudGrid>
+    <MudDivider Class="my-3" />
+    <MudText Typo="Typo.subtitle1" Class="mb-1"><b>فاکتور فروشنده</b> <span class="select-hint">تا فاکتور نیامده خالی بماند؛ با تاریخ و نرخ، سند «کالای در راه» و بدهی ارزی صادر می‌شود.</span></MudText>
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="4" md="3"><MudTextField @bind-Value="_invoiceNo" Label="شماره فاکتور خارجی" MaxLength="50" Class="code" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        <MudItem xs="12" sm="4" md="3"><PersianDateField @bind-Value="_invoiceDate" Label="تاریخ فاکتور (انتقال مالکیت)" Disabled="ReadOnly" /></MudItem>
+        <MudItem xs="12" sm="4" md="3"><MudNumericField T="decimal?" @bind-Value="_rate" Label="نرخ ارز (ریال)" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        @if (!ReadOnly)
+        {
+            <MudItem xs="12" md="3" Class="d-flex align-end">
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.AutoFixHigh" OnClick="SuggestRateAsync" Disabled="@(_supplierId is null || _currency is null || _invoiceDate is null || Total == 0)">پیشنهاد نرخ</MudButton>
+            </MudItem>
+            @if (_rateText is not null) { <MudItem xs="12"><MudText Typo="Typo.caption" Color="Color.Secondary">@_rateText</MudText></MudItem> }
+        }
+    </MudGrid>
+</MudPaper>
+
+<MudPaper Class="pa-3 mb-3" Elevation="1" Style="overflow-x:auto">
+    <MudText Typo="Typo.subtitle1" Class="mb-2"><b>کالاها</b></MudText>
+    <table class="voucher-grid trade-lines">
+        <thead>
+            <tr>
+                <th style="width:24px">#</th>
+                <th style="min-width:200px">کالا</th>
+                <th style="width:120px">مقدار</th>
+                <th style="width:140px">فی (@(_currency is null ? "ارز" : _data.Title(_currency)))</th>
+                <th style="width:130px" class="num">مبلغ</th>
+                <th style="width:120px">وزن کل ردیف</th>
+                @if (Landed)
+                {
+                    <th style="width:150px" class="num">بهای تمام‌شده (ریال)</th>
+                    <th style="width:130px" class="num">بهای هر واحد</th>
+                }
+                else { <th style="min-width:130px">شرح</th> }
+                <th style="width:36px"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var (line, i) in _lines.Select((l, i) => (l, i)))
+            {
+                <tr @key="line">
+                    <td class="code">@(i + 1)</td>
+                    <td><ItemPicker Value="line.Item" ValueChanged="it => line.Item = it" Items="_items" Filter="@(x => x.Kind == ItemKind.Goods)" Disabled="ReadOnly" ShowErrors="_check" /></td>
+                    <td>
+                        <MudNumericField T="decimal" @bind-Value="line.Quantity" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="مقدار" />
+                        <span class="select-hint">@line.Item?.UnitTitle</span>
+                    </td>
+                    <td><MudNumericField T="decimal" @bind-Value="line.UnitPrice" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="فی ارزی" /></td>
+                    <td class="num">@Format.Amount(line.Amount)</td>
+                    <td><MudNumericField T="decimal?" @bind-Value="line.Weight" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="وزن" /></td>
+                    @if (Landed)
+                    {
+                        <td class="num"><b>@Format.Amount(line.Landed ?? 0)</b></td>
+                        <td class="num">@(line.Quantity > 0 ? Format.Amount(Math.Round((line.Landed ?? 0) / line.Quantity, 0)) : "")</td>
+                    }
+                    else { <td><MudTextField @bind-Value="line.Description" MaxLength="500" Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="شرح ردیف" /></td> }
+                    <td>
+                        @if (!ReadOnly) { <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" Disabled="_lines.Count == 1" OnClick="() => _lines.RemoveAll(l => ReferenceEquals(l, line))" aria-label="حذف ردیف" /> }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (!ReadOnly)
+    {
+        <MudStack Row="true" Spacing="1" Class="mt-1">
+            <MudButton data-add-line Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="() => _lines.Add(new())">ردیف جدید</MudButton>
+            <PasteLines TLine="LineModel" Columns="PasteColumns" Parse="ParseLine" OnAdd="AddPasted" />
+        </MudStack>
+    }
+    <MudDivider Class="my-3" />
+    <TotalsBar Items="Totals" Total="Total" TotalLabel="جمع فاکتور خارجی" Currency="@_data.Title(_currency)" ShowZero="false" />
+</MudPaper>
+</div>
+
+@if (_dto is { } file && !_editing)
+{
+    <MudPaper Class="pa-3 mb-3" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+            <MudText Typo="Typo.subtitle1"><b>هزینه‌های پرونده</b> <span class="select-hint">حمل، بیمه، گمرک، ترخیص و ... هر کدام سند خودش را دارد.</span></MudText>
+            <MudSpacer />
+            <IfAllowed Permission="@PurchasePermissions.ImportEdit"><MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => OpenCost(null)">هزینه جدید</MudButton></IfAllowed>
+        </MudStack>
+        <MudTable SortLabel="مرتب‌سازی" T="ImportCostDto" Items="file.Costs" Dense="true" Hover="true" Elevation="0" RowsPerPage="ListPager.PageSize">
+            <HeaderContent>
+                <MudTh><MudTableSortLabel T="ImportCostDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="ImportCostDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="ImportCostDto" SortBy="@(x => x.TypeTitle)">نوع هزینه</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="ImportCostDto" SortBy="@(x => x.SupplierName)">طرف حساب</MudTableSortLabel></MudTh>
+                <MudTh>تقسیم با</MudTh>
+                <MudTh Class="num">مبلغ ارزی</MudTh>
+                <MudTh Class="num"><MudTableSortLabel T="ImportCostDto" SortBy="@(x => x.Amount)">مبلغ (ریال)</MudTableSortLabel></MudTh>
+                <MudTh Class="num">ارزش افزوده</MudTh>
+                <MudTh>سند</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd><span class="code">@Format.No(context.DocNo)</span></MudTd>
+                <MudTd><span class="code">@context.Date</span></MudTd>
+                <MudTd>@context.TypeTitle @if (context.Description is not null) { <span class="select-hint">@context.Description</span> }</MudTd>
+                <MudTd>@context.SupplierName</MudTd>
+                <MudTd>@Titles.Of(context.Basis)</MudTd>
+                <MudTd Class="num">@if (context.CurrencyId is not null) { <span>@Format.Amount(context.CurrencyAmount ?? 0) @_data.Title(context.CurrencyId)</span> }</MudTd>
+                <MudTd Class="num">@Format.Amount(context.Amount)</MudTd>
+                <MudTd Class="num">@(context.VatAmount == 0 ? "" : Format.Amount(context.VatAmount))</MudTd>
+                <MudTd>@if (context.Voucher is { } cv) { <VoucherChip Id="cv.VoucherId" TempNo="cv.TempNo" Status="cv.Status" /> }</MudTd>
+                <MudTd>
+                    <IfAllowed Permission="@PurchasePermissions.ImportEdit">
+                        <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="() => OpenCost(context)" Disabled="context.Voucher?.Status == 3" aria-label="@($"اصلاح {context.TypeTitle}")" />
+                        <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteCostAsync(context)" Disabled="context.Voucher?.Status == 3" aria-label="@($"حذف {context.TypeTitle}")" />
+                    </IfAllowed>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent><MudText Class="pa-3" Color="Color.Secondary">هنوز هزینه‌ای ثبت نشده است.</MudText></NoRecordsContent>
+            <PagerContent><ListPager Count="file.Costs.Count" /></PagerContent>
+        </MudTable>
+        @if (file.Rials + file.CostTotal > 0)
+        {
+            <MudDivider Class="my-3" />
+            <TotalsBar Items="@([("بهای فاکتور خارجی", file.Rials), ("هزینه‌ها", file.CostTotal)])" Total="file.Rials + file.CostTotal" TotalLabel="بهای تمام‌شده محموله" />
+        }
+    </MudPaper>
+}
+</FormWithList>
+
+<MudDialog @bind-Visible="_costOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true, BackdropClick = false }">
+    <TitleContent><MudText Typo="Typo.h6">@(_cost.Id is null ? "هزینه جدید پرونده" : $"هزینه {Format.No(_cost.No)}")</MudText></TitleContent>
+    <DialogContent>
+        @if (_costError is not null) { <MudAlert Severity="Severity.Error" Class="mb-3" Dense="true">@_costError</MudAlert> }
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="4">
+                <MudSelect T="short?" Value="_cost.TypeId" ValueChanged="CostTypeChanged" Label="نوع هزینه" Required="true" RequiredError="نوع هزینه را انتخاب کنید." Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var t in _types.Where(t => t.IsActive || t.Id == _cost.TypeId)) { <MudSelectItem T="short?" Value="t.Id">@t.Title</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="4"><PersianDateField @bind-Value="_cost.Date" Label="تاریخ" Required="true" /></MudItem>
+            <MudItem xs="12" sm="4">
+                <MudSelect T="AllocationBasis" @bind-Value="_cost.Basis" Label="تقسیم بین کالاها با" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var b in Enum.GetValues<AllocationBasis>()) { <MudSelectItem T="AllocationBasis" Value="b">@Titles.Of(b)</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="8"><PersonPicker @key="_costKey" @bind-PersonId="_cost.SupplierId" PersonName="@_cost.SupplierName" NewRole="supplier" Label="طرف حساب (گمرک، بیمه، شرکت حمل، ...)" Required="true" /></MudItem>
+            <MudItem xs="12" sm="4"><MudTextField @bind-Value="_cost.InvoiceNo" Label="شماره صورتحساب یا سند" MaxLength="50" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            <MudItem xs="12" sm="4"><CurrencySelect Data="_data" Value="_cost.Currency" ValueChanged="c => { _cost.Currency = c; _cost.Rate = _data.Rate(c); }" AllowRial="true" /></MudItem>
+            @if (_cost.Currency is null)
+            {
+                <MudItem xs="12" sm="8"><MudNumericField T="decimal" @bind-Value="_cost.Amount" Label="مبلغ بدون ارزش افزوده (ریال)" Format="#,0" HideSpinButtons="true" Min="0" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            }
+            else
+            {
+                <MudItem xs="6" sm="4"><MudNumericField T="decimal" @bind-Value="_cost.Fx" Label="مبلغ ارز" Format="#,0.####" HideSpinButtons="true" Min="0" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                <MudItem xs="6" sm="4"><MudNumericField T="decimal" @bind-Value="_cost.Rate" Label="نرخ (ریال)" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+            }
+            <MudItem xs="12" sm="6"><VatBox @key="_costKey" @bind-Value="_cost.Vat" Date="@_cost.Date" BaseAmount="_cost.Rials" /></MudItem>
+            <MudItem xs="12" sm="6">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">طرف بستانکار</MudText>
+                <MudRadioGroup T="PayableKind" @bind-Value="_cost.Payable">
+                    <MudRadio T="PayableKind" Value="PayableKind.Trade" Color="Color.Primary" Dense="true">پرداختنی تجاری</MudRadio>
+                    <MudRadio T="PayableKind" Value="PayableKind.Other" Color="Color.Primary" Dense="true">سایر پرداختنی‌ها</MudRadio>
+                </MudRadioGroup>
+            </MudItem>
+            <MudItem xs="12"><MudTextField @bind-Value="_cost.Description" Label="شرح" MaxLength="500" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+        </MudGrid>
+        <MudText Class="mt-2">بدهی به طرف حساب: <b class="num">@Format.Amount(_cost.Rials + _cost.Vat)</b> ریال <span class="select-hint">ارزش افزوده به بهای کالا نمی‌رود و اعتبار مالیاتی می‌ماند.</span></MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _costOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveCostAsync" Disabled="_saving">ثبت و صدور سند</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_receiveOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_dto?.Stage == ImportStage.Received ? "محاسبه دوباره بهای کالا" : "ورود به انبار")</MudText></TitleContent>
+    <DialogContent>
+        @if (_receiveError is not null) { <MudAlert Severity="Severity.Error" Class="mb-3" Dense="true">@_receiveError</MudAlert> }
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
+            رسیدهای خرید این محموله را انتخاب کنید. بهای هر کالا (فاکتور خارجی و سهمش از هزینه‌ها) روی مقدار رسیده می‌نشیند و فاکتور خرید و سندش خودکار ساخته می‌شود.
+        </MudText>
+        @if (_receipts.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true">
+                رسید خرید فاکتورنشده‌ای از این فروشنده برای کالاهای پرونده نیست؛ اول رسید انبار را ثبت کنید.
+                <MudLink OnClick="@(() => { _receiveOpen = false; Tabs.Go($"/inventory/receipts/new?type=2{(_orderId is long o ? $"&order={o}" : "")}"); })">رسید خرید تازه</MudLink>
+            </MudAlert>
+        }
+        else
+        {
+            <div style="width:200px" class="mb-2"><PersianDateField @bind-Value="_receiveDate" Label="تاریخ فاکتور خرید" Required="true" /></div>
+            <MudTable SortLabel="مرتب‌سازی" T="ImportReceiptDto" Items="_receipts" Dense="true" Hover="true" Elevation="0" MultiSelection="true" @bind-SelectedItems="_picked">
+                <HeaderContent>
+                    <MudTh><MudTableSortLabel T="ImportReceiptDto" SortBy="@(x => x.DocNo)">رسید</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="ImportReceiptDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="ImportReceiptDto" SortBy="@(x => x.Warehouse)">انبار</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="ImportReceiptDto" SortBy="@(x => x.ItemCode)">کالا</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="ImportReceiptDto" SortBy="@(x => x.Quantity)">مقدار رسیده</MudTableSortLabel></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd><span class="code">@Format.No(context.DocNo)</span> ردیف @context.RowNo</MudTd>
+                    <MudTd><span class="code">@context.Date</span></MudTd>
+                    <MudTd>@context.Warehouse</MudTd>
+                    <MudTd><span class="code ml-1">@context.ItemCode</span> @context.ItemTitle</MudTd>
+                    <MudTd Class="num">@context.Quantity.ToString("#,0.######") <span class="select-hint">@context.UnitTitle</span></MudTd>
+                </RowTemplate>
+            </MudTable>
+            @foreach (var diff in Differences) { <MudText Typo="Typo.caption" Color="Color.Warning">@diff</MudText> }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _receiveOpen = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ReceiveAsync" Disabled="@(_saving || _picked.Count == 0 || _receiveDate is null)">ثبت با @_picked.Count ردیف رسید</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private sealed class LineModel
+    {
+        public ItemDto? Item { get; set; }
+        public decimal Quantity { get; set; } = 1;
+        public decimal UnitPrice { get; set; }
+        public decimal? Weight { get; set; }
+        public string? Description { get; set; }
+        public decimal? Landed { get; set; }
+        public decimal Amount => Math.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero);
+    }
+
+    private sealed class CostModel
+    {
+        public long? Id { get; set; }
+        public int No { get; set; }
+        public string? Date { get; set; } = Format.Today();
+        public short? TypeId { get; set; }
+        public int? SupplierId { get; set; }
+        public string? SupplierName { get; set; }
+        public PayableKind Payable { get; set; } = PayableKind.Other;
+        public string? InvoiceNo { get; set; }
+        public short? Currency { get; set; }
+        public decimal Fx { get; set; }
+        public decimal Rate { get; set; }
+        public decimal Amount { get; set; }
+        public decimal Vat { get; set; }
+        public AllocationBasis Basis { get; set; } = AllocationBasis.Value;
+        public string? Description { get; set; }
+        public decimal Rials => Currency is null ? Amount : CurrencyMath.Rials(Fx, Rate);
+    }
+
+    [Parameter] public long? Id { get; set; }
+    /// <summary>سفارش خرید ارزی که این پرونده از روی آن پر می‌شود.</summary>
+    [SupplyParameterFromQuery(Name = "order")] public long? OrderParam { get; set; }
+
+    private bool IsNew => Id is null;
+    private string? SelfUrl => Id is long id ? $"/purchases/imports/{id}" : null;
+    private string Heading => IsNew ? "پرونده خرید خارجی جدید" : $"پرونده خرید خارجی {Format.No(_dto?.DocNo ?? 0)}";
+    private string? LockReason => _dto?.Stage == ImportStage.Received ? "کالای این پرونده وارد انبار شده است؛ برای اصلاح اول «برگشت ورود به انبار» را بزنید. هزینه تازه را بدون برگشت هم می‌شود اضافه کرد."
+        : _dto?.Voucher?.Status == 3 ? "سند فاکتور خارجی این پرونده دائم شده است." : null;
+    private bool ReadOnly => !_editing || LockReason is not null;
+    /// <summary>ستون بهای تمام‌شده فقط در حالت نمایش (در ویرایش هنوز حساب نشده است).</summary>
+    private bool Landed => ReadOnly && _lines.Any(l => l.Landed is not null);
+    private decimal Total => _lines.Sum(l => l.Amount);
+    private (string, decimal)[] Totals => _rate is { } r and > 0 ? [("معادل ریالی", CurrencyMath.Rials(Total, r))] : [];
+
+    private CurrencyData _data = CurrencyData.Empty;
+    private List<ItemDto> _items = [];
+    private List<ImportCostTypeDto> _types = [];
+    private List<LineModel> _lines = [new()];
+    private ImportFileDto? _dto;
+    private int? _supplierId, _orderNo;
+    private long? _orderId;
+    private short? _currency;
+    private decimal? _rate;
+    private string? _date = Format.Today(), _supplierName, _registrationNo, _incoterm, _invoiceNo, _invoiceDate, _description, _error, _rateText;
+    /// <summary>نسخه‌ای که این فرم نشان می‌دهد؛ با ذخیره کنترل می‌شود تا تغییر کاربر دیگر پاک نشود.</summary>
+    private RecordVersion? _version;
+    private bool _loading = true, _saving, _editing, _check;
+    private int _listVersion;
+    private (long?, long?)? _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor is { } done && done.Item1 == Id && (Id is not null || OrderParam is null || done.Item2 == OrderParam)) return; // فقط تب عوض شده است
+        _loadedFor = (Id, OrderParam);
+        (_loading, _error) = (true, null);
+        _data = await CurrencyData.LoadAsync(Backend, null);
+        _items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, true, default))).Value ?? [];
+        _types = (await Backend.Run<ImportCostTypeService, List<ImportCostTypeDto>>(s => s.GetAllAsync(default))).Value ?? [];
+        if (Id is long id) await LoadAsync(id);
+        else
+        {
+            _currency ??= _data.List.FirstOrDefault(c => c.IsActive)?.Id;
+            if (OrderParam is long order) await FromOrderAsync(order);
+        }
+        _editing = IsNew;
+        _loading = false;
+    }
+
+    private async Task LoadAsync(long id)
+    {
+        _version = await Backend.VersionAsync("ImportFile", id);
+        var r = await Backend.Run<ImportFileService, ImportFileDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var x = _dto = r.Value!;
+        (_date, _supplierId, _supplierName, _currency, _orderId, _orderNo, _registrationNo, _incoterm, _invoiceNo, _invoiceDate, _rate, _description, _rateText) =
+            (x.Date, x.SupplierId, x.SupplierName, x.CurrencyId, x.OrderId, x.OrderNo, x.RegistrationNo, x.Incoterm, x.InvoiceNo, x.InvoiceDate, x.ExchangeRate, x.Description, null);
+        _lines = x.Lines.Select(l => new LineModel { Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, UnitPrice = l.UnitPrice, Weight = l.Weight, Description = l.Description, Landed = l.Landed }).ToList();
+    }
+
+    /// <summary>فروشنده، ارز و کالاهای سفارش؛ مقدار = مانده نرسیده سفارش، فی پس از تخفیف.</summary>
+    private async Task FromOrderAsync(long id)
+    {
+        var r = await Backend.Run<PurchaseOrderService, PurchaseOrderDto>(s => s.GetAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var o = r.Value!;
+        if (o.CurrencyId is null) { _error = $"سفارش {Format.No(o.DocNo)} ریالی است و پرونده خرید خارجی لازم ندارد."; return; }
+        (_orderId, _orderNo, _supplierId, _supplierName, _currency, _description) = (o.Id, o.DocNo, o.SupplierId, o.SupplierName, o.CurrencyId, o.Description);
+        var lines = o.Lines.Any(l => l.Remaining > 0) ? o.Lines.Where(l => l.Remaining > 0).Select(l => (Line: l, Qty: l.Remaining)) : o.Lines.Select(l => (Line: l, Qty: l.Quantity));
+        _lines = lines.Select(l => new LineModel { Item = _items.FirstOrDefault(i => i.Id == l.Line.ItemId), Quantity = l.Qty, UnitPrice = Math.Round(l.Line.Amount / l.Line.Quantity, 6), Description = l.Line.Description }).ToList();
+    }
+
+    private async Task<List<SideItem>> LoadSideAsync(string? term)
+    {
+        var r = await Backend.Run<ImportFileService, List<ImportListItemDto>>(s => s.ListAsync(term, null, null, false, default, FormWithList.Latest(term)));
+        return (r.Value ?? []).Select(x => new SideItem($"/purchases/imports/{x.Id}", $"{Format.No(x.DocNo)} — {x.SupplierName}", $"{x.Date} · {Titles.Of(x.Stage)}", $"{Format.Amount(x.Amount)} {x.Currency}")).ToList();
+    }
+
+    private static readonly PasteColumn[] PasteColumns = [new("کالا", "کد", "کد کالا", "عنوان"), new("مقدار", "تعداد"), new("فی", "قیمت", "قیمت واحد", "فی ارزی"), new("وزن"), new("شرح")];
+
+    private Task<LineModel> ParseLine(ExcelRow row) => Task.FromResult(new LineModel
+    {
+        Item = PasteLookup.Item(_items.Where(i => i.IsActive && i.Kind == ItemKind.Goods), row.Text("کالا")), Quantity = PasteLookup.Positive(row, "مقدار"), UnitPrice = PasteLookup.Positive(row, "فی"),
+        Weight = row.Number("وزن"), Description = row.Text("شرح"),
+    });
+
+    private void AddPasted(List<LineModel> lines)
+    {
+        _lines.RemoveAll(l => l.Item is null);
+        _lines.AddRange(lines);
+    }
+
+    private async Task SuggestRateAsync()
+    {
+        var (id, supplier, currency, amount, date) = (Id, _supplierId!.Value, _currency!.Value, Total, _invoiceDate!);
+        var r = await Backend.Run<ImportFileService, ImportRateDto>(s => s.SuggestRateAsync(id, supplier, currency, amount, date, default));
+        if (!r.Success) { _error = r.Error; return; }
+        var x = r.Value!;
+        if (x.Suggested is { } rate) _rate = rate;
+        _rateText = x.PaidAmount > 0
+            ? $"پیش از فاکتور {Format.Amount(x.PaidAmount)} {_data.Title(currency)} با نرخ {Format.Amount(x.PaidRate ?? 0)} پرداخت شده است؛ این بخش با همان نرخ و باقی با نرخ روز {(x.DayRate is { } d ? Format.Amount(d) : "(ثبت نشده)")} حساب شد."
+            : x.DayRate is null ? $"تا این تاریخ نرخی برای {_data.Title(currency)} ثبت نشده است؛ نرخ را دستی بنویسید یا در «ارز و نرخ روز» ثبت کنید." : "پیش‌پرداختی به این فروشنده نیست؛ آخرین نرخ روز آمد.";
+    }
+
+    private async Task CancelAsync()
+    {
+        (_error, _check, _rateText) = (null, false, null);
+        if (Id is long id) { await LoadAsync(id); _editing = false; }
+        else (_supplierId, _supplierName, _orderId, _orderNo, _registrationNo, _incoterm, _invoiceNo, _invoiceDate, _rate, _description, _lines) = (null, null, null, null, null, null, null, null, null, null, [new()]);
+    }
+
+    private async Task SaveAsync()
+    {
+        (_error, _check) = (null, true);
+        var lines = _lines.Where(l => l.Item is not null || l.UnitPrice > 0).ToList();
+        List<string> errors = [];
+        if (_date is null) errors.Add("تاریخ پرونده الزامی است.");
+        if (_supplierId is null) errors.Add("فروشنده را انتخاب کنید.");
+        if (_currency is null) errors.Add("ارز را انتخاب کنید.");
+        if (_invoiceDate is not null && _rate is not > 0) errors.Add("نرخ ارز فاکتور را وارد کنید.");
+        if (_invoiceDate is null && _rate is > 0) errors.Add("نرخ وارد شده ولی تاریخ فاکتور خالی است.");
+        if (lines.Count == 0) errors.Add("حداقل یک کالا اضافه کنید.");
+        errors.AddRange(lines.Select((l, i) => (l, i)).Where(x => x.l.Item is null).Select(x => $"ردیف {x.i + 1}: کالا را انتخاب کنید."));
+        if (errors.Count > 0) { _error = string.Join("\n", errors); return; }
+        var request = new SaveImportFileRequest(_date!, _supplierId!.Value, _currency!.Value, _orderId, _registrationNo, _incoterm, _invoiceNo, _invoiceDate, _rate is > 0 ? _rate : null, _description,
+            lines.Select(l => new ImportLineRequest(l.Item!.Id, l.Quantity, l.UnitPrice, l.Weight, l.Description)).ToList());
+
+        _saving = true;
+        if (Id is long id)
+        {
+            var r = await Backend.Run<ImportFileService>(s => s.UpdateAsync(id, request, default), _version);
+            _saving = false;
+            if (!r.Success) { _error = r.Error; return; }
+            Snackbar.Add("پرونده ذخیره شد.", Severity.Success);
+            await RefreshAsync();
+        }
+        else
+        {
+            var r = await Backend.Run<ImportFileService, long>(s => s.CreateAsync(request, default));
+            _saving = false;
+            if (!r.Success) { _error = r.Error; return; }
+            Snackbar.Add("پرونده خرید خارجی ثبت شد.", Severity.Success);
+            Tabs.Go($"/purchases/imports/{r.Value}");
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        _listVersion++;
+        (_editing, _check, _error) = (false, false, null);
+        await LoadAsync(Id!.Value);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Id is not long id) return;
+        if (!await Dialogs.DeleteAsync($"پرونده خرید خارجی شماره {Format.No(_dto?.DocNo ?? 0)}", "سند حسابداری آن هم حذف می‌شود.")) return;
+        var r = await Backend.Run<ImportFileService>(s => s.DeleteAsync(id, default), _version);
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("پرونده حذف شد.", Severity.Success);
+        Tabs.CloseCurrentAndGo("/purchases/imports");
+    }
+
+    // ---------------- هزینه‌ها ----------------
+
+    private CostModel _cost = new();
+    private bool _costOpen;
+    private int _costKey;
+    private string? _costError;
+
+    private void OpenCost(ImportCostDto? c)
+    {
+        _costKey++;
+        _costError = null;
+        _cost = c is null ? new() : new()
+        {
+            Id = c.Id, No = c.DocNo, Date = c.Date, TypeId = c.TypeId, SupplierId = c.SupplierId, SupplierName = c.SupplierName, Payable = c.PayableKind, InvoiceNo = c.InvoiceNo, Currency = c.CurrencyId,
+            Fx = c.CurrencyAmount ?? 0, Rate = c.ExchangeRate ?? 0, Amount = c.CurrencyId is null ? c.Amount : 0, Vat = c.VatAmount, Basis = c.Basis, Description = c.Description
+        };
+        _costOpen = true;
+    }
+
+    private void CostTypeChanged(short? id)
+    {
+        _cost.TypeId = id;
+        if (_types.FirstOrDefault(t => t.Id == id) is { } type) _cost.Basis = type.Basis;
+    }
+
+    private async Task SaveCostAsync()
+    {
+        var c = _cost;
+        _costError = c.TypeId is null ? "نوع هزینه را انتخاب کنید." : c.Date is null ? "تاریخ را وارد کنید." : c.SupplierId is null ? "طرف حساب را انتخاب کنید." : c.Rials <= 0 ? "مبلغ را وارد کنید." : null;
+        if (_costError is not null) return;
+        var request = new SaveImportCostRequest(c.Date!, c.TypeId!.Value, c.SupplierId!.Value, c.Payable, c.InvoiceNo, c.Currency, c.Currency is null ? null : c.Fx, c.Currency is null ? null : c.Rate, c.Rials, c.Vat, c.Basis, c.Description);
+        var file = Id!.Value;
+        _saving = true;
+        var r = await Backend.Run<ImportFileService, long>(s => s.SaveCostAsync(file, c.Id, request, default));
+        _saving = false;
+        if (!r.Success) { _costError = r.Error; return; }
+        _costOpen = false;
+        Snackbar.Add("هزینه ثبت و سندش صادر شد.", Severity.Success);
+        await RefreshAsync();
+    }
+
+    private async Task DeleteCostAsync(ImportCostDto c)
+    {
+        if (!await Dialogs.DeleteAsync($"{c.TypeTitle} شماره {Format.No(c.DocNo)}", "سند حسابداری آن هم حذف می‌شود.")) return;
+        var file = Id!.Value;
+        var r = await Backend.Run<ImportFileService>(s => s.DeleteCostAsync(file, c.Id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("هزینه و سندش حذف شد.", Severity.Success);
+        await RefreshAsync();
+    }
+
+    // ---------------- ورود به انبار ----------------
+
+    private List<ImportReceiptDto> _receipts = [];
+    private HashSet<ImportReceiptDto> _picked = [];
+    private bool _receiveOpen;
+    private string? _receiveDate, _receiveError;
+
+    /// <summary>کالاهایی که مقدار رسیده‌شان با فاکتور خارجی یکی نیست.</summary>
+    private IEnumerable<string> Differences =>
+        from g in _dto?.Lines.GroupBy(l => (l.ItemId, l.ItemTitle)) ?? []
+        let received = _picked.Where(p => p.ItemId == g.Key.ItemId).Sum(p => p.Quantity)
+        let ordered = g.Sum(l => l.Quantity)
+        where received != ordered
+        select received == 0 ? $"برای «{g.Key.ItemTitle}» رسیدی انتخاب نشده است." : $"«{g.Key.ItemTitle}»: فاکتور {ordered:#,0.######}، رسیده {received:#,0.######}؛ همه بها روی مقدار رسیده می‌نشیند.";
+
+    private async Task OpenReceiveAsync()
+    {
+        var id = Id!.Value;
+        var r = await Backend.Run<ImportFileService, List<ImportReceiptDto>>(s => s.ReceiptsAsync(id, default));
+        if (!r.Success) { _error = r.Error; return; }
+        _receipts = r.Value!;
+        var mine = _receipts.Where(x => x.Selected).ToList();
+        _picked = [.. mine.Count > 0 ? mine : _receipts];
+        _receiveDate = _dto?.FinalDate ?? _receipts.Max(x => x.Date) ?? Format.Today();
+        _receiveError = null;
+        _receiveOpen = true;
+    }
+
+    private async Task ReceiveAsync()
+    {
+        var (id, date, lines) = (Id!.Value, _receiveDate!, _picked.Select(p => p.LineId).ToList());
+        _saving = true;
+        var r = await Backend.Run<ImportFileService, long>(s => s.ReceiveAsync(id, date, lines, default), _version);
+        _saving = false;
+        if (!r.Success) { _receiveError = r.Error; return; }
+        _receiveOpen = false;
+        Snackbar.Add("بهای کالا حساب و فاکتور خرید این پرونده ساخته شد.", Severity.Success);
+        await RefreshAsync();
+    }
+
+    private async Task UndoAsync()
+    {
+        var id = Id!.Value;
+        if (!await Dialogs.DeleteAsync("فاکتور خرید ساخته‌شده از این پرونده", "بهای کالا به معین‌های پرونده برمی‌گردد و رسید انبار دوباره بدون بها می‌ماند.")) return;
+        _saving = true;
+        var r = await Backend.Run<ImportFileService>(s => s.UndoReceiveAsync(id, default), _version);
+        _saving = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("ورود به انبار برگشت خورد.", Severity.Success);
+        await RefreshAsync();
+    }
+}

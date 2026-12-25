@@ -54,7 +54,7 @@
             <MudTd Class="num">@context.Percent.ToString("0")٪</MudTd>
             <MudTd><span class="code">@context.SupplierRef</span></MudTd>
             <MudTd>@context.Description</MudTd>
-            <MudTd Class="num"><b>@Format.Amount(context.Total)</b></MudTd>
+            <MudTd Class="num"><b>@Format.Amount(context.Total)</b> @if (context.Currency is not null) { <span class="select-hint">@context.Currency</span> }</MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Class="pa-4">سفارش خریدی نیست.</MudText></NoRecordsContent>
         <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
@@ -95,5 +95,6 @@
         new("پیش‌فاکتور فروشنده", r => r.SupplierRef, ExcelKind.Code),
         new("شرح", r => r.Description),
         new("مبلغ کل", r => r.Total, ExcelKind.Amount),
+        new("ارز", r => r.Currency ?? "ریال"),
     ], _rows);
 }

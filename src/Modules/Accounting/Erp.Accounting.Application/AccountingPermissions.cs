@@ -36,6 +36,11 @@ public static class AccountingPermissions
     public const string TemplateEdit = "acc.template.edit";
     public const string VoucherTemplateEdit = "acc.vtemplate.edit";
 
+    public const string CurrencyView = "acc.currency.view";
+    public const string CurrencyEdit = "acc.currency.edit";
+    public const string Revalue = "acc.currency.revalue";
+    public const string CurrencyReport = "acc.report.currency";
+
     public const string TrialBalance = "acc.report.trial";
     public const string Ledger = "acc.report.ledger";
     public const string Review = "acc.report.review";
@@ -53,8 +58,9 @@ public static class AccountingPermissions
             ("close", "بستن سال مالی"))
         .Add("acc.template", "الگوهای صدور سند", ("view", "مشاهده"), ("edit", "اصلاح"))
         .Add("acc.vtemplate", "سندهای الگو", ("edit", "تعریف و اصلاح"))
+        .Add("acc.currency", "ارز", ("view", "مشاهده ارزها و نرخ روز"), ("edit", "تعریف ارز و ثبت نرخ"), ("revalue", "تسعیر ارز"))
         .Add("acc.report", "گزارش‌های حسابداری", ("trial", "تراز آزمایشی"), ("ledger", "دفتر معین و تفصیلی"),
             ("review", "مرور حساب‌ها"), ("statements", "ترازنامه و سود و زیان"),
-            ("books", "دفاتر قانونی (روزنامه و کل)"))
+            ("books", "دفاتر قانونی (روزنامه و کل)"), ("currency", "مانده و گردش ارزی"))
         .Add("acc.dashboard", "صفحه نخست", ("view", "خلاصه مالی"));
 }

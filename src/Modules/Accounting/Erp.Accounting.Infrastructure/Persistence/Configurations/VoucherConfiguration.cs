@@ -46,6 +46,7 @@ internal class VoucherLineConfiguration : IEntityTypeConfiguration<VoucherLine>
         {
             t.HasTrigger("trg_VoucherLines_Validate");
             t.HasTrigger("trg_VoucherLines_CostDims");
+            t.HasTrigger("trg_VoucherLines_Currency");
         });
         b.HasKey(l => l.Id);
         b.Property(l => l.Debit).HasPrecision(24, 4);

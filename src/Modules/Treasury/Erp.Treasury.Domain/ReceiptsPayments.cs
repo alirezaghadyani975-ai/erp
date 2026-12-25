@@ -31,6 +31,17 @@ public enum IssuedChequeStatus : byte
     Cancelled = 3   // باطل / عودت به ما
 }
 
+/// <summary>مبلغ ارزی یک ردیف نقد یا بانکی؛ نرخ = ریال برای یک واحد.</summary>
+public sealed record LineCurrency(short CurrencyId, decimal Amount, decimal Rate)
+{
+    public void Validate(int row, Instrument instrument)
+    {
+        if (instrument is not (Instrument.Cash or Instrument.Bank)) throw new DomainException($"ردیف {row}: چک ارزی ثبت نمی‌شود؛ ارز فقط در ردیف نقد و بانکی است.");
+        if (Amount <= 0) throw new DomainException($"ردیف {row}: مبلغ ارز را وارد کنید.");
+        if (Rate <= 0) throw new DomainException($"ردیف {row}: نرخ ارز را وارد کنید.");
+    }
+}
+
 /// <summary>مشخصات چک در فرم دریافت یا پرداخت.</summary>
 public sealed record ChequeInfo(string SerialNo, string? SayadId, DateOnly DueDate, short? BankId = null, string? Branch = null,
     string? DrawerName = null, string? AccountNo = null);
@@ -60,6 +71,12 @@ public class Receipt : TreasuryDocument
 
     public void SetOpening(bool opening) => IsOpening = opening;
 
+    /// <summary>حساب طرف مقابل هم با ارز ثبت شود (بدهی یا طلب ارزی)؛ وگرنه فقط معادل ریالی.</summary>
+    public bool PartyInCurrency { get; private set; }
+
+    /// <summary>بعد از ردیف‌ها: بی ردیف ارزی معنی ندارد.</summary>
+    public void SetPartyCurrency(bool value) => PartyInCurrency = value && _lines.Any(l => l.CurrencyId is not null);
+
     /// <summary>در فرم اول دوره فقط ردیف چک مجاز است.</summary>
     public void EnsureOpeningLines()
     {
@@ -86,9 +103,10 @@ public class Receipt : TreasuryDocument
     public void ClearLines() => _lines.Clear();
 
     public ReceiptLine AddLine(Instrument instrument, int? cashBoxId, int? bankAccountId, decimal amount, string? refNo,
-        string? description, ChequeInfo? cheque, int counterAccountId)
+        string? description, ChequeInfo? cheque, int counterAccountId, LineCurrency? currency = null)
     {
         var row = (short)(_lines.Count + 1);
+        currency?.Validate(row, instrument);
         if (amount <= 0) throw new DomainException($"ردیف {row}: مبلغ باید بزرگتر از صفر باشد.");
         switch (instrument)
         {
@@ -107,6 +125,7 @@ public class Receipt : TreasuryDocument
             Texts.Optional(refNo, $"شماره پیگیری ردیف {row}", 50), Texts.Optional(description, $"شرح ردیف {row}", 500));
         if (instrument == Instrument.Cheque)
             line.Cheque = new ReceivedCheque(cheque!, PersonId, counterAccountId, line.Amount, cashBoxId!.Value, row);
+        line.SetCurrency(currency);
         _lines.Add(line);
         return line;
     }
@@ -139,6 +158,13 @@ public class ReceiptLine
     public string? RefNo { get; private set; }
     public string? Description { get; private set; }
     public ReceivedCheque? Cheque { get; internal set; }
+
+    /// <summary>صندوق یا حساب ارزی، یا معادل ارزی پرداخت ریالی: مبلغ ارز و نرخ. مبلغ ردیف همیشه ریال است.</summary>
+    public short? CurrencyId { get; private set; }
+    public decimal? CurrencyAmount { get; private set; }
+    public decimal? ExchangeRate { get; private set; }
+
+    internal void SetCurrency(LineCurrency? c) => (CurrencyId, CurrencyAmount, ExchangeRate) = (c?.CurrencyId, c is null ? null : Math.Round(c.Amount, 4), c is null ? null : Math.Round(c.Rate, 6));
 }
 
 /// <summary>چک دریافتی (trs.ReceivedCheques) با وضعیت و محل فعلی (صندوق یا بانک).</summary>
@@ -212,6 +238,12 @@ public class Payment : TreasuryDocument
 
     public void SetOpening(bool opening) => IsOpening = opening;
 
+    /// <summary>حساب طرف مقابل هم با ارز ثبت شود (بدهی یا طلب ارزی)؛ وگرنه فقط معادل ریالی.</summary>
+    public bool PartyInCurrency { get; private set; }
+
+    /// <summary>بعد از ردیف‌ها: بی ردیف ارزی معنی ندارد.</summary>
+    public void SetPartyCurrency(bool value) => PartyInCurrency = value && _lines.Any(l => l.CurrencyId is not null);
+
     /// <summary>در فرم اول دوره فقط ردیف چک مجاز است.</summary>
     public void EnsureOpeningLines()
     {
@@ -238,9 +270,10 @@ public class Payment : TreasuryDocument
     public void ClearLines() => _lines.Clear();
 
     public PaymentLine AddLine(Instrument instrument, int? cashBoxId, int? bankAccountId, ReceivedCheque? spentCheque, decimal amount,
-        string? refNo, string? description, ChequeInfo? cheque, int counterAccountId)
+        string? refNo, string? description, ChequeInfo? cheque, int counterAccountId, LineCurrency? currency = null)
     {
         var row = (short)(_lines.Count + 1);
+        currency?.Validate(row, instrument);
         switch (instrument)
         {
             case Instrument.Cash when cashBoxId is null:
@@ -268,6 +301,7 @@ public class Payment : TreasuryDocument
             Texts.Optional(description, $"شرح ردیف {row}", 500));
         if (instrument == Instrument.Cheque)
             line.Cheque = new IssuedCheque(cheque!, PersonId, counterAccountId, bankAccountId!.Value, line.Amount, row);
+        line.SetCurrency(currency);
         _lines.Add(line);
         return line;
     }
@@ -303,6 +337,13 @@ public class PaymentLine
     public string? RefNo { get; private set; }
     public string? Description { get; private set; }
     public IssuedCheque? Cheque { get; internal set; }
+
+    /// <summary>صندوق یا حساب ارزی، یا معادل ارزی پرداخت ریالی: مبلغ ارز و نرخ. مبلغ ردیف همیشه ریال است.</summary>
+    public short? CurrencyId { get; private set; }
+    public decimal? CurrencyAmount { get; private set; }
+    public decimal? ExchangeRate { get; private set; }
+
+    internal void SetCurrency(LineCurrency? c) => (CurrencyId, CurrencyAmount, ExchangeRate) = (c?.CurrencyId, c is null ? null : Math.Round(c.Amount, 4), c is null ? null : Math.Round(c.Rate, 6));
 }
 
 /// <summary>چک صادره (trs.IssuedCheques) از یک حساب بانکی شرکت.</summary>

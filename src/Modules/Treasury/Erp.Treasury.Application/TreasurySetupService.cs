@@ -7,13 +7,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Treasury.Application;
 
-public sealed record CashBoxDto(int Id, string? Code, string Title, bool IsActive, string? Notes, decimal Balance, NegativePolicy Negative);
-public sealed record SaveCashBoxRequest(string Title, bool IsActive, string? Notes, NegativePolicy Negative = NegativePolicy.Warn);
+public sealed record CashBoxDto(int Id, string? Code, string Title, bool IsActive, string? Notes, decimal Balance, NegativePolicy Negative)
+{
+    /// <summary>خالی = ریالی؛ مانده ارزی به همین ارز و Balance معادل دفتری ریالی است.</summary>
+    public short? CurrencyId { get; init; }
+    public decimal CurrencyBalance { get; init; }
+}
+public sealed record SaveCashBoxRequest(string Title, bool IsActive, string? Notes, NegativePolicy Negative = NegativePolicy.Warn, short? CurrencyId = null);
 
 public sealed record TreasuryBankAccountDto(int Id, string? Code, string Title, short? BankId, string? BankTitle, string? Branch,
-    string? AccountNo, string? Iban, BankAccountKind AccountKind, bool IsActive, string? Notes, decimal Balance, NegativePolicy Negative);
+    string? AccountNo, string? Iban, BankAccountKind AccountKind, bool IsActive, string? Notes, decimal Balance, NegativePolicy Negative)
+{
+    public short? CurrencyId { get; init; }
+    public decimal CurrencyBalance { get; init; }
+}
 public sealed record SaveTreasuryBankAccountRequest(string Title, short? BankId, string? Branch, string? AccountNo, string? Iban,
-    BankAccountKind AccountKind, bool IsActive, string? Notes, NegativePolicy Negative = NegativePolicy.Warn);
+    BankAccountKind AccountKind, bool IsActive, string? Notes, NegativePolicy Negative = NegativePolicy.Warn, short? CurrencyId = null);
 
 public sealed record ImprestFundDto(int Id, string? Code, string Title, int? HolderPersonId, string? HolderName, bool IsActive,
     string? Notes, decimal Balance, NegativePolicy Negative);
@@ -24,7 +33,7 @@ public sealed record TransactionTypeDto(short Id, TransactionKind Kind, string T
 public sealed record SaveTransactionTypeRequest(TransactionKind Kind, string Title, string AccountCode, int SortOrder, bool IsActive);
 
 /// <summary>یک صندوق، حساب بانکی یا تنخواه برای انتخاب در فرم‌ها.</summary>
-public sealed record FundOption(FundKind Kind, int Id, string Title, string? Code, bool IsActive)
+public sealed record FundOption(FundKind Kind, int Id, string Title, string? Code, bool IsActive, short? CurrencyId = null)
 {
     public string Display => $"{Title}{(Code is null ? "" : $" ({Code})")}";
 }
@@ -65,7 +74,7 @@ public class FundPolicies(ITreasuryDbContext db) : IFundPolicies
 /// تعاریف خزانه‌داری: صندوق‌ها، حساب‌های بانکی، تنخواه‌گردان‌ها و انواع دریافت و پرداخت.
 /// تفصیلی هر صندوق/حساب/تنخواه در همان تراکنش در حسابداری ساخته و هماهنگ می‌شود.
 /// </summary>
-public class TreasurySetupService(ITreasuryDbContext db, ITreasuryDetailLinks links, IUnitOfWork uow, IAccessControl access)
+public class TreasurySetupService(ITreasuryDbContext db, ITreasuryDetailLinks links, IUnitOfWork uow, IAccessControl access, ICurrencies currencies)
 {
     // ------------------------------------------------------------ صندوق
     public async Task<List<CashBoxDto>> GetCashBoxesAsync(bool includeInactive, CancellationToken ct)
@@ -73,9 +82,10 @@ public class TreasurySetupService(ITreasuryDbContext db, ITreasuryDetailLinks li
         var rows = await db.CashBoxes.AsNoTracking().Where(c => includeInactive || c.IsActive).OrderBy(c => c.Title).ToListAsync(ct);
         var codes = await links.GetCodesAsync(TreasuryDetailKind.CashBox, ct);
         var balances = await links.GetBalancesAsync(TreasuryDetailKind.CashBox, null, ct);
+        var foreign = await links.GetCurrencyBalancesAsync(TreasuryDetailKind.CashBox, null, ct);
         rows = rows.Where(c => access.CanUse(ScopeKind.CashBox, c.Id)).ToList();
         return rows.Select(c => new CashBoxDto(c.Id, codes.GetValueOrDefault(c.Id), c.Title, c.IsActive, c.Notes,
-            balances.GetValueOrDefault(c.Id), c.NegativePolicy)).OrderBy(c => c.Code).ToList();
+            balances.GetValueOrDefault(c.Id), c.NegativePolicy) { CurrencyId = c.CurrencyId, CurrencyBalance = foreign.GetValueOrDefault(c.Id) }).OrderBy(c => c.Code).ToList();
     }
 
     public async Task<int> SaveCashBoxAsync(int? id, SaveCashBoxRequest r, CancellationToken ct)
@@ -93,12 +103,14 @@ public class TreasurySetupService(ITreasuryDbContext db, ITreasuryDetailLinks li
             box = new CashBox(r.Title, r.Notes);
             db.Add(box);
         }
+        if (r.CurrencyId is short currency) await currencies.DemandAsync(currency, id is not null, ct);
+        box.SetCurrency(r.CurrencyId);
         box.SetActive(r.IsActive);
         box.SetNegativePolicy(Enum.IsDefined(r.Negative) ? r.Negative : throw new DomainException("تنظیم منفی شدن مانده معتبر نیست."));
         if (await db.CashBoxes.AnyAsync(c => c.Id != box.Id && c.Title == box.Title, ct))
             throw new DomainException($"صندوق «{box.Title}» قبلاً تعریف شده است.");
         await db.SaveChangesAsync(ct);
-        await links.SyncAsync(TreasuryDetailKind.CashBox, box.Id, box.Title, box.IsActive, ct);
+        await links.SyncAsync(TreasuryDetailKind.CashBox, box.Id, box.Title, box.IsActive, box.CurrencyId, ct);
         await tx.CommitAsync(ct);
         return box.Id;
     }
@@ -125,9 +137,10 @@ public class TreasurySetupService(ITreasuryDbContext db, ITreasuryDetailLinks li
         var banks = await db.Banks.ToDictionaryAsync(b => b.Id, b => b.Title, ct);
         var codes = await links.GetCodesAsync(TreasuryDetailKind.BankAccount, ct);
         var balances = await links.GetBalancesAsync(TreasuryDetailKind.BankAccount, null, ct);
+        var foreign = await links.GetCurrencyBalancesAsync(TreasuryDetailKind.BankAccount, null, ct);
         return rows.Select(b => new TreasuryBankAccountDto(b.Id, codes.GetValueOrDefault(b.Id), b.Title, b.BankId,
                 b.BankId is short bid ? banks.GetValueOrDefault(bid) : null, b.Branch, b.AccountNo, b.Iban, b.AccountKind,
-                b.IsActive, b.Notes, balances.GetValueOrDefault(b.Id), b.NegativePolicy))
+                b.IsActive, b.Notes, balances.GetValueOrDefault(b.Id), b.NegativePolicy) { CurrencyId = b.CurrencyId, CurrencyBalance = foreign.GetValueOrDefault(b.Id) })
             .OrderBy(b => b.Code).ToList();
     }
 
@@ -144,12 +157,14 @@ public class TreasurySetupService(ITreasuryDbContext db, ITreasuryDetailLinks li
             db.Add(account);
         }
         account.Update(r.Title, r.BankId, r.Branch, r.AccountNo, r.Iban, r.AccountKind, r.Notes);
+        if (r.CurrencyId is short currency) await currencies.DemandAsync(currency, id is not null, ct);
+        account.SetCurrency(r.CurrencyId);
         account.SetActive(r.IsActive);
         account.SetNegativePolicy(Enum.IsDefined(r.Negative) ? r.Negative : throw new DomainException("تنظیم منفی شدن مانده معتبر نیست."));
         if (await db.BankAccounts.AnyAsync(b => b.Id != account.Id && b.Title == account.Title, ct))
             throw new DomainException($"حساب بانکی «{account.Title}» قبلاً تعریف شده است.");
         await db.SaveChangesAsync(ct);
-        await links.SyncAsync(TreasuryDetailKind.BankAccount, account.Id, account.Title, account.IsActive, ct);
+        await links.SyncAsync(TreasuryDetailKind.BankAccount, account.Id, account.Title, account.IsActive, account.CurrencyId, ct);
         await tx.CommitAsync(ct);
         return account.Id;
     }
@@ -203,7 +218,7 @@ public class TreasurySetupService(ITreasuryDbContext db, ITreasuryDetailLinks li
         if (await db.ImprestFunds.AnyAsync(f => f.Id != fund.Id && f.Title == fund.Title, ct))
             throw new DomainException($"تنخواه‌گردان «{fund.Title}» قبلاً تعریف شده است.");
         await db.SaveChangesAsync(ct);
-        await links.SyncAsync(TreasuryDetailKind.Imprest, fund.Id, fund.Title, fund.IsActive, ct);
+        await links.SyncAsync(TreasuryDetailKind.Imprest, fund.Id, fund.Title, fund.IsActive, null, ct);
         await tx.CommitAsync(ct);
         return fund.Id;
     }
@@ -230,9 +245,9 @@ public class TreasurySetupService(ITreasuryDbContext db, ITreasuryDetailLinks li
         var imprestCodes = await links.GetCodesAsync(TreasuryDetailKind.Imprest, ct);
         var result = new List<FundOption>();
         result.AddRange((await db.CashBoxes.AsNoTracking().ToListAsync(ct))
-            .Select(c => new FundOption(FundKind.CashBox, c.Id, c.Title, boxCodes.GetValueOrDefault(c.Id), c.IsActive)));
+            .Select(c => new FundOption(FundKind.CashBox, c.Id, c.Title, boxCodes.GetValueOrDefault(c.Id), c.IsActive, c.CurrencyId)));
         result.AddRange((await db.BankAccounts.AsNoTracking().ToListAsync(ct))
-            .Select(b => new FundOption(FundKind.BankAccount, b.Id, b.Title, bankCodes.GetValueOrDefault(b.Id), b.IsActive)));
+            .Select(b => new FundOption(FundKind.BankAccount, b.Id, b.Title, bankCodes.GetValueOrDefault(b.Id), b.IsActive, b.CurrencyId)));
         result.AddRange((await db.ImprestFunds.AsNoTracking().ToListAsync(ct))
             .Select(f => new FundOption(FundKind.Imprest, f.Id, f.Title, imprestCodes.GetValueOrDefault(f.Id), f.IsActive)));
         // محدوده داده: فقط صندوق/حساب/تنخواه‌هایی که کاربر مجاز است

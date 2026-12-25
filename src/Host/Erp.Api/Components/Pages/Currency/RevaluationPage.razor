@@ -1,0 +1,197 @@
+@page "/accounting/revaluation"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject TabService Tabs
+
+<TabTitle Text="تسعیر ارز" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">تسعیر ارز</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Tune" OnClick="OpenAccountsAsync">معین‌های قابل تسعیر</MudButton>
+</MudStack>
+<PageHelp>
+    مانده ریالی حساب‌های ارزی (صندوق، بانک، بدهی و طلب ارزی) را به نرخ روز می‌رساند و تفاوت را سود یا زیان تسعیر می‌زند. مانده ارزی عوض نمی‌شود.
+    تفاوت نرخ بدهی‌ها و ارزهایی که در طول دوره تسویه یا فروخته شده‌اند هم همین‌جا شناسایی می‌شود.
+</PageHelp>
+
+<MudPaper Class="pa-3 mb-3" Elevation="1">
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Start">
+        <div style="width:170px"><PersianDateField Value="@_date" ValueChanged="DateChanged" Label="تا تاریخ" Required="true" /></div>
+        @foreach (var r in _rates)
+        {
+            <div style="width:190px" @key="r.CurrencyId">
+                <MudNumericField T="decimal?" Value="_input.GetValueOrDefault(r.CurrencyId)" ValueChanged="v => RateChanged(r.CurrencyId, v)" Label="@($"نرخ {r.Currency}")" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num"
+                                 Error="@(_input.GetValueOrDefault(r.CurrencyId) is not > 0)" ErrorText="نرخ این تاریخ ثبت نشده" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </div>
+        }
+        <div style="flex:1 1 220px"><MudTextField @bind-Value="_description" Label="شرح" MaxLength="500" Variant="Variant.Outlined" Margin="Margin.Dense" /></div>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-5" OnClick="RunAsync" Disabled="@(_busy || _rows.All(r => r.Difference == 0) || _rates.Any(r => _input.GetValueOrDefault(r.CurrencyId) is not > 0))">صدور سند تسعیر</MudButton>
+    </MudStack>
+    @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mt-2">@_error</MudAlert> }
+    <MudTable SortLabel="مرتب‌سازی" T="RevaluationRowDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_busy" Class="mt-2">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="RevaluationRowDto" SortBy="@(x => x.AccountCode)">معین</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="RevaluationRowDto" SortBy="@(x => x.Details)">تفصیلی</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="RevaluationRowDto" SortBy="@(x => x.Currency)">ارز</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="RevaluationRowDto" SortBy="@(x => x.Amount)">مانده ارزی</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="RevaluationRowDto" SortBy="@(x => x.Rials)">مانده دفتر (ریال)</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="RevaluationRowDto" SortBy="@(x => x.Value)">ارزش روز</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="RevaluationRowDto" SortBy="@(x => x.Difference)">سود (زیان)</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@context.AccountCode</span> @context.AccountTitle</MudTd>
+            <MudTd>@context.Details</MudTd>
+            <MudTd>@context.Currency</MudTd>
+            <MudTd Class="num">@Format.Amount(context.Amount)</MudTd>
+            <MudTd Class="num">@Format.Amount(context.Rials)</MudTd>
+            <MudTd Class="num">@(context.Rate == 0 && context.Amount != 0 ? "" : Format.Amount(context.Value))</MudTd>
+            <MudTd Class="@($"num {(context.Difference < 0 ? "diff-bad" : "diff-ok")}")">@(context.Difference == 0 ? "" : Format.Amount(context.Difference))</MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">تا این تاریخ مانده ارزی‌ای نیست.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+    @if (_rows.Count > 0)
+    {
+        <MudText Typo="Typo.body2" Class="mt-2">سود: <b class="num">@Format.Amount(_rows.Where(r => r.Difference > 0).Sum(r => r.Difference))</b> · زیان: <b class="num">@Format.Amount(-_rows.Where(r => r.Difference < 0).Sum(r => r.Difference))</b></MudText>
+    }
+</MudPaper>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudText Typo="Typo.subtitle1" Class="mb-2"><b>تسعیرهای انجام‌شده</b></MudText>
+    <MudTable SortLabel="مرتب‌سازی" T="RevaluationDto" Items="_runs" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="RevaluationDto" SortBy="@(x => x.DocNo)">شماره</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="RevaluationDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+            <MudTh>نرخ‌ها</MudTh>
+            <MudTh>شرح</MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="RevaluationDto" SortBy="@(x => x.Gain)">سود</MudTableSortLabel></MudTh>
+            <MudTh Class="num"><MudTableSortLabel T="RevaluationDto" SortBy="@(x => x.Loss)">زیان</MudTableSortLabel></MudTh>
+            <MudTh>سند</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="code">@Format.No(context.DocNo)</span></MudTd>
+            <MudTd><span class="code">@context.Date</span></MudTd>
+            <MudTd>@context.Rates</MudTd>
+            <MudTd>@context.Description</MudTd>
+            <MudTd Class="num">@Format.Amount(context.Gain)</MudTd>
+            <MudTd Class="num">@Format.Amount(context.Loss)</MudTd>
+            <MudTd>@if (context.VoucherId is long v) { <VoucherChip Id="v" TempNo="@(context.TempNo ?? 0)" Status="@(context.VoucherStatus ?? 0)" /> }</MudTd>
+            <MudTd>@if (context.IsLast && context.VoucherStatus != 3) { <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteAsync(context)" aria-label="حذف تسعیر" /> }</MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">هنوز تسعیری انجام نشده است.</MudText></NoRecordsContent>
+        <PagerContent><ListPager Count="_runs.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<MudDialog @bind-Visible="_accountsOpen" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">معین‌های قابل تسعیر</MudText></TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">فقط اقلام پولی (وجه نقد، دریافتنی، پرداختنی، تسهیلات) تسعیر می‌شوند؛ پیش‌پرداخت، سفارش خارجی و موجودی کالا نه. سود و زیان عملیاتی و غیرعملیاتی به دو معین الگوی سند «تسعیر ارز» می‌رود.</MudText>
+        <MudSimpleTable Dense="true" Elevation="0">
+            <tbody>
+                @foreach (var a in _accounts)
+                {
+                    <tr @key="a.Id">
+                        <td><span class="code ml-1">@a.Code</span> @a.Title</td>
+                        <td style="width:220px"><MudSelect T="FxRevaluation" Value="a.Kind" ValueChanged="k => SetAccountAsync(a.Code, k)" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" aria-label="@($"تسعیر {a.Title}")" ToStringFunc="KindTitle">
+                            @foreach (var k in Enum.GetValues<FxRevaluation>()) { <MudSelectItem T="FxRevaluation" Value="k">@KindTitle(k)</MudSelectItem> }
+                        </MudSelect></td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End" Class="mt-3">
+            <div style="flex:1"><AccountPicker Value="_newAccount" ValueChanged="a => _newAccount = a" /></div>
+            <MudButton Variant="Variant.Outlined" Disabled="_newAccount is null" OnClick="() => SetAccountAsync(_newAccount!.Code, FxRevaluation.Operating)">افزودن معین</MudButton>
+        </MudStack>
+    </DialogContent>
+    <DialogActions><MudButton OnClick="() => _accountsOpen = false">بستن</MudButton></DialogActions>
+</MudDialog>
+
+@code {
+    private string? _date = Format.Today(), _description, _error;
+    private List<RevaluationRowDto> _rows = [];
+    private List<RevaluationRateDto> _rates = [];
+    private readonly Dictionary<short, decimal?> _input = [];
+    private List<RevaluationDto> _runs = [];
+    private List<FxAccountDto> _accounts = [];
+    private AccountDto? _newAccount;
+    private bool _busy, _accountsOpen;
+
+    private static string KindTitle(FxRevaluation k) => k switch { FxRevaluation.Operating => "سود و زیان عملیاتی", FxRevaluation.NonOperating => "سود و زیان غیرعملیاتی", _ => "تسعیر نشود" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PreviewAsync();
+        await LoadRunsAsync();
+    }
+
+    private async Task DateChanged(string? date)
+    {
+        _date = date;
+        _input.Clear(); // نرخ تاریخ تازه پیشنهاد شود
+        await PreviewAsync();
+    }
+
+    private async Task RateChanged(short currency, decimal? rate)
+    {
+        _input[currency] = rate;
+        await PreviewAsync();
+    }
+
+    private List<RevaluationRateInput> Rates => _input.Where(x => x.Value > 0).Select(x => new RevaluationRateInput(x.Key, x.Value!.Value)).ToList();
+
+    private async Task PreviewAsync()
+    {
+        if (_date is null) return;
+        _busy = true;
+        var (date, rates) = (_date, Rates);
+        var r = await Backend.Run<RevaluationService, RevaluationPreviewDto>(s => s.PreviewAsync(date, rates, default));
+        _busy = false;
+        _error = r.Error;
+        if (!r.Success) return;
+        (_rows, _rates) = (r.Value!.Rows, r.Value.Rates);
+        foreach (var x in _rates.Where(x => !_input.ContainsKey(x.CurrencyId))) _input[x.CurrencyId] = x.Rate;
+    }
+
+    private async Task LoadRunsAsync() => _runs = (await Backend.Run<RevaluationService, List<RevaluationDto>>(s => s.ListAsync(default))).Value ?? [];
+
+    private async Task RunAsync()
+    {
+        _busy = true;
+        var (date, rates, description) = (_date!, Rates, _description);
+        var r = await Backend.Run<RevaluationService, int>(s => s.RunAsync(date, rates, description, default));
+        _busy = false;
+        if (!r.Success) { _error = r.Error; return; }
+        Snackbar.Add("سند تسعیر صادر شد.", Severity.Success);
+        _description = null;
+        await PreviewAsync();
+        await LoadRunsAsync();
+    }
+
+    private async Task DeleteAsync(RevaluationDto run)
+    {
+        if (!await Dialogs.DeleteAsync($"تسعیر {Format.No(run.DocNo)}", "سند حسابداری آن هم حذف می‌شود.")) return;
+        var r = await Backend.Run<RevaluationService>(s => s.DeleteAsync(run.Id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await PreviewAsync();
+        await LoadRunsAsync();
+    }
+
+    private async Task OpenAccountsAsync()
+    {
+        _accounts = (await Backend.Run<RevaluationService, List<FxAccountDto>>(s => s.AccountsAsync(default))).Value ?? [];
+        (_newAccount, _accountsOpen) = (null, true);
+    }
+
+    private async Task SetAccountAsync(string code, FxRevaluation kind)
+    {
+        var r = await Backend.Run<RevaluationService>(s => s.SetAccountAsync(code, kind, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await OpenAccountsAsync();
+        await PreviewAsync();
+    }
+}

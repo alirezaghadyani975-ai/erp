@@ -1,0 +1,25 @@
+@page "/purchases/imports/costs/{Id:long}"
+@* پل از سند حسابداری یا فاکتور باز خزانه‌داری (شناسه هزینه) به پرونده خرید خارجی *@
+@inject Backend Backend
+@inject TabService Tabs
+
+<TabTitle Text="هزینه خرید خارجی" />
+
+@if (_error is null) { <MudProgressLinear Indeterminate="true" /> }
+else { <MudAlert Severity="Severity.Warning">@_error <MudLink Href="/purchases/imports">فهرست پرونده‌ها</MudLink></MudAlert> }
+
+@code {
+    [Parameter] public long Id { get; set; }
+
+    private string? _error;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var id = Id;
+        var r = await Backend.Run<ImportFileService, long>(s => s.FileOfCostAsync(id, default));
+        if (r.Success) { Tabs.Go($"/purchases/imports/{r.Value}"); return; }
+        _error = r.Error;
+        StateHasChanged();
+    }
+}

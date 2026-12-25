@@ -1,3 +1,4 @@
+using Erp.Accounting.Contracts;
 using Erp.Api.Components.Shared;
 using Erp.BaseData.Application.Companies;
 using Erp.Expenses.Application;
@@ -35,7 +36,7 @@ public sealed class PrintDoc
     /// <summary>ردیف جمع جدول، هم‌ستون با Columns؛ خانه اول «جمع».</summary>
     public string?[]? Footer { get; init; }
     public List<(string Label, decimal Amount)> Totals { get; init; } = [];
-    /// <summary>مبلغی که به حروف هم نوشته می‌شود.</summary>
+    /// <summary>مبلغی که به حروف هم نوشته می‌شود (فقط ریال).</summary>
     public decimal? Total { get; init; }
     public string? Description { get; init; }
     public string? Note { get; set; }
@@ -57,7 +58,7 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
 {
     public static readonly IReadOnlySet<string> Entities = new HashSet<string>
     {
-        "Quote", "SalesOrder", "PurchaseRequest", "PurchaseInquiry", "PurchaseOrder", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice", "Asset", "FormRecord",
+        "Quote", "SalesOrder", "PurchaseRequest", "PurchaseInquiry", "PurchaseOrder", "ImportFile", "SalesInvoice", "SalesReturn", "PurchaseInvoice", "PurchaseReturn", "StockDoc", "StockCount", "Receipt", "Payment", "Transfer", "ImprestSettlement", "ExpenseInvoice", "Asset", "FormRecord",
     };
 
     private T S<T>() where T : notnull => services.GetRequiredService<T>();
@@ -129,10 +130,25 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
                 return new PrintDoc
                 {
                     Title = "سفارش خرید", No = Format.No(f.DocNo), Date = f.Date, Landscape = true, PartyTitle = "فروشنده", Party = await PartyAsync(f.SupplierId, ct),
-                    Info = [("موعد تحویل", f.DeliveryDate), ("محل تحویل", f.Warehouse), ("شماره پیش‌فاکتور فروشنده", f.SupplierRef)], Columns = TradeColumns("کالا"),
+                    Info = [("موعد تحویل", f.DeliveryDate), ("محل تحویل", f.Warehouse), ("شماره پیش‌فاکتور فروشنده", f.SupplierRef), ("ارز", f.Currency)], Columns = TradeColumns("کالا", f.Currency ?? "ریال"),
                     Rows = f.Lines.Select(l => TradeRow(l.RowNo, l.ItemCode, l.ItemTitle, PackText(l.Pack, l.PackUnit, l.Description), l.Quantity, l.UnitTitle, l.UnitPrice, l.Discount, l.Amount, l.VatAmount)).ToList(),
                     Footer = TradeFooter(f.GrossAmount, f.DiscountAmount, f.GrossAmount - f.DiscountAmount, f.VatAmount, f.Total),
-                    Total = f.Total, Description = f.Description, Note = f.Terms, Signs = ["مسئول خرید", "تأییدکننده", "تأیید فروشنده"],
+                    Total = f.CurrencyId is null ? f.Total : null, Description = f.Description, Note = f.Terms, Signs = ["مسئول خرید", "تأییدکننده", "تأیید فروشنده"],
+                };
+            }
+            case "ImportFile":
+            {
+                var f = await S<ImportFileService>().GetAsync(id, ct);
+                return new PrintDoc
+                {
+                    Title = "پرونده خرید خارجی", No = Format.No(f.DocNo), Date = f.Date, Landscape = true, PartyTitle = "فروشنده", Party = await PartyAsync(f.SupplierId, ct),
+                    Info = [("ارز", f.Currency), ("ثبت سفارش", f.RegistrationNo), ("شرایط تحویل", f.Incoterm), ("فاکتور خارجی", f.InvoiceNo), ("تاریخ فاکتور", f.InvoiceDate), ("نرخ ارز (ریال)", f.ExchangeRate is { } r ? M(r) : null), ("سفارش خرید", f.OrderNo is int o ? Format.No(o) : null), ("وضعیت", Titles.Of(f.Stage))],
+                    Columns = [RowNo, new("کد", "c code", 9), new("کالا"), new("مقدار", "num", 9), new("واحد", "c", 7), new($"فی ({f.Currency})", "num", 11), new($"مبلغ ({f.Currency})", "num", 13), new("وزن", "num", 8), new("بهای تمام‌شده (ریال)", "num", 15)],
+                    Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", l.ItemCode, l.Description is null ? l.ItemTitle : $"{l.ItemTitle} — {l.Description}", Q(l.Quantity), l.UnitTitle, M(l.UnitPrice), M(l.Amount), l.Weight is { } w ? Q(w) : null, l.Landed is { } x ? M(x) : null]).ToList(),
+                    Footer = ["جمع", null, null, null, null, null, M(f.Amount), null, f.Lines.All(l => l.Landed is not null) ? M(f.Lines.Sum(l => l.Landed!.Value)) : null],
+                    Tables = f.Costs.Count == 0 ? [] : [new PrintTable("هزینه‌ها", [RowNo, new("تاریخ", "c code", 10), new("نوع هزینه", null, 20), new("طرف حساب"), new("مبلغ ارزی", "num", 14), new("مبلغ (ریال)", "num", 14), new("ارزش افزوده", "num", 12)],
+                        f.Costs.Select((c, i) => (string?[])[$"{i + 1}", c.Date, c.TypeTitle, c.SupplierName, c.CurrencyAmount is { } fx ? M(fx) : null, M(c.Amount), Z(c.VatAmount)]).ToList(), ["جمع", null, null, null, null, M(f.CostTotal), Z(f.Costs.Sum(c => c.VatAmount))])],
+                    Description = f.Description, Signs = ["مسئول خرید", "بازرگانی خارجی", "تأیید مالی"],
                 };
             }
             case "PurchaseRequest":
@@ -277,9 +293,10 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
             case "Transfer":
             {
                 var f = await S<TransferService>().GetAsync(id, ct);
+                var currency = await CurrencyAsync(f.Currency, ct);
                 return new PrintDoc
                 {
-                    Title = "انتقال وجه", No = Format.No(f.DocNo), Date = f.Date, Info = [("شماره پیگیری", f.RefNo)],
+                    Title = "انتقال وجه", No = Format.No(f.DocNo), Date = f.Date, Info = [("شماره پیگیری", f.RefNo), ("مبلغ ارزی", currency), ("کارمزد ارزی", f.CurrencyFee == 0 ? null : M(f.CurrencyFee))],
                     Columns = [new("از"), new("به"), new("مبلغ (ریال)", "num", 20), new("کارمزد (ریال)", "num", 18)],
                     Rows = [[f.FromTitle, f.ToTitle, M(f.Amount), Z(f.Fee)]],
                     Total = f.Amount, Description = f.Description, Signs = ["تنظیم‌کننده", "تأیید مالی"],
@@ -321,10 +338,14 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
     /// <summary>مقدار با واحد فرعی پیش از شرح ردیف.</summary>
     private static string? PackText(PackInput? pack, string? unit, string? description) => pack is null ? description : $"{Q(pack.Quantity)} {unit}{(string.IsNullOrWhiteSpace(description) ? "" : $" — {description}")}";
 
-    private static List<PrintColumn> TradeColumns(string item) =>
+    /// <summary>«۱٬۰۰۰ دلار با نرخ ...»؛ ریالی = null.</summary>
+    private async Task<string?> CurrencyAsync(LineCurrencyInput? c, CancellationToken ct) =>
+        c is null ? null : $"{M(c.Amount)} {(await S<ICurrencies>().DemandAsync(c.CurrencyId, true, ct)).Title} با نرخ {M(c.Rate)}";
+
+    private static List<PrintColumn> TradeColumns(string item, string currency = "ریال") =>
     [
-        RowNo, new("کد", "c code", 7), new(item), new("مقدار", "num", 7), new("واحد", "c", 6), new("مبلغ واحد (ریال)", "num", 10), new("مبلغ کل (ریال)", "num", 11),
-        new("تخفیف", "num", 8), new("پس از تخفیف", "num", 11), new("مالیات و عوارض", "num", 9), new("جمع (ریال)", "num", 11),
+        RowNo, new("کد", "c code", 7), new(item), new("مقدار", "num", 7), new("واحد", "c", 6), new($"مبلغ واحد ({currency})", "num", 10), new($"مبلغ کل ({currency})", "num", 11),
+        new("تخفیف", "num", 8), new("پس از تخفیف", "num", 11), new("مالیات و عوارض", "num", 9), new($"جمع ({currency})", "num", 11),
     ];
 
     private static string?[] TradeRow(short no, string code, string title, string? description, decimal qty, string unit, decimal price, decimal discount, decimal amount, decimal vat) =>
@@ -358,11 +379,13 @@ public sealed class FormPrintService(IServiceProvider services, AppSession sessi
             l.Cheque is { } q ? $"چک {q.SerialNo}{(q.BankTitle is null ? "" : $" {q.BankTitle}")}، سررسید {q.DueDate}{(q.SayadId is null ? "" : $"، صیاد {q.SayadId}")}" : null,
             l.RefNo is null ? null : $"پیگیری {l.RefNo}", l.Description,
         }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var currencies = new Dictionary<short, string?>();
+        foreach (var l in f.Lines.Where(l => l.Currency is not null)) currencies[l.RowNo] = await CurrencyAsync(l.Currency, ct);
         return new PrintDoc
         {
             Title = title, No = Format.No(f.DocNo), Date = f.Date, PartyTitle = partyTitle, Party = await PartyAsync(f.PersonId, ct), Info = [("بابت", f.TypeTitle)],
             Columns = [RowNo, new("روش", "c", 14), new("صندوق یا بانک", null, 22), new("مشخصات"), new("مبلغ (ریال)", "num", 18)],
-            Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", Kind(l.Instrument), Place(l), Detail(l), M(l.Amount)]).ToList(),
+            Rows = f.Lines.Select(l => (string?[])[$"{l.RowNo}", Kind(l.Instrument), Place(l), string.Join("، ", new[] { currencies.GetValueOrDefault(l.RowNo), Detail(l) }.Where(x => !string.IsNullOrEmpty(x))), M(l.Amount)]).ToList(),
             Footer = ["جمع", null, null, null, M(f.Total)],
             Total = f.Total, Description = f.Description, Signs = signs,
         };

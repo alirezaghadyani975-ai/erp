@@ -42,14 +42,15 @@ public abstract class TradeOrderLine
     public decimal VatAmount { get; private set; }
     public string? Description { get; private set; }
 
-    internal void Set(short row, OrderLineInput l)
+    /// <param name="decimals">رقم اعشار مبلغ: ریال ۰، سفارش ارزی ۲.</param>
+    internal void Set(short row, OrderLineInput l, int decimals)
     {
         if (l.ItemId <= 0) throw new DomainException($"ردیف {row}: کالا الزامی است.");
         if (l.Quantity <= 0) throw new DomainException($"ردیف {row}: مقدار باید بزرگتر از صفر باشد.");
         if (l.UnitPrice < 0) throw new DomainException($"ردیف {row}: فی منفی نیست.");
         if (l.Discount < 0 || l.VatAmount < 0) throw new DomainException($"ردیف {row}: تخفیف و ارزش افزوده منفی نیست.");
-        var gross = TradeMath.Gross(l.Quantity, l.UnitPrice);
-        var discount = TradeMath.Rial(l.Discount);
+        var gross = Math.Round(l.Quantity * l.UnitPrice, decimals, MidpointRounding.AwayFromZero);
+        var discount = Math.Round(l.Discount, decimals, MidpointRounding.AwayFromZero);
         if (discount > gross) throw new DomainException($"ردیف {row}: تخفیف از مبلغ ردیف بیشتر است.");
         (RowNo, ItemId, Quantity, UnitPrice, Discount, Amount, VatAmount) = (row, l.ItemId, Math.Round(l.Quantity, 6), Math.Round(l.UnitPrice, 4), discount, gross - discount, TradeMath.Rial(l.VatAmount));
         (PackUnitId, PackQuantity) = (l.Pack?.UnitId, l.Pack is { } p ? Math.Round(p.Quantity, 6) : null);
@@ -82,6 +83,7 @@ public abstract class TradeOrder<TLine> : AggregateRoot<long> where TLine : Trad
 
     public IReadOnlyList<TLine> Lines => _lines.AsReadOnly();
     public decimal Total => GrossAmount - DiscountAmount + VatAmount;
+    protected virtual int Decimals => 0;
 
     protected void SetCommon(DateOnly date, DateOnly? delivery, string? description, string? terms)
     {
@@ -115,7 +117,7 @@ public abstract class TradeOrder<TLine> : AggregateRoot<long> where TLine : Trad
                 if (l.Quantity < d) throw new DomainException($"ردیف {row}: {d:#,0.######} تحویل شده است و مقدار کمتر از آن نمی‌شود.");
             }
             if (line is null) _lines.Add(line = new TLine());
-            line.Set(row, l);
+            line.Set(row, l, Decimals);
         }
         GrossAmount = _lines.Sum(l => l.Amount + l.Discount);
         DiscountAmount = _lines.Sum(l => l.Discount);

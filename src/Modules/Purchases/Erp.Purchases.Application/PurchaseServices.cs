@@ -79,7 +79,10 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
                     l.Quantity, l.UnitPrice, l.Discount, l.Amount, l.VatAmount, l.Description, returned.GetValueOrDefault(l.Id),
                     l.ReceiptLineId, l.ReceiptLineId is long r ? receipts.GetValueOrDefault(r) : null, OrderOf(l)?.DocNo, OrderOf(l)?.OrderId);
             }).ToList(),
-            PurchaseVoucherDto.Of(vouchers.GetValueOrDefault(id)), returnCount);
+            PurchaseVoucherDto.Of(vouchers.GetValueOrDefault(id)), returnCount)
+        {
+            ImportFileId = invoice.ImportFileId, ImportFileNo = invoice.ImportFileId is long file ? await db.ImportFiles.Where(f => f.Id == file).Select(f => (int?)f.DocNo).FirstOrDefaultAsync(ct) : null,
+        };
     }
 
     /// <summary>ردیف‌های رسید خرید تأمین‌کننده که هنوز فاکتور نشده‌اند (ردیف‌های همین فاکتور در حال اصلاح هم می‌آیند).</summary>
@@ -132,6 +135,7 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
         await posting.EnsureChangeableAsync(PurchaseInvoice.Module, PurchaseInvoice.DocType, id, ct);
         await using var tx = await uow.BeginAsync(ct);
         var invoice = await LoadAsync(id, tracking: true, ct);
+        EnsureLocal(invoice);
         await EnsureNoReturnsAsync(invoice, "اصلاح", ct);
 
         invoice.ClearLines();
@@ -151,6 +155,7 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
         access.Demand(PurchasePermissions.InvoiceDelete);
         await using var tx = await uow.BeginAsync(ct);
         var invoice = await LoadAsync(id, tracking: true, ct);
+        EnsureLocal(invoice);
         await EnsureNoReturnsAsync(invoice, "حذف", ct);
         await cards.RemoveInvoiceAsync(id, ct);
         await settlements.RemoveAsync(InvoiceKind.Purchase, id, ct);
@@ -163,9 +168,19 @@ public class PurchaseInvoiceService(IPurchasesDbContext db, IVoucherPosting post
     // ------------------------------------------------------------------
 
     /// <summary>ردیف‌های دارایی ثابت فاکتور برای صدور کارت اموال.</summary>
-    private static AssetPurchase Assets(PurchaseInvoice invoice, Dictionary<int, ItemRef> items) => new(invoice.Id, invoice.DocNo, invoice.DocDate, invoice.SupplierId, invoice.InvoiceNo,
+    internal static AssetPurchase Assets(PurchaseInvoice invoice, Dictionary<int, ItemRef> items) => new(invoice.Id, invoice.DocNo, invoice.DocDate, invoice.SupplierId, invoice.InvoiceNo,
         invoice.Lines.Where(l => items[l.ItemId].AssetTypeId is not null).OrderBy(l => l.RowNo)
             .Select(l => new AssetPurchaseLine(l.ReceiptLineId!.Value, items[l.ItemId].AssetTypeId!.Value, items[l.ItemId].Title, (int)l.Quantity, l.Amount)).ToList());
+
+    internal static void EnsureReturnable(PurchaseInvoice invoice)
+    {
+        if (invoice.ImportFileId is not null) throw new DomainException($"فاکتور خرید {invoice.DocNo:000000} خرید خارجی است و از این فرم برگشت نمی‌خورد؛ بدهی‌اش ارزی و بهایش با هزینه‌های گمرک و حمل است. خروج کالا را با حواله مصرف یا فروش و طلب ارزی را با سند ثبت کنید.");
+    }
+
+    private static void EnsureLocal(PurchaseInvoice invoice)
+    {
+        if (invoice.ImportFileId is not null) throw new DomainException($"فاکتور خرید {invoice.DocNo:000000} از پرونده خرید خارجی ساخته شده و فقط از همان پرونده عوض یا حذف می‌شود.");
+    }
 
     private async Task EnsureNoReturnsAsync(PurchaseInvoice invoice, string action, CancellationToken ct)
     {
@@ -333,6 +348,7 @@ public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posti
         access.Demand(PurchasePermissions.ReturnView);
         var invoice = await db.PurchaseInvoices.Include(i => i.Lines).AsNoTracking().FirstOrDefaultAsync(i => i.Id == invoiceId, ct)
                       ?? throw new NotFoundException("فاکتور خرید پیدا نشد.");
+        PurchaseInvoiceService.EnsureReturnable(invoice);
         access.DemandOwner(invoice.CreatedBy);
         var byReceipt = invoice.Lines.Where(l => l.ReceiptLineId is not null).ToDictionary(l => l.ReceiptLineId!.Value);
         var receiptIds = byReceipt.Keys.ToList();
@@ -358,6 +374,7 @@ public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posti
         access.Demand(PurchasePermissions.ReturnView);
         var invoice = await db.PurchaseInvoices.Include(i => i.Lines).AsNoTracking().FirstOrDefaultAsync(i => i.Id == invoiceId, ct)
                       ?? throw new NotFoundException("فاکتور خرید پیدا نشد.");
+        PurchaseInvoiceService.EnsureReturnable(invoice);
         access.DemandOwner(invoice.CreatedBy);
         var previous = await PreviousAsync(invoice, exceptReturnId, ct);
         var items = await db.Items.Where(i => invoice.Lines.Select(l => l.ItemId).Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
@@ -437,6 +454,7 @@ public class PurchaseReturnService(IPurchasesDbContext db, IVoucherPosting posti
     {
         var invoice = await db.PurchaseInvoices.Include(i => i.Lines).AsNoTracking().FirstOrDefaultAsync(i => i.Id == request.InvoiceId, ct)
                       ?? throw new DomainException("فاکتور خرید مرجع انتخاب نشده یا پیدا نشد.");
+        PurchaseInvoiceService.EnsureReturnable(invoice);
         access.DemandOwner(invoice.CreatedBy);
         var supplier = await db.Parties.FirstAsync(p => p.Id == invoice.SupplierId, ct);
         var items = await db.Items.Where(i => invoice.Lines.Select(l => l.ItemId).Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);

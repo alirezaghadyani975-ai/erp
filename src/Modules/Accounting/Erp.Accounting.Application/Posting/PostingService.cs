@@ -76,7 +76,7 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
             try
             {
                 voucher.AddLine(line.Account, line.Details, line.Debit, line.Credit,
-                    new LineExtras(line.Description, FollowUpNo: line.FollowUpNo, FollowUpDate: line.FollowUpDate));
+                    new LineExtras(line.Description, line.Currency is { } c ? new CurrencyAmount(c.CurrencyId, Math.Abs(c.Amount), c.Rate) : null, FollowUpNo: line.FollowUpNo, FollowUpDate: line.FollowUpDate));
             }
             catch (DomainException ex)
             {
@@ -161,7 +161,7 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
     }
 
     private sealed record ResolvedLine(string Title, Account Account, IReadOnlyList<DetailAccount?> Details,
-        decimal Debit, decimal Credit, string? Description, string? FollowUpNo, DateOnly? FollowUpDate);
+        decimal Debit, decimal Credit, string? Description, string? FollowUpNo, DateOnly? FollowUpDate, PostingCurrency? Currency);
 
     private async Task<List<ResolvedLine>> ResolveLinesAsync(PostingTemplate template, List<PostingLine> lines, CancellationToken ct)
     {
@@ -194,7 +194,7 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
             var amount = Math.Abs(line.Amount);
             var debitSide = (tl.Side == PostingSide.Debit) == (line.Amount > 0);
             result.Add(new ResolvedLine(tl.Title, account, levels, debitSide ? amount : 0, debitSide ? 0 : amount, line.Description,
-                line.FollowUpNo, line.FollowUpDate));
+                line.FollowUpNo, line.FollowUpDate, line.Currency));
         }
         return result;
     }
@@ -211,6 +211,7 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
         var directIds = refs.Where(r => r.Kind == PostingDetailKind.DetailAccount).Select(r => (int)r.Id).ToList();
         var treasuryIds = refs.Where(r => r.Kind is PostingDetailKind.CashBox or PostingDetailKind.BankAccount or PostingDetailKind.Imprest)
             .Select(r => r.Id).ToList();
+        var importIds = refs.Where(r => r.Kind == PostingDetailKind.ImportFile).Select(r => r.Id).ToList();
         var dueTypes = db.DetailTypes.Where(t => t.SystemKey == DetailSystemKeys.DueMonth).Select(t => t.Id);
         var hasDue = refs.Any(r => r.Kind == PostingDetailKind.DueMonth);
 
@@ -222,6 +223,7 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
                         || directIds.Contains(d.Id)
                         || (hasDue && dueTypes.Contains(d.DetailTypeId))
                         || (d.SourceModule == TreasuryDetailLinks.SourceModule && d.SourceEntityId != null && treasuryIds.Contains(d.SourceEntityId.Value))
+                        || (d.SourceModule == ImportDetailLinks.SourceModule && d.SourceEntityId != null && importIds.Contains(d.SourceEntityId.Value))
                         || (d.SourceModule == CostDetailLinks.SourceModule && d.SourceEntityId != null
                             && ((factorIds.Contains(d.SourceEntityId.Value) && factorTypes.Contains(d.DetailTypeId))
                                 || (centerIds.Contains(d.SourceEntityId.Value) && centerTypes.Contains(d.DetailTypeId)))))
@@ -241,6 +243,7 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
                 PostingDetailKind.CashBox => rows.Where(d => Treasury(d, r.Id, DetailSystemKeys.Cash)).ToList(),
                 PostingDetailKind.BankAccount => rows.Where(d => Treasury(d, r.Id, DetailSystemKeys.Bank)).ToList(),
                 PostingDetailKind.Imprest => rows.Where(d => Treasury(d, r.Id, DetailSystemKeys.Imprest)).ToList(),
+                PostingDetailKind.ImportFile => rows.Where(d => d.SourceModule == ImportDetailLinks.SourceModule && d.SourceEntityId == r.Id).ToList(),
                 PostingDetailKind.DueMonth => rows.Where(d => types[d.DetailTypeId].SystemKey == DetailSystemKeys.DueMonth)
                     .OrderBy(d => d.Code).Skip((int)r.Id - 1).Take(1).ToList(),
                 _ => rows.Where(d => d.Id == r.Id).ToList()
@@ -254,6 +257,7 @@ public class PostingService(IAccountingDbContext db, ICurrentUser user, TimeProv
                     PostingDetailKind.CashBox => "صندوق انتخاب‌شده تفصیلی حسابداری ندارد.",
                     PostingDetailKind.BankAccount => "حساب بانکی انتخاب‌شده تفصیلی حسابداری ندارد.",
                     PostingDetailKind.Imprest => "تنخواه‌گردان انتخاب‌شده تفصیلی حسابداری ندارد.",
+                    PostingDetailKind.ImportFile => "پرونده خرید خارجی تفصیلی حسابداری ندارد.",
                     PostingDetailKind.DueMonth => "تفصیلی ماه سررسید پیدا نشد (گروه «ماه سررسید»).",
                     _ => "حساب تفصیلی پیدا نشد."
                 });

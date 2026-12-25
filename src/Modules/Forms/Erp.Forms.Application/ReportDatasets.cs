@@ -78,14 +78,29 @@ public static class ReportDatasets
             FROM pur.RequestLines x JOIN pur.Requests o ON o.Id = x.RequestId JOIN pur.vRequestProgress r ON r.LineId = x.Id LEFT JOIN hr.Employees e ON e.Id = o.RequesterId LEFT JOIN base.Persons p ON p.Id = e.PersonId
                  LEFT JOIN cost.CostCenters c ON c.Id = o.CenterId {ItemJoins}
             """),
-        new("purchase_orders", "سفارش‌های خرید", "خرید", "هر ردیف سفارش خرید با مقدار رسیده و مانده؛ مانده سفارش بسته صفر است.", ["pur.order.view"],
+        new("purchase_orders", "سفارش‌های خرید", "خرید", "هر ردیف سفارش خرید با مقدار رسیده و مانده؛ مانده سفارش بسته صفر است. مبلغ سفارش ارزی با نرخ همان سفارش به ریال می‌آید.", ["pur.order.view"],
             [F("doc_no", "شماره", Number), F("date", "تاریخ", Date), F("delivery_date", "موعد تحویل", Date), F("supplier", "فروشنده", Person, "supplier_name"), F("warehouse", "انبار", Text, pick: true), F("status", "وضعیت", Text, pick: true), .. ItemFields,
-                F("quantity", "مقدار", Number), F("done", "رسیده", Number), F("remaining", "مانده", Number), F("price", "فی", Amount), F("discount", "تخفیف", Amount), F("amount", "مبلغ خالص", Amount), F("remaining_amount", "مبلغ مانده", Amount), F("description", "شرح", Text)],
+                F("quantity", "مقدار", Number), F("done", "رسیده", Number), F("remaining", "مانده", Number), F("currency", "ارز", Text, pick: true), F("currency_amount", "مبلغ ارزی", Number), F("price", "فی", Amount), F("discount", "تخفیف", Amount), F("amount", "مبلغ خالص", Amount), F("remaining_amount", "مبلغ مانده", Amount), F("description", "شرح", Text)],
             $"""
             SELECT o.DocNo AS doc_no, o.DocDate AS [date], o.DeliveryDate AS delivery_date, o.SupplierId AS supplier, p.DisplayName AS supplier_name, w.Title AS warehouse,
                    CASE WHEN r.Done >= x.Quantity THEN N'کامل' WHEN o.[Status] = 2 THEN N'بسته' WHEN r.Done > 0 THEN N'بخشی' ELSE N'نرسیده' END AS [status],
-                   {ItemColumns}, x.Quantity AS quantity, r.Done AS done, r.Remaining AS remaining, x.UnitPrice AS price, x.Discount AS discount, x.Amount AS amount, ROUND(x.Amount * r.Remaining / x.Quantity, 0) AS remaining_amount, o.[Description] AS [description]
-            FROM pur.OrderLines x JOIN pur.Orders o ON o.Id = x.OrderId JOIN pur.vOrderProgress r ON r.LineId = x.Id JOIN base.Persons p ON p.Id = o.SupplierId JOIN inv.Warehouses w ON w.Id = o.WarehouseId {ItemJoins}
+                   {ItemColumns}, x.Quantity AS quantity, r.Done AS done, r.Remaining AS remaining, ISNULL(cu.Title, N'ریال') AS currency, CASE WHEN o.CurrencyId IS NULL THEN NULL ELSE x.Amount END AS currency_amount, x.UnitPrice * ISNULL(o.ExchangeRate, 1) AS price, ROUND(x.Discount * ISNULL(o.ExchangeRate, 1), 0) AS discount,
+                   ROUND(x.Amount * ISNULL(o.ExchangeRate, 1), 0) AS amount, ROUND(x.Amount * ISNULL(o.ExchangeRate, 1) * r.Remaining / x.Quantity, 0) AS remaining_amount, o.[Description] AS [description]
+            FROM pur.OrderLines x JOIN pur.Orders o ON o.Id = x.OrderId JOIN pur.vOrderProgress r ON r.LineId = x.Id JOIN base.Persons p ON p.Id = o.SupplierId JOIN inv.Warehouses w ON w.Id = o.WarehouseId LEFT JOIN base.Currencies cu ON cu.Id = o.CurrencyId {ItemJoins}
+            """),
+        new("import_costs", "خرید خارجی (فاکتور و هزینه‌ها)", "خرید", "برای هر پرونده یک ردیف فاکتور خارجی و یک ردیف برای هر هزینه؛ جمع مبلغ ریالی بهای تمام‌شده محموله است.", ["pur.import.view"],
+            [F("file_no", "شماره پرونده", Number), F("file_date", "تاریخ پرونده", Date), F("supplier", "فروشنده", Person, "supplier_name"), F("registration_no", "ثبت سفارش", Text), F("invoice_no", "فاکتور خارجی", Text), F("received", "وارد انبار شده", YesNo),
+                F("kind", "ردیف", Text, pick: true), F("date", "تاریخ", Date), F("party", "طرف حساب", Person, "party_name"), F("currency", "ارز", Text, pick: true), F("currency_amount", "مبلغ ارزی", Number), F("rate", "نرخ", Amount), F("amount", "مبلغ (ریال)", Amount), F("vat", "ارزش افزوده", Amount), F("description", "شرح", Text)],
+            """
+            SELECT f.DocNo AS file_no, f.DocDate AS file_date, f.SupplierId AS supplier, p.DisplayName AS supplier_name, f.RegistrationNo AS registration_no, f.InvoiceNo AS invoice_no,
+                   CAST(CASE WHEN EXISTS (SELECT 1 FROM pur.PurchaseInvoices i WHERE i.ImportFileId = f.Id) THEN 1 ELSE 0 END AS BIT) AS received,
+                   x.kind, x.[date], x.party, q.DisplayName AS party_name, ISNULL(c.Title, N'ریال') AS currency, x.currency_amount, x.rate, x.amount, x.vat, x.[description]
+            FROM (SELECT f.Id AS FileId, N'فاکتور خارجی' AS kind, f.InvoiceDate AS [date], f.SupplierId AS party, f.CurrencyId, f.Amount AS currency_amount, f.ExchangeRate AS rate, ROUND(f.Amount * ISNULL(f.ExchangeRate, 0), 0) AS amount, CAST(0 AS DECIMAL(19, 4)) AS vat, f.[Description] AS [description]
+                  FROM pur.ImportFiles f
+                  UNION ALL
+                  SELECT k.FileId, t.Title, k.DocDate, k.SupplierId, k.CurrencyId, k.CurrencyAmount, k.ExchangeRate, k.Amount, k.VatAmount, k.[Description]
+                  FROM pur.ImportCosts k JOIN pur.ImportCostTypes t ON t.Id = k.TypeId) x
+                 JOIN pur.ImportFiles f ON f.Id = x.FileId JOIN base.Persons p ON p.Id = f.SupplierId JOIN base.Persons q ON q.Id = x.party LEFT JOIN base.Currencies c ON c.Id = x.CurrencyId
             """),
         new("purchases", "خرید و برگشت از خرید", "خرید", "هر ردیف فاکتور خرید و برگشت؛ برگشت با علامت منفی می‌آید.", ["pur.report.view"],
             [F("kind", "نوع", Text, pick: true), F("doc_no", "شماره", Number), F("date", "تاریخ", Date), F("supplier", "فروشنده", Person, "supplier_name"), F("invoice_no", "شماره فاکتور فروشنده", Text), .. ItemFields,

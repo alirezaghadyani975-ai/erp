@@ -25,7 +25,7 @@ public sealed record VoucherPrintRequest(
 
 public sealed record VoucherPrintLine(
     short RowNo, string AccountCode, string AccountTitle, string GeneralCode, string GeneralTitle,
-    string? Details, string? Description, decimal Debit, decimal Credit);
+    string? Details, string? Description, decimal Debit, decimal Credit, string? Currency = null);
 
 public sealed record VoucherPrintDto(
     long Id, int TempNo, int? VoucherNo, string Date, string? Description, VoucherType Type, VoucherStatus Status,
@@ -70,6 +70,7 @@ public class VoucherPrintService(IAccountingDbContext db, IAccessControl access)
         var detailIds = vouchers.SelectMany(v => v.Lines).SelectMany(l => l.DetailIds).OfType<int>().Distinct().ToList();
         var details = await db.DetailAccounts.AsNoTracking().Where(d => detailIds.Contains(d.Id))
             .ToDictionaryAsync(d => d.Id, d => $"{d.Code} {d.Title}", ct);
+        var currencies = vouchers.Any(v => v.Lines.Any(l => l.CurrencyId is not null)) ? await db.Currencies.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Title, ct) : [];
         var sources = await db.PostingTemplates.AsNoTracking()
             .Select(t => new { t.SourceDocType, t.Title }).ToListAsync(ct);
 
@@ -83,7 +84,8 @@ public class VoucherPrintService(IAccountingDbContext db, IAccessControl access)
                 var general = account.ParentId is int p && chart.TryGetValue(p, out var parent) ? parent : account;
                 var lineDetails = l.DetailIds.OfType<int>().Select(id => details.GetValueOrDefault(id, "?")).ToList();
                 return new VoucherPrintLine(l.RowNo, account.Code, account.Title, general.Code, general.Title,
-                    lineDetails.Count == 0 ? null : string.Join(" / ", lineDetails), l.Description, l.Debit, l.Credit);
+                    lineDetails.Count == 0 ? null : string.Join(" / ", lineDetails), l.Description, l.Debit, l.Credit,
+                    l is { CurrencyId: short c, CurrencyAmount: > 0 and var fx } ? $"{fx:#,0.####} {currencies.GetValueOrDefault(c, "?")} × {l.ExchangeRate:#,0.######}" : null);
             }).ToList())).ToList();
     }
 

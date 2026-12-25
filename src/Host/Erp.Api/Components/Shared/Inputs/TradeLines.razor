@@ -11,7 +11,7 @@
             <th style="width:145px">فی</th>
             <th style="width:110px">تخفیف</th>
             <th style="width:100px">پس از تخفیف</th>
-            <th style="width:165px">ارزش افزوده</th>
+            @if (!NoVat) { <th style="width:165px">ارزش افزوده</th> }
             <th style="width:36px"></th>
         </tr>
     </thead>
@@ -55,10 +55,12 @@
                                      Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </td>
                 <td>
-                    <MudNumericField T="decimal" @bind-Value="line.Discount" @bind-Value:after="Notify" Format="#,0" HideSpinButtons="true" Min="0" Class="num"
+                    <MudNumericField T="decimal" @bind-Value="line.Discount" @bind-Value:after="Notify" Format="@(Decimals == 0 ? "#,0" : "#,0.##")" HideSpinButtons="true" Min="0" Class="num"
                                      Disabled="ReadOnly" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </td>
                 <td class="num">@Format.Amount(line.Net)</td>
+                @if (!NoVat)
+                {
                 <td>
                     @if (line.Item?.VatExempt == true)
                     {
@@ -70,6 +72,7 @@
                                  DefaultSubject="line.Id is null" />
                     }
                 </td>
+                }
                 <td class="trade-line-actions">
                     @if (!ReadOnly)
                     {
@@ -192,8 +195,11 @@
         public string? RefText { get; set; }
         public string? RefUrl { get; set; }
 
-        public decimal Gross => Math.Round(Quantity * UnitPrice, 0, MidpointRounding.AwayFromZero);
-        public decimal Net => Gross - Math.Round(Discount, 0, MidpointRounding.AwayFromZero);
+        /// <summary>رقم اعشار مبلغ: ریال صفر، سفارش ارزی دو.</summary>
+        public int Decimals { get; set; }
+
+        public decimal Gross => Math.Round(Quantity * UnitPrice, Decimals, MidpointRounding.AwayFromZero);
+        public decimal Net => Gross - Math.Round(Discount, Decimals, MidpointRounding.AwayFromZero);
     }
 
     [Parameter, EditorRequired] public List<LineModel> Lines { get; set; } = [];
@@ -209,6 +215,10 @@
     [Parameter] public Action<LineModel>? Defaults { get; set; }
     /// <summary>هشدار نداشتن شناسه کالای مودیان (فروش).</summary>
     [Parameter] public bool WarnTaxId { get; set; }
+    /// <summary>رقم اعشار مبلغ ردیف‌ها (سفارش ارزی: ۲).</summary>
+    [Parameter] public int Decimals { get; set; }
+    /// <summary>بدون ارزش افزوده (سفارش ارزی).</summary>
+    [Parameter] public bool NoVat { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
     /// <summary>بعد از تلاش برای ذخیره: ردیف بدون کالا قرمز شود.</summary>
     [Parameter] public bool ShowErrors { get; set; }
@@ -228,6 +238,11 @@
     /// </summary>
     [Parameter] public Func<Task<List<PendingStockLineDto>?>>? LoadPending { get; set; }
     [Parameter] public string StockTitle { get; set; } = "سند انبار";
+
+    protected override void OnParametersSet()
+    {
+        foreach (var l in Lines) l.Decimals = Decimals;
+    }
 
     private bool StockMode => LoadPending is not null;
     private List<PendingStockLineDto> _pending = [];
@@ -269,7 +284,7 @@
 
     private Task Notify() => Changed.InvokeAsync();
 
-    private Task AddAsync() { Lines.Add(new()); return Notify(); }
+    private Task AddAsync() { Lines.Add(new() { Decimals = Decimals }); return Notify(); }
 
     private Task RemoveAsync(LineModel line) { Lines.Remove(line); return Notify(); }
 

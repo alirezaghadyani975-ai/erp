@@ -50,6 +50,7 @@ public sealed class RecordAccess(IAccessControl access, IServiceProvider service
             case "PurchaseRequest": await S<Erp.Purchases.Application.PurchaseRequestService>().GetAsync(id, ct); return ("pur.request", null);
             case "PurchaseInquiry": access.Demand(Erp.Purchases.Application.PurchasePermissions.InquiryView); await S<Erp.Purchases.Application.PurchaseInquiryService>().GetAsync(id, ct); return ("pur.inquiry", null);
             case "PurchaseOrder": await S<Erp.Purchases.Application.PurchaseOrderService>().GetAsync(id, ct); return ("pur.order", null);
+            case "ImportFile": await S<Erp.Purchases.Application.ImportFileService>().GetAsync(id, ct); return ("pur.import", null);
             case "PriceList": await S<Erp.Sales.Application.PriceListService>().GetAsync((int)id, ct); return ("sls.pricelist", null);
             case "SalesReturn": await S<Erp.Sales.Application.SalesReturnService>().GetAsync(id, ct); return ("sls.return", null);
             case "PurchaseInvoice": await S<Erp.Purchases.Application.PurchaseInvoiceService>().GetAsync(id, ct); return ("pur.invoice", null);

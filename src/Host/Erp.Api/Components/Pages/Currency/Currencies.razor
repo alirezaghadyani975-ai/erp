@@ -1,0 +1,169 @@
+@page "/base/currencies"
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<TabTitle Text="ارز و نرخ روز" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">ارز و نرخ روز</MudText>
+    <MudSpacer />
+    <IfAllowed Permission="@AccountingPermissions.CurrencyEdit"><MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="() => Edit(null)">ارز جدید</MudButton></IfAllowed>
+</MudStack>
+<PageHelp>
+    نرخ روز فقط پیشنهاد فرم‌ها و تسعیر است: فرم‌ها آخرین نرخ ثبت‌شده تا تاریخ خودشان را می‌آورند و می‌شود عوضش کرد. عوض کردن نرخ، سندهای ثبت‌شده را تغییر نمی‌دهد.
+</PageHelp>
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="5">
+        <MudPaper Class="pa-3" Elevation="1">
+            <MudTable SortLabel="مرتب‌سازی" T="CurrencyListItemDto" Items="_rows" Dense="true" Hover="true" Elevation="0" Loading="_loading" OnRowClick="@(a => PickAsync(a.Item!.Id))" RowStyle="cursor:pointer"
+                      RowClassFunc="@((x, _) => x.Id == _picked ? "row-picked" : "")">
+                <HeaderContent>
+                    <MudTh><MudTableSortLabel T="CurrencyListItemDto" SortBy="@(x => x.Title)">ارز</MudTableSortLabel></MudTh>
+                    <MudTh Class="num"><MudTableSortLabel T="CurrencyListItemDto" SortBy="@(x => x.Rate)">آخرین نرخ (ریال)</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="CurrencyListItemDto" SortBy="@(x => x.RateDate)">تاریخ نرخ</MudTableSortLabel></MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.Title <span class="select-hint code">@context.Code</span> @if (!context.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }</MudTd>
+                    <MudTd Class="num">@context.Rate?.ToString("#,0.######")</MudTd>
+                    <MudTd><span class="code">@context.RateDate</span></MudTd>
+                    <MudTd>
+                        <IfAllowed Permission="@AccountingPermissions.CurrencyEdit">
+                            <span @onclick:stopPropagation="true">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="() => OpenAsync(context.Id)" aria-label="@($"اصلاح {context.Title}")" />
+                                <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteAsync(context)" aria-label="@($"حذف {context.Title}")" />
+                            </span>
+                        </IfAllowed>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" md="7">
+        @if (_rows.FirstOrDefault(r => r.Id == _picked) is { } current)
+        {
+            <MudPaper Class="pa-3" Elevation="1">
+                <MudText Typo="Typo.subtitle1" Class="mb-2"><b>نرخ‌های @current.Title</b> <span class="select-hint">ریال برای یک واحد</span></MudText>
+                <IfAllowed Permission="@AccountingPermissions.CurrencyEdit">
+                    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" Wrap="Wrap.Wrap" Class="mb-2">
+                        <div style="width:170px"><PersianDateField @bind-Value="_date" Label="تاریخ" /></div>
+                        <div style="width:170px"><MudNumericField T="decimal?" @bind-Value="_rate" Label="نرخ" Format="#,0.######" HideSpinButtons="true" Min="0" Class="num" Variant="Variant.Outlined" Margin="Margin.Dense" /></div>
+                        <div style="width:200px"><MudTextField @bind-Value="_note" Label="توضیح" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" /></div>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveRateAsync" Disabled="@(_rate is not > 0 || _date is null)" Class="mt-5">ثبت نرخ</MudButton>
+                    </MudStack>
+                </IfAllowed>
+                <MudTable SortLabel="مرتب‌سازی" T="CurrencyRateDto" Items="_rates" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0">
+                    <HeaderContent>
+                        <MudTh><MudTableSortLabel T="CurrencyRateDto" SortBy="@(x => x.Date)">تاریخ</MudTableSortLabel></MudTh>
+                        <MudTh Class="num"><MudTableSortLabel T="CurrencyRateDto" SortBy="@(x => x.Rate)">نرخ</MudTableSortLabel></MudTh>
+                        <MudTh><MudTableSortLabel T="CurrencyRateDto" SortBy="@(x => x.Note)">توضیح</MudTableSortLabel></MudTh>
+                        <MudTh></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd><span class="code">@context.Date</span></MudTd>
+                        <MudTd Class="num">@context.Rate.ToString("#,0.######")</MudTd>
+                        <MudTd>@context.Note</MudTd>
+                        <MudTd><IfAllowed Permission="@AccountingPermissions.CurrencyEdit"><MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteRateAsync(context)" aria-label="حذف نرخ" /></IfAllowed></MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent><MudText Class="pa-4">هنوز نرخی ثبت نشده است.</MudText></NoRecordsContent>
+                    <PagerContent><ListPager Count="_rates.Count" /></PagerContent>
+                </MudTable>
+            </MudPaper>
+        }
+    </MudItem>
+</MudGrid>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_id is null ? "ارز جدید" : "ویرایش ارز")</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_code" Label="کد سه‌حرفی" Placeholder="USD" MaxLength="3" Disabled="@(_id is not null)" Class="code" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        <MudTextField @bind-Value="_title" Immediate="true" Label="نام" Required="true" RequiredError="نام ارز الزامی است." MaxLength="50" Class="mt-2" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        <MudNumericField T="byte" @bind-Value="_decimals" Label="رقم اعشار" Min="0" Max="4" Class="mt-2" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        <MudSwitch T="bool" @bind-Value="_active" Color="Color.Success" Label="فعال" Class="mt-2" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="string.IsNullOrWhiteSpace(_title)">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<CurrencyListItemDto> _rows = [];
+    private List<CurrencyRateDto> _rates = [];
+    private short? _picked, _id;
+    private bool _loading = true, _open, _active = true;
+    private string? _code, _title, _note, _date = Format.Today();
+    private byte _decimals = 2;
+    private decimal? _rate;
+    private RecordVersion? _version;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        if (_rows.FirstOrDefault(r => r.IsActive) is { } first) await PickAsync(first.Id);
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<CurrencyService, List<CurrencyListItemDto>>(s => s.GetAllAsync(default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private async Task PickAsync(short id)
+    {
+        _picked = id;
+        _rates = (await Backend.Run<CurrencyService, List<CurrencyRateDto>>(s => s.RatesAsync(id, default))).Value ?? [];
+    }
+
+    private async Task SaveRateAsync()
+    {
+        var (id, date, rate, note) = (_picked!.Value, _date!, _rate!.Value, _note);
+        var r = await Backend.Run<CurrencyService>(s => s.SaveRateAsync(id, date, rate, note, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        (_rate, _note) = (null, null);
+        await LoadAsync();
+        await PickAsync(id);
+    }
+
+    private async Task DeleteRateAsync(CurrencyRateDto rate)
+    {
+        if (!await Dialogs.DeleteAsync($"نرخ {rate.Date}")) return;
+        var r = await Backend.Run<CurrencyService>(s => s.DeleteRateAsync(rate.Id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        await LoadAsync();
+        await PickAsync(rate.CurrencyId);
+    }
+
+    /// <summary>فهرست ممکن است ساعت‌ها باز مانده باشد؛ پیش از اصلاح تازه می‌شود.</summary>
+    private async Task OpenAsync(short id)
+    {
+        _version = await Backend.VersionAsync("Currency", id);
+        await LoadAsync();
+        if (_rows.FirstOrDefault(x => x.Id == id) is { } row) Edit(row);
+        else Snackbar.Add("این مورد حذف شده است؛ فهرست تازه شد.", Severity.Warning);
+    }
+
+    private void Edit(CurrencyListItemDto? c) => (_id, _code, _title, _decimals, _active, _open) = (c?.Id, c?.Code, c?.Title, c?.DecimalPlaces ?? 2, c?.IsActive ?? true, true);
+
+    private async Task SaveAsync()
+    {
+        var r = await Backend.Run<CurrencyService, short>(s => s.SaveAsync(_id, _code ?? "", _title!, _decimals, _active, default), _id is null ? null : _version);
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _open = false;
+        await LoadAsync();
+        await PickAsync(r.Value);
+    }
+
+    private async Task DeleteAsync(CurrencyListItemDto c)
+    {
+        if (!await Dialogs.DeleteAsync($"ارز «{c.Title}»")) return;
+        var r = await Backend.Run<CurrencyService>(s => s.DeleteAsync(c.Id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        if (_picked == c.Id) _picked = null;
+        await LoadAsync();
+    }
+}

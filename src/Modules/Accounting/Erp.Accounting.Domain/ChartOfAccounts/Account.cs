@@ -4,6 +4,14 @@ using Erp.SharedKernel.Domain;
 
 namespace Erp.Accounting.Domain.ChartOfAccounts;
 
+/// <summary>تسعیر مانده ارزی معین: اقلام پولی (وجه نقد، دریافتنی، پرداختنی) تسعیر می‌شوند؛ پیش‌پرداخت، سفارش و موجودی نه.</summary>
+public enum FxRevaluation : byte
+{
+    None = 0,
+    Operating = 1,
+    NonOperating = 2
+}
+
 /// <summary>
 /// حساب در درخت کدینگ (fin.Accounts): گروه ← کل ← معین.
 /// حساب‌های استاندارد از قالب کدینگ می‌آیند و قفل‌اند: کدشان عوض نمی‌شود و حذف نمی‌شوند،
@@ -32,6 +40,17 @@ public class Account : AggregateRoot<int>
 
     /// <summary>معین‌های هزینه: وظیفه (تولیدی، خدماتی، اداری، فروش)؛ مالی ندارد.</summary>
     public CostFunction? CostFunction { get; private set; }
+
+    /// <summary>مانده ارزی این معین تسعیر می‌شود و سود و زیانش کجا می‌رود.</summary>
+    public FxRevaluation FxRevaluation { get; private set; }
+
+    public void SetFxRevaluation(FxRevaluation value)
+    {
+        EnsureSubsidiary();
+        if (!Enum.IsDefined(value)) throw new DomainException("تنظیم تسعیر معتبر نیست.");
+        if (value != FxRevaluation.None && Type != AccountType.BalanceSheet) throw new DomainException($"«{Title}» حساب ترازنامه‌ای نیست و تسعیر نمی‌شود.");
+        FxRevaluation = value;
+    }
 
     public IReadOnlyCollection<AccountDetailLevel> DetailLevels => _detailLevels.AsReadOnly();
 

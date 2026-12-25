@@ -1,0 +1,103 @@
+@page "/purchases/imports/cost-types"
+@using Erp.Purchases.Domain
+@inject Backend Backend
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<TabTitle Text="انواع هزینه خرید خارجی" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1" Spacing="2">
+    <MudText Typo="Typo.h5">انواع هزینه خرید خارجی</MudText>
+    <MudSpacer />
+    <IfAllowed Permission="@PurchasePermissions.ImportEdit"><MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => Edit(null)">نوع جدید</MudButton></IfAllowed>
+</MudStack>
+<PageHelp>
+    هر نوع یک معین دارد که هزینه تا ورود کالا به انبار در آن می‌ماند، و یک مبنای پیشنهادی برای تقسیم بین کالاها که در هر هزینه قابل تغییر است.
+</PageHelp>
+
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable SortLabel="مرتب‌سازی" T="ImportCostTypeDto" Items="_rows" RowsPerPage="ListPager.PageSize" Dense="true" Hover="true" Elevation="0" Loading="_loading">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="ImportCostTypeDto" SortBy="@(x => x.Title)">عنوان</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ImportCostTypeDto" SortBy="@(x => x.AccountCode)">معین</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ImportCostTypeDto" SortBy="@(x => x.Basis)">مبنای تقسیم پیشنهادی</MudTableSortLabel></MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Title @if (!context.IsActive) { <MudChip T="string" Size="Size.Small">غیرفعال</MudChip> }</MudTd>
+            <MudTd><span class="code">@context.AccountCode</span> @context.AccountTitle</MudTd>
+            <MudTd>@Titles.Of(context.Basis)</MudTd>
+            <MudTd>
+                <IfAllowed Permission="@PurchasePermissions.ImportEdit">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="() => OpenAsync(context.Id)" aria-label="@($"اصلاح {context.Title}")" />
+                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteAsync(context)" aria-label="@($"حذف {context.Title}")" />
+                </IfAllowed>
+            </MudTd>
+        </RowTemplate>
+        <PagerContent><ListPager Count="_rows.Count" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+<MudDialog @bind-Visible="_open" Options="new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true }">
+    <TitleContent><MudText Typo="Typo.h6">@(_id is null ? "نوع هزینه جدید" : "اصلاح نوع هزینه")</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_title" Label="عنوان" Required="true" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <AccountPicker Value="_account" ValueChanged="a => _account = a" Label="معین (سفارشات خارجی با تفصیلی پرونده)" />
+        <MudSelect T="AllocationBasis" @bind-Value="_basis" Label="مبنای تقسیم بین کالاها" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="mt-2">
+            @foreach (var b in Enum.GetValues<AllocationBasis>()) { <MudSelectItem T="AllocationBasis" Value="b">@Titles.Of(b)</MudSelectItem> }
+        </MudSelect>
+        @if (_id is not null) { <MudCheckBox @bind-Value="_active" Label="فعال" Dense="true" Class="mt-2" /> }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _open = false">انصراف</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_account is null || string.IsNullOrWhiteSpace(_title))">ذخیره</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<ImportCostTypeDto> _rows = [];
+    private bool _loading = true, _open, _active = true;
+    private short? _id;
+    private string _title = "";
+    private AccountDto? _account;
+    private AllocationBasis _basis = AllocationBasis.Value;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Backend.Run<ImportCostTypeService, List<ImportCostTypeDto>>(s => s.GetAllAsync(default));
+        if (r.Success) _rows = r.Value!; else Snackbar.Add(r.Error!, Severity.Error);
+        _loading = false;
+    }
+
+    private void Edit(ImportCostTypeDto? row) => (_id, _title, _basis, _active, _account, _open) = (row?.Id, row?.Title ?? "", row?.Basis ?? AllocationBasis.Value, row?.IsActive ?? true, null, true);
+
+    private async Task OpenAsync(short id)
+    {
+        await LoadAsync();
+        if (_rows.FirstOrDefault(r => r.Id == id) is not { } row) return;
+        Edit(row);
+        _account = (await Backend.Run<AccountService, AccountDto>(s => s.GetByCodeAsync(row.AccountCode, default))).Value;
+    }
+
+    private async Task SaveAsync()
+    {
+        var (id, title, code, basis, active) = (_id, _title, _account!.Code, _basis, _active);
+        var r = await Backend.Run<ImportCostTypeService, short>(s => s.SaveAsync(id, title, code, basis, active, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        _open = false;
+        Snackbar.Add("نوع هزینه ذخیره شد.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(ImportCostTypeDto row)
+    {
+        if (!await Dialogs.DeleteAsync($"نوع هزینه «{row.Title}»")) return;
+        var r = await Backend.Run<ImportCostTypeService>(s => s.DeleteAsync(row.Id, default));
+        if (!r.Success) { Snackbar.Add(r.Error!, Severity.Error); return; }
+        Snackbar.Add("نوع هزینه حذف شد.", Severity.Success);
+        await LoadAsync();
+    }
+}

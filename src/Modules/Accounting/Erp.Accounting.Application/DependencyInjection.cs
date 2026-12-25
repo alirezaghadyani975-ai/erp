@@ -35,6 +35,11 @@ public static class DependencyInjection
         services.AddScoped<AccountAnalysisService>();
         services.AddScoped<DashboardService>();
         services.AddScoped<Erp.SharedKernel.Reminders.IReminderSource, AccountingReminders>();
+        services.AddScoped<Currencies.CurrencyService>();
+        services.AddScoped<ICurrencies>(sp => sp.GetRequiredService<Currencies.CurrencyService>());
+        services.AddScoped<Currencies.RevaluationService>();
+        services.AddScoped<Currencies.CurrencyReportService>();
+        services.AddScoped<IImportDetailLinks, ImportDetailLinks>();
         services.AddScoped<FundGuard>();
         services.AddScoped<IVoucherPosting, PostingService>();
         services.AddScoped<IVoucherDrafts, PostingService>();

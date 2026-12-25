@@ -84,6 +84,9 @@ public class Voucher : AggregateRoot<long>
 
         if (extras.Currency is { } c && (c.Amount <= 0 || c.ExchangeRate <= 0))
             throw new DomainException("مبلغ ارزی و نرخ تبدیل باید بزرگتر از صفر باشند.");
+        foreach (var d in details.Where(d => d?.CurrencyId is not null))
+            if (extras.Currency?.CurrencyId != d!.CurrencyId)
+                throw new DomainException($"«{d.Title}» ارزی است؛ ردیفش مبلغ و نرخ همان ارز را لازم دارد.");
         if (extras.Quantity is { } q && q.Value <= 0)
             throw new DomainException("مقدار باید بزرگتر از صفر باشد.");
         if (_lines.Count >= short.MaxValue)
@@ -112,6 +115,14 @@ public class Voucher : AggregateRoot<long>
         var line = new VoucherLine((short)(_lines.Count + 1), account.Id, detailIds, debit, credit,
             LineExtras.None with { Description = Clean(description) });
         _lines.Add(line);
+        return line;
+    }
+
+    /// <summary>ردیف تسعیر: فقط ریال، با برچسب ارز و مبلغ ارزی صفر تا مانده ارزی دست نخورد. حساب و تفصیلی‌ها از ردیف‌های ثبت‌شده‌اند.</summary>
+    public VoucherLine AddRevaluationLine(Account account, int?[] detailIds, decimal debit, decimal credit, short currencyId, decimal rate, string? description)
+    {
+        var line = AddCarryLine(account, detailIds, debit, credit, description);
+        line.TagCurrency(currencyId, rate);
         return line;
     }
 

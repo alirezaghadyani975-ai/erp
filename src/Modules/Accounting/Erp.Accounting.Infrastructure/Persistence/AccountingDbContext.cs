@@ -25,6 +25,8 @@ public class AccountingDbContext : DbContext, IAccountingDbContext
     public IQueryable<PersonRoleLink> PersonRoleLinks => Set<PersonRoleLink>().AsNoTracking();
     public IQueryable<RoleTypeRef> RoleTypeRefs => Set<RoleTypeRef>().AsNoTracking();
     public DbSet<Currency> Currencies => Set<Currency>();
+    public DbSet<CurrencyRate> CurrencyRates => Set<CurrencyRate>();
+    public DbSet<Revaluation> Revaluations => Set<Revaluation>();
     public DbSet<Unit> Units => Set<Unit>();
     public DbSet<FiscalYear> FiscalYears => Set<FiscalYear>();
     public DbSet<Voucher> Vouchers => Set<Voucher>();

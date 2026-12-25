@@ -1,3 +1,4 @@
+using Erp.Accounting.Contracts;
 using Erp.Inventory.Contracts;
 using Erp.Purchases.Domain;
 using Erp.SharedKernel.Abstractions;
@@ -150,19 +151,26 @@ public class PurchaseInquiryService(IPurchasesDbContext db, IUnitOfWork uow, ICu
 
 public sealed record PurchaseOrderLineRequest(long? Id, int ItemId, decimal Quantity, decimal UnitPrice, decimal Discount = 0, decimal VatAmount = 0, string? Description = null, PackInput? Pack = null, long? RequestLineId = null);
 
-public sealed record SavePurchaseOrderRequest(string Date, string? DeliveryDate, int SupplierId, int WarehouseId, long? InquiryId, string? SupplierRef, string? Description, string? Terms, List<PurchaseOrderLineRequest> Lines);
+public sealed record SavePurchaseOrderRequest(string Date, string? DeliveryDate, int SupplierId, int WarehouseId, long? InquiryId, string? SupplierRef, string? Description, string? Terms, List<PurchaseOrderLineRequest> Lines, short? CurrencyId = null, decimal? ExchangeRate = null);
 
-public sealed record PurchaseOrderListItemDto(long Id, int DocNo, string Date, string? DeliveryDate, string SupplierName, string Warehouse, string? SupplierRef, decimal Total, OrderProgress Progress, decimal Percent, bool Late, string? Description);
+public sealed record PurchaseOrderListItemDto(long Id, int DocNo, string Date, string? DeliveryDate, string SupplierName, string Warehouse, string? SupplierRef, decimal Total, OrderProgress Progress, decimal Percent, bool Late, string? Description, string? Currency = null);
 
 public sealed record PurchaseOrderLineDto(long Id, short RowNo, int ItemId, string ItemCode, string ItemTitle, string UnitTitle, decimal Quantity, PackInput? Pack, string? PackUnit,
     decimal UnitPrice, decimal Discount, decimal Amount, decimal VatAmount, string? Description, long? RequestLineId, int? RequestNo, long? RequestId, decimal Done, decimal Remaining);
 
 public sealed record PurchaseOrderDto(long Id, int DocNo, string Date, string? DeliveryDate, int SupplierId, string SupplierName, int WarehouseId, string? Warehouse, long? InquiryId, int? InquiryNo, string? SupplierRef,
     OrderStatus Status, OrderProgress Progress, string? CloseReason, decimal GrossAmount, decimal DiscountAmount, decimal VatAmount, decimal Total, string? Description, string? Terms,
-    List<PurchaseOrderLineDto> Lines, List<PurchaseDocDto> Receipts, List<PurchaseDocDto> Invoices);
+    List<PurchaseOrderLineDto> Lines, List<PurchaseDocDto> Receipts, List<PurchaseDocDto> Invoices)
+{
+    /// <summary>خالی = ریالی؛ وگرنه همه مبلغ‌ها به این ارز است.</summary>
+    public short? CurrencyId { get; init; }
+    public string? Currency { get; init; }
+    public decimal? ExchangeRate { get; init; }
+    public List<PurchaseDocDto> Imports { get; init; } = [];
+}
 
 /// <summary>سفارش خرید: رسید خرید از روی آن پر می‌شود و فی فاکتور خرید از آن پیشنهاد می‌شود. سند حسابداری ندارد.</summary>
-public class PurchaseOrderService(IPurchasesDbContext db, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access, IItemPacks packs, IProcessGate gate)
+public class PurchaseOrderService(IPurchasesDbContext db, IUnitOfWork uow, ICurrentUser user, TimeProvider clock, IAccessControl access, IItemPacks packs, IProcessGate gate, ICurrencies currencies)
 {
     private DateOnly Today => DateOnly.FromDateTime(PersianDate.ToIranTime(clock.GetUtcNow().UtcDateTime));
 
@@ -177,12 +185,13 @@ public class PurchaseOrderService(IPurchasesDbContext db, IUnitOfWork uow, ICurr
         if (openOnly) query = query.Where(o => o.Status == OrderStatus.Open && db.OrderLines.Any(l => l.OrderId == o.Id && l.Remaining > 0));
         var rows = await query.OrderByDescending(o => o.DocDate).ThenByDescending(o => o.DocNo).Take(latest ?? int.MaxValue).Select(o => new
         {
-            o.Id, o.DocNo, o.DocDate, o.DeliveryDate, o.SupplierRef, o.Status, Total = o.GrossAmount - o.DiscountAmount + o.VatAmount, o.Description, o.WarehouseId,
+            o.Id, o.DocNo, o.DocDate, o.DeliveryDate, o.SupplierRef, o.Status, Total = o.GrossAmount - o.DiscountAmount + o.VatAmount, o.Description, o.WarehouseId, o.CurrencyId,
             Supplier = db.Parties.Where(p => p.Id == o.SupplierId).Select(p => p.DisplayName).FirstOrDefault(), Warehouse = db.Warehouses.Where(w => w.Id == o.WarehouseId).Select(w => w.Title).FirstOrDefault(),
         }).ToListAsync(ct);
         rows = rows.Where(r => access.CanUse(ScopeKind.Warehouse, r.WarehouseId)).ToList();
         term = PersianText.NormalizeOrNull(term);
         if (term is not null) rows = rows.Where(r => (r.Supplier ?? "").Contains(term) || (r.Description ?? "").Contains(term) || (r.SupplierRef ?? "").Contains(term) || r.DocNo.ToString() == term).ToList();
+        var names = rows.Any(r => r.CurrencyId is not null) ? (await currencies.ListAsync(ct)).ToDictionary(c => c.Id, c => c.Title) : [];
         var ids = rows.Select(r => r.Id).ToList();
         var lines = (await db.OrderLines.Where(l => rows.Count > 500 || ids.Contains(l.OrderId)).Select(l => new { l.OrderId, l.Quantity, l.Done }).ToListAsync(ct)).ToLookup(l => l.OrderId);
         return rows.Select(r =>
@@ -190,7 +199,7 @@ public class PurchaseOrderService(IPurchasesDbContext db, IUnitOfWork uow, ICurr
             var own = lines[r.Id].Select(l => (l.Quantity, l.Done)).ToList();
             var progress = OrderProgresses.Of(r.Status, own);
             return new PurchaseOrderListItemDto(r.Id, r.DocNo, PersianDate.ToPersian(r.DocDate), r.DeliveryDate is { } d ? PersianDate.ToPersian(d) : null, r.Supplier ?? "?", r.Warehouse ?? "?", r.SupplierRef, r.Total, progress,
-                own.Count == 0 ? 0 : Math.Round(own.Average(l => Math.Min(l.Done / l.Quantity, 1)) * 100, 0), progress is OrderProgress.None or OrderProgress.Partial && r.DeliveryDate < Today, r.Description);
+                own.Count == 0 ? 0 : Math.Round(own.Average(l => Math.Min(l.Done / l.Quantity, 1)) * 100, 0), progress is OrderProgress.None or OrderProgress.Partial && r.DeliveryDate < Today, r.Description, r.CurrencyId is short c ? names.GetValueOrDefault(c, "?") : null);
         }).ToList();
     }
 
@@ -221,7 +230,11 @@ public class PurchaseOrderService(IPurchasesDbContext db, IUnitOfWork uow, ICurr
                     l.PackUnitId is short pu ? units.GetValueOrDefault(pu) : null, l.UnitPrice, l.Discount, l.Amount, l.VatAmount, l.Description, l.RequestLineId, r?.DocNo, r?.RequestId, p?.Done ?? 0, p?.Remaining ?? 0);
             }).ToList(),
             stock.DistinctBy(s => s.DocId).OrderBy(s => s.DocNo).Select(s => new PurchaseDocDto(s.DocId, s.DocNo, PersianDate.ToPersian(s.DocDate))).ToList(),
-            invoices.Select(i => new PurchaseDocDto(i.Id, i.DocNo, PersianDate.ToPersian(i.DocDate))).ToList());
+            invoices.Select(i => new PurchaseDocDto(i.Id, i.DocNo, PersianDate.ToPersian(i.DocDate))).ToList())
+        {
+            CurrencyId = o.CurrencyId, Currency = o.CurrencyId is short c ? (await currencies.DemandAsync(c, true, ct)).Title : null, ExchangeRate = o.ExchangeRate,
+            Imports = (await db.ImportFiles.Where(f => f.OrderId == id).OrderBy(f => f.DocNo).Select(f => new { f.Id, f.DocNo, f.DocDate }).ToListAsync(ct)).Select(f => new PurchaseDocDto(f.Id, f.DocNo, PersianDate.ToPersian(f.DocDate))).ToList(),
+        };
     }
 
     public async Task<long> CreateAsync(SavePurchaseOrderRequest r, CancellationToken ct)
@@ -257,6 +270,7 @@ public class PurchaseOrderService(IPurchasesDbContext db, IUnitOfWork uow, ICurr
         await using var tx = await uow.BeginAsync(ct);
         var order = await LoadAsync(id, true, ct);
         if (await db.OrderLines.AnyAsync(l => l.OrderId == id && l.Done > 0, ct)) throw new DomainException($"بخشی از سفارش خرید {order.DocNo:000000} رسیده است و حذف نمی‌شود؛ برای بی‌اثر کردن باقی‌مانده، سفارش را ببندید.");
+        if (await db.ImportFiles.Where(f => f.OrderId == id).Select(f => (int?)f.DocNo).FirstOrDefaultAsync(ct) is int import) throw new DomainException($"برای این سفارش پرونده خرید خارجی {import:000000} ثبت شده است و حذف نمی‌شود.");
         db.Remove(order);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -287,6 +301,11 @@ public class PurchaseOrderService(IPurchasesDbContext db, IUnitOfWork uow, ICurr
         if (!warehouse.IsActive && warehouse.Id != order.WarehouseId) throw new DomainException($"انبار «{warehouse.Title}» غیرفعال است.");
         access.DemandScope(ScopeKind.Warehouse, warehouse.Id);
         var items = await PurchaseItems.CheckAsync(db, r.Lines.Select(l => (l.ItemId, l.Quantity)).ToList(), order.Lines.Select(l => l.ItemId).ToHashSet(), ct);
+        if (r.CurrencyId is short currency)
+        {
+            await currencies.DemandAsync(currency, currency == order.CurrencyId, ct);
+            if (r.Lines.Any(l => l.VatAmount != 0)) throw new DomainException("سفارش ارزی ارزش افزوده ندارد؛ ارزش افزوده واردات در گمرک و با پرونده خرید خارجی ثبت می‌شود.");
+        }
         for (var i = 0; i < r.Lines.Count; i++)
             if (r.Lines[i].VatAmount != 0 && items[r.Lines[i].ItemId].VatExempt) throw new DomainException($"ردیف {i + 1}: «{items[r.Lines[i].ItemId].Title}» معاف از ارزش افزوده است.");
         await packs.DemandAsync(r.Lines.Select(l => (l.ItemId, l.Quantity, l.Pack)).ToList(), ct);
@@ -300,6 +319,7 @@ public class PurchaseOrderService(IPurchasesDbContext db, IUnitOfWork uow, ICurr
             if (order.InquiryId != q) await gate.DemandApprovedAsync("PurchaseInquiry", q, ct);
         }
         order.SetHeader(PersianDate.Parse(r.Date), string.IsNullOrWhiteSpace(r.DeliveryDate) ? null : PersianDate.Parse(r.DeliveryDate), supplier.Id, warehouse.Id, r.InquiryId, r.SupplierRef, r.Description, r.Terms);
+        order.SetCurrency(r.CurrencyId, r.ExchangeRate);
         order.SetLines(r.Lines.Select(l => new OrderLineInput(l.Id, l.ItemId, l.Quantity, l.UnitPrice, l.Discount, l.VatAmount, l.Description, l.Pack, l.RequestLineId)).ToList(), done);
     }
 

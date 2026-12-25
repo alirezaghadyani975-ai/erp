@@ -1,0 +1,19 @@
+@* انتخاب ارز از فهرست آماده صفحه (CurrencyData)؛ با AllowRial گزینه «ریال» هم دارد. *@
+<MudSelect T="short?" Value="Value" ValueChanged="ValueChanged" Label="@Label" Required="@(!AllowRial && !Optional)" Clearable="Optional" RequiredError="ارز را انتخاب کنید." Disabled="Disabled" Error="@(ShowErrors && !AllowRial && Value is null)" ErrorText="ارز را انتخاب کنید"
+           HelperText="@HelperText" ToStringFunc="@(c => c is null && !AllowRial ? null : Data.Title(c))" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" aria-label="@(Label ?? "ارز")">
+    @if (AllowRial) { <MudSelectItem T="short?" Value="@((short?)null)">ریال</MudSelectItem> }
+    @foreach (var c in Data.List.Where(c => c.IsActive || c.Id == Value)) { <MudSelectItem T="short?" Value="@((short?)c.Id)">@c.Title <span class="select-hint code">@c.Code</span></MudSelectItem> }
+</MudSelect>
+
+@code {
+    [Parameter, EditorRequired] public CurrencyData Data { get; set; } = CurrencyData.Empty;
+    [Parameter] public short? Value { get; set; }
+    [Parameter] public EventCallback<short?> ValueChanged { get; set; }
+    [Parameter] public string? Label { get; set; } = "ارز";
+    [Parameter] public string? HelperText { get; set; }
+    [Parameter] public bool AllowRial { get; set; }
+    /// <summary>فیلتر: خالی کردنش مجاز است.</summary>
+    [Parameter] public bool Optional { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool ShowErrors { get; set; }
+}

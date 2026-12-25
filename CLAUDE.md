@@ -191,6 +191,11 @@
   ردیف سفارش با شناسه سر جا به‌روز می‌شود (`TradeOrder.SetLines`). رزرو = مانده سفارش‌های باز با `Reserve` (عدد ذخیره نمی‌شود)؛ خروج بیش از «قابل فروش» مجوز `inv.reserve.override` و تأیید می‌خواهد.
   مقدار همه فرم‌ها به واحد اصلی است و `Pack` فقط نوشته کاربر (`IItemPacks.DemandAsync` در هر سرویس تازه؛ در صفحه `<QtyCell>`)؛ واحدها در `/inventory/units`. قفل فرایند: `IProcessGate` با `SalesOrder`، `PurchaseRequest`، `PurchaseInquiry`، `PurchaseOrder`.
   `PersonPicker` نام را خودش از شناسه می‌خواند.
+- **ارز، خرید خارجی و تسعیر** (اسکریپت ۵۳، طرح `docs/currency-design.md`): نرخ روز `base.CurrencyRates` (`/base/currencies`) فقط پیشنهاد است. صندوق و حساب ارزی: ارز روی تفصیلی (`DetailAccount.CurrencyId`)
+  و هر ردیف سندش باید همان ارز را داشته باشد (دامنه + تریگر 50530)؛ ردیف‌های الگو `cash_fx`/`bank_fx`، ارز ردیف سند خودکار با `PostingLine.Currency`. مانده ارزی از ردیف‌های ارزی همه سال‌ها (`CurrencyLines`).
+  دریافت/پرداخت با `PartyInCurrency` بدهی ارزی طرف را می‌بندد و تسویه فاکتور ندارد. پرونده خرید خارجی `pur.ImportFiles` (`ImportFileService`، `/purchases/imports`): فاکتور ارزی، هزینه‌ها با مبنای تقسیم (`LandedCost`) و
+  «ورود به انبار» که یک فاکتور خرید با `ImportFileId` می‌سازد (فقط از پرونده عوض می‌شود). تسعیر `RevaluationService` با ردیف ارزی صفر، ماژول `currency`، معین‌ها با `Account.FxRevaluation`.
+  در صفحه‌ها: `CurrencyData` + `CurrencySelect`، `TradeLines Decimals/NoVat`، `TotalsBar Currency`، تبدیل فقط با `CurrencyMath.Rials`. قفل فرایند: `IProcessGate` با `ImportFile`.
 - موجودیت ذخیره‌نشده با هیچ‌چیز برابر نیست، حتی خودش (`Entity.Equals`)؛ `List.Remove` رویش کار نمی‌کند، `RemoveAll(x => ReferenceEquals(...))`.
 - پارامتر آدرس (`SupplyParameterFromQuery`) از نوع short و byte پشتیبانی نمی‌شود و صفحه بی‌صدا باز نمی‌شود؛ int یا string بگذار.
 - **دوره قفل** برای سند انبار هم هست (اسکریپت ۴۰، `StockDocService.EnsurePeriodOpenAsync`؛ تریگر 50345). نوشتن بها آزاد است.
@@ -206,7 +211,7 @@
 
 ## قواعد مهم
 1. **ساختار دیتابیس فقط با اسکریپت‌های `database/migrations`** (نه EF Migrations). اسکریپت اجراشده را
-   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`53_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
+   هرگز ویرایش نکن؛ تغییر جدید = فایل جدید با شماره بعدی (`54_...sql`؛ دیتابیس مرکزی: `database/central/04_...sql`).
    EF فقط به جدول‌ها نگاشت می‌شود.
 2. جدول‌های دارای تریگر باید در EF با `HasTrigger` معرفی شوند.
 3. قواعد کسب‌وکار در Domain (C#) و پشتیبانش در تریگر/constraint دیتابیس. خطای دامنه = `DomainException` با پیام فارسی.

@@ -167,6 +167,8 @@ internal class ReceiptLineConfiguration : IEntityTypeConfiguration<ReceiptLine>
     {
         b.ToTable("ReceiptLines", "trs");
         b.HasKey(x => x.Id);
+        b.Property(x => x.CurrencyAmount).HasPrecision(24, 4);
+        b.Property(x => x.ExchangeRate).HasPrecision(19, 6);
         b.Money(x => x.Amount);
         b.Property(x => x.RefNo).HasMaxLength(50);
         b.Property(x => x.Description).HasMaxLength(500);
@@ -209,6 +211,8 @@ internal class PaymentLineConfiguration : IEntityTypeConfiguration<PaymentLine>
     {
         b.ToTable("PaymentLines", "trs");
         b.HasKey(x => x.Id);
+        b.Property(x => x.CurrencyAmount).HasPrecision(24, 4);
+        b.Property(x => x.ExchangeRate).HasPrecision(19, 6);
         b.Money(x => x.Amount);
         b.Property(x => x.RefNo).HasMaxLength(50);
         b.Property(x => x.Description).HasMaxLength(500);
@@ -235,6 +239,9 @@ internal class TransferConfiguration : IEntityTypeConfiguration<Transfer>
     public void Configure(EntityTypeBuilder<Transfer> b)
     {
         Doc.Base(b, "Transfers");
+        b.Property(x => x.CurrencyAmount).HasPrecision(24, 4);
+        b.Property(x => x.CurrencyFee).HasPrecision(24, 4);
+        b.Property(x => x.ExchangeRate).HasPrecision(19, 6);
         b.Property(x => x.UpdatedAt).HasColumnType("datetime2(0)");
         b.Money(x => x.Amount);
         b.Money(x => x.Fee);

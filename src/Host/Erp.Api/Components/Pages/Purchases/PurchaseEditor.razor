@@ -24,13 +24,17 @@
         {
             <VoucherChip Id="_voucher.VoucherId" TempNo="_voucher.TempNo" Status="_voucher.Status" />
         }
+        @if (_importFile is { } import)
+        {
+            <MudLink Typo="Typo.body2" OnClick="@(() => Tabs.Go($"/purchases/imports/{import.Id}"))">پرونده خارجی @Format.No(import.No)</MudLink>
+        }
         @if (_returnCount > 0)
         {
             <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">@_returnCount برگشت</MudChip>
         }
     </Chips>
     <Extra>
-        @if (!IsNew && !_editing)
+        @if (!IsNew && !_editing && _importFile is null)
         {
             <IfAllowed Url="/purchases/returns/new">
                 <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Undo"
@@ -47,7 +51,7 @@
     <MudAlert Severity="Severity.Error" Class="mb-3" Style="white-space:pre-line" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
 }
 
-@if (Id is long invoiceId && !_editing)
+@if (Id is long invoiceId && !_editing && _importFile is null)
 {
     <InvoicePayments Kind="InvoiceKind.Purchase" Id="invoiceId" PersonId="_supplierId" PersonName="@_supplierName" Version="_version" />
 }
@@ -136,6 +140,7 @@
     private string Heading => IsNew ? "فاکتور خرید جدید" : $"فاکتور خرید {Format.No(_docNo)}";
     private string? LockReason => _voucher?.Status == 3
         ? "سند حسابداری این فاکتور دائم شده است؛ فاکتور فقط قابل مشاهده است."
+        : _importFile is not null ? "این فاکتور از پرونده خرید خارجی ساخته شده است؛ تغییر و حذفش فقط از همان پرونده است."
         : _returnCount > 0 ? "این فاکتور برگشت دارد؛ برای اصلاح یا حذف، اول برگشت‌ها را حذف کنید." : null;
     private bool ReadOnly => !_editing || LockReason is not null;
     private decimal Gross => _lines.Sum(l => l.Gross);
@@ -164,12 +169,14 @@
         _loading = true;
         _error = null;
         _items = (await Backend.Run<ItemService, List<ItemDto>>(s => s.SearchAsync(null, null, null, true, default))).Value ?? [];
-        _cards = [];
+        (_cards, _importFile) = ([], null);
         if (Id is long id) await LoadAsync(id);
         _editing = IsNew;
         _loading = false;
     }
 
+    /// <summary>فاکتوری که ورود کالای یک پرونده خرید خارجی ساخته است.</summary>
+    private (long Id, int No)? _importFile;
     private List<AssetCardDto> _cards = [];
     private AssetDeliver _deliver = null!;
 
@@ -186,6 +193,7 @@
         var x = r.Value!;
         (_docNo, _date, _invoiceNo, _invoiceDate, _sellerTaxId, _description, _payable, _voucher, _supplierId, _supplierName, _returnCount) =
             (x.DocNo, x.Date, x.InvoiceNo, x.InvoiceDate, x.SellerTaxId, x.Description, x.PayableKind, x.Voucher, x.SupplierId, x.SupplierName, x.ReturnCount);
+        _importFile = x.ImportFileId is long file ? (file, x.ImportFileNo ?? 0) : null;
         _lines = x.Lines.Select(l => new TradeLines.LineModel
         {
             Id = l.Id, Item = _items.FirstOrDefault(i => i.Id == l.ItemId), Quantity = l.Quantity, UnitPrice = l.UnitPrice,

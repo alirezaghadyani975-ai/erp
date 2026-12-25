@@ -76,6 +76,7 @@ public static class AppMenu
             new("استعلام قیمت", Icons.Material.Outlined.Balance, "/purchases/inquiries", P(PU.InquiryView)),
             new("سفارش خرید", Icons.Material.Outlined.ShoppingCartCheckout, "/purchases/orders", P(PU.OrderView)),
             new("فاکتور خرید", Icons.Material.Outlined.ReceiptLong, "/purchases", P(PU.InvoiceView), NavLinkMatch.All),
+            new("خرید خارجی", Icons.Material.Outlined.DirectionsBoat, "/purchases/imports", P(PU.ImportView)),
             new("برگشت از خرید", Icons.Material.Outlined.RemoveShoppingCart, "/purchases/returns", P(PU.ReturnView)),
             new("پیشنهاد خرید", Icons.Material.Outlined.Lightbulb, "/purchases/suggestions", P(PU.RequestCreate)),
             new("گزارش‌های خرید", Icons.Material.Outlined.Assessment, "/purchases/reports", P(PU.ReportView)),
@@ -164,6 +165,7 @@ public static class AppMenu
                 new("ورود سند از اکسل", Icons.Material.Outlined.UploadFile, "/vouchers/import", P(A.VoucherCreate)),
                 new("سندهای الگو", Icons.Material.Outlined.LibraryBooks, "/vouchers/templates", P(A.VoucherCreate)),
                 new("ترتیب و دائم کردن اسناد", Icons.Material.Outlined.FormatListNumbered, "/vouchers/numbering", P(A.VoucherPermanent, A.VoucherRenumber)),
+                new("تسعیر ارز", Icons.Material.Outlined.CurrencyExchange, "/accounting/revaluation", P(A.Revalue)),
                 new("گزارش‌ها", Icons.Material.Outlined.Assessment, Expanded: false, Children:
                 [
                     new("تراز آزمایشی", Icons.Material.Outlined.TableChart, "/reports/trial-balance", P(A.TrialBalance)),
@@ -173,6 +175,7 @@ public static class AppMenu
                     new("ترازنامه و سود و زیان", Icons.Material.Outlined.Summarize, "/reports/statements", P(A.Statements)),
                     new("دفاتر قانونی", Icons.Material.Outlined.LibraryBooks, "/reports/books", P(A.Books)),
                     new("دفتر معین و تفصیلی", Icons.Material.Outlined.MenuBook, "/reports/ledger", P(A.Ledger)),
+                    new("گزارش‌های ارزی", Icons.Material.Outlined.CurrencyExchange, "/reports/currency", P(A.CurrencyReport)),
                 ]),
                 new("تعاریف", Icons.Material.Outlined.Tune, Expanded: false, Children:
                 [
@@ -240,6 +243,7 @@ public static class AppMenu
             new("نقش‌های اشخاص", Icons.Material.Outlined.Label, "/base/roles", P(B.PersonRoles)),
             new("جدول‌های پایه", Icons.Material.Outlined.ListAlt, "/base/lookups", P(B.Lookups)),
             new("بانک‌ها", Icons.Material.Outlined.AccountBalance, "/base/banks", P(B.Banks)),
+            new("ارز و نرخ روز", Icons.Material.Outlined.CurrencyExchange, "/base/currencies", P(A.CurrencyView)),
             new("تنظیمات سالانه", Icons.Material.Outlined.EditCalendar, "/base/year-settings", P(B.VatRates, AS.Groups)),
             new("تقویم کاری", Icons.Material.Outlined.CalendarMonth, "/base/calendar", P(B.Calendar)),
         ]),
@@ -265,6 +269,9 @@ public static class AppMenu
         ("/vouchers", P(A.VoucherView)),
         ("/reports/trial-balance", P(A.TrialBalance)),
         ("/reports/ledger", P(A.Ledger)),
+        ("/reports/currency", P(A.CurrencyReport)),
+        ("/accounting/revaluation", P(A.Revalue)),
+        ("/base/currencies", P(A.CurrencyView)),
         ("/reports/review", P(A.Review)),
         ("/reports/analysis", P(A.TrialBalance)),
         ("/reports/statements", P(A.Statements)),
@@ -294,6 +301,8 @@ public static class AppMenu
         ("/purchases/inquiries", P(PU.InquiryView)),
         ("/purchases/orders/new", P(PU.OrderCreate)),
         ("/purchases/orders", P(PU.OrderView)),
+        ("/purchases/imports/new", P(PU.ImportCreate)),
+        ("/purchases/imports", P(PU.ImportView)),
         ("/purchases/returns/new", P(PU.ReturnCreate)),
         ("/purchases/reports", P(PU.ReportView)),
         ("/purchases/returns", P(PU.ReturnView)),
